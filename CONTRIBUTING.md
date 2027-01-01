@@ -8,13 +8,14 @@
 2. 从最新 `main` 建分支完成改动，**不要直接向 `main` 推送**（`main` 受分支保护）。
 3. 提交 PR，标题以 issue 编号开头；正文按 PR 模板填写改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明。
 4. CI 自动运行 `lint`、`format`、`typecheck`、`test`、`build` 与 `PR Title`（`check-title`）检查。**CI 全绿是进入审查的前置条件**；CI 失败或无结果时不放行（详见第 4 节合入条件）。
-5. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。机器人在 GitHub 以 `COMMENT` review 记录意见与结论（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`），合并前由项目负责人以本人 GitHub 账号提交 Approve（见 `docs/ci/BRANCH_PROTECTION.md` §0.2）。
-   - 通过 → issue 进入 `done`（PR 尚未合并时提醒发起人合并；机器人不合并 PR）。
+5. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。机器人在 GitHub 以 `COMMENT` review 记录意见与结论（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`；ruleset `protect-main` 已采用 `Required approvals: 0`，不影响自动合并，见 `docs/ci/BRANCH_PROTECTION.md` §0.2）。
+   - 通过且必需检查全绿、所有审查对话已解决 → 代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（已全绿时立即合并；未完成则开启 auto-merge 等待检查通过），随后 issue 进入 `done`；不再需要项目负责人手动 Approve / 合并。
+   - **合并前先 Resolve 审查对话**：ruleset `protect-main` 开启 Require conversation resolution；审查通过后仍须先 Resolve 该 PR 上所有未解决的 review 对话线程（GitHub 页面 Resolve conversation，或 `gh api graphql` 的 `resolveReviewThread` mutation），否则 `gh pr merge <PR号> --squash --auto` 会被 GitHub 以 `base branch policy prohibits the merge` 拦住。仅可 resolve 已修复且复审已确认的旧线程；仍属未解决阻塞 / 待作者回应的线程不得由机器人自行 resolve，应先退回或提示作者处理。
    - 存在阻塞项（Blocker）→ 退回 `in_progress` 并列出带位置与证据的阻塞项清单，禁止模糊退回。
-   - **Mika 作为兜底**：负责复审 / 异常与争议处理（误报争议裁决、高风险路径人工复核、机器人异常等）。
-6. 合并：**PR 由项目负责人决定并手动合并**；实现者与任何 agent（含代码审查机器人）不得自行合并。合并方式仅允许 **Squash merge**，合并后自动删除源分支（见第 3 节）。
+   - **Mika 作为兜底**：负责复审 / 异常与争议处理（误报争议裁决、高风险路径人工复核、机器人异常等）；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
+6. 合并：**PR 由代码审查机器人在审查通过后自动执行 Squash 合并**（`gh pr merge <PR号> --squash --auto`）；实现者不得自行合并 PR。合并方式仅允许 **Squash merge**，合并后自动删除源分支（见第 3 节）。
 
-### PR 合入条件（全部满足才可由项目负责人合并）
+### PR 合入条件（全部满足才可合并 / 自动合并）
 
 - CI 全绿：必需检查 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 全部通过；
 - 审查摘要包含固定字段「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」，且四项结果全部通过（或运维书面豁免并写明豁免原因）；
@@ -62,7 +63,7 @@ Refs: FOMA-10
 - **仅允许 Squash merge**：仓库设置中启用 Allow squash merging，关闭 Allow merge commits 与 Allow rebase merging，并在分支保护中开启 Require linear history。
 - PR 标题即 `main` 上的最终提交标题，必须按 `FOMA-<编号>: <一句话摘要>` 填写（如 `FOMA-10: 仓库工程基建与 CI 流水线`）；分支内的 Conventional Commits 在 squash 时合并为一条，不再单独进入 `main` 历史。
 - 一个 PR 对应 `main` 上一条线性提交，便于从 `main` 历史直接追溯到 issue 与 PR；合并后自动删除源分支。
-- 合并操作仅由项目负责人执行；合并前确认满足第 1 节的 PR 合入条件。
+- 合并操作仅由代码审查机器人在审查通过后自动执行（`gh pr merge <PR号> --squash --auto`）；实现者不得自行合并 PR；合并前确认满足第 1 节的 PR 合入条件；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
 
 ## 4. PR 规范
 
@@ -75,8 +76,8 @@ Refs: FOMA-10
 - 保持 PR 聚焦：不夹带无关重构或依赖升级；依赖升级单独开 PR。
 - 草稿：未完成时可用 Draft PR 提前获得反馈，就绪后再标记 Ready for review。
 - 高风险路径（机器人标红并要求架构师 / 服务端与数据人工复核，不得由机器人单独判定通过）：`supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、`contracts` 契约、RAG 提示词 / 配置结构、包依赖图。
-- 审查：回应每条行内评论；修改后推送新提交会重新触发 CI，旧审批按分支保护设置作废；同一 PR 默认 1 次初审 + 1 次修复后复审（按 head SHA 去重）。作者对误报可在 PR 行内给出理由，由 Mika / 领域负责人裁决。
-- 合并：仅由项目负责人执行（Squash merge）；实现者与任何 agent 不得自行合并。
+- 审查：回应每条行内评论；修改后推送新提交会重新触发 CI，旧审批按分支保护设置作废，审查结论以最新 head SHA 为准；同一 PR 默认 1 次初审 + 1 次修复后复审（按 head SHA 去重）。作者对误报可在 PR 行内给出理由，由 Mika / 领域负责人裁决。
+- 合并：审查通过且必需检查全绿、对话已解决后，由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`（Squash merge）；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
 
 ## 5. 四项质量检查命令与失败判据（脚手架就绪后以根脚本为准）
 
