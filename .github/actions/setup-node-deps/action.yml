@@ -22,10 +22,14 @@ runs:
         # actions/setup-node only caches npm natively; pnpm is cached below.
         cache: ${{ inputs.package-manager == 'npm' && 'npm' || '' }}
 
-    - name: Enable Corepack (pnpm)
+    # Node.js 26 no longer bundles Corepack; pnpm/action-setup reads the exact
+    # version from the root package.json "packageManager" field.
+    - name: Setup pnpm
       if: ${{ inputs.package-manager == 'pnpm' }}
-      shell: bash
-      run: corepack enable
+      uses: pnpm/action-setup@v4
+      with:
+        run_install: false
+        package_json_file: package.json
 
     - name: Cache pnpm store
       if: ${{ inputs.package-manager == 'pnpm' }}

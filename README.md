@@ -15,32 +15,34 @@
 - **解析 / 打包**：pdfjs-dist、mammoth、officeparser；Electron Forge
 - **质量工具**：oxlint（Lint）+ oxfmt（格式化）
 
-## 仓库结构（规划）
-
-当前仓库处于工程基建阶段，业务脚手架尚未入库。规划结构如下，脚手架 PR 落地后本节同步更新：
+## 仓库结构
 
 ```text
 course-handout-qa-eval/
 ├── apps/
-│   ├── desktop/        # Electron 桌面端（主进程：本地解析、缓存、受控 IPC）
-│   ├── web/            # Next.js + Shadcn UI + ECharts 前端
-│   └── api/            # NestJS 后端（检索问答、评估、报告、数据集管理）
-├── packages/           # 共享包（类型、配置、解析 / 切分 / 评估等确定性模块）
+│   ├── desktop/        # Electron 主进程 + preload（本地解析、缓存、受控 IPC；Electron Forge）
+│   ├── web/            # Next.js App Router 本机服务（页面 + Route Handlers BFF）+ Shadcn UI + Tailwind CSS
+│   └── api/            # NestJS + Zod 服务端（检索问答、评估、报告、数据集管理）
+├── packages/
+│   ├── contracts/      # @handout/contracts：Zod schema、类型、错误码与 outcome 枚举
+│   └── deterministic/  # @handout/deterministic：纯确定性能力（切分 / 建模 / 定位 / 融合 / 指标）
+├── eval/               # 评测集样例、基线 / 消融配置与实验脚本（非 workspace 包）
+├── supabase/           # 数据库迁移（时间戳命名）与 RLS / 约束校验 SQL
 ├── docs/               # 工程与项目文档（docs/ci 为 CI 与分支保护说明）
 ├── .github/            # CI 工作流、PR 模板、复用 Actions
 ├── turbo.json          # Turborepo 任务管线
+├── package.json / pnpm-workspace.yaml / pnpm-lock.yaml / tsconfig.base.json
+├── .oxlintrc.json / .oxfmtrc.json   # oxlint / oxfmt 根配置
 └── CONTRIBUTING.md     # 分支 / 提交 / PR 约定
 ```
 
+当前 `apps/*` 与 `packages/*` 为最小可运行骨架（不含业务逻辑与真实外部依赖），业务实现由各负责成员按 issue 分步落地；目录归属与依赖边界见 [`docs/conventions.md`](docs/conventions.md) 与 [`docs/code-map.md`](docs/code-map.md)。
+
 ## 快速开始
 
-> 脚手架（根 `package.json`、Turborepo 工作区、各 `apps/*`）尚未入库。
-> 脚手架就绪后，本节替换为实际安装与启动命令，并保证与 CI 使用的根脚本一致。
-
-脚手架就绪后的预期流程（以 pnpm 为例，npm 同理；Node 版本见 `.nvmrc`，当前为 26）：
+环境要求：Node.js 26（见 `.nvmrc`）；pnpm 版本由根 `package.json#packageManager` 固定（如本地尚未安装 pnpm，可用 `npm install -g pnpm@12.14.0`）。
 
 ```bash
-corepack enable
 pnpm install --frozen-lockfile
 pnpm lint
 pnpm format:check   # 修复格式：pnpm format
@@ -49,20 +51,22 @@ pnpm test
 pnpm build
 ```
 
-| 根脚本 | 作用 |
-|---|---|
-| `lint` | 全仓 oxlint 检查（`turbo run lint`） |
+| 根脚本         | 作用                                                                               |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `lint`         | 全仓 oxlint 检查（`turbo run lint`）                                               |
 | `format:check` | 全仓 oxfmt 格式检查（`oxfmt --check .`，修复用 `pnpm format` / `oxfmt --write .`） |
-| `typecheck` | 全仓 TypeScript 类型检查（`turbo run typecheck`） |
-| `test` | 单元测试（`turbo run test`） |
-| `build` | 构建检查（`turbo run build`，不含安装包发布） |
-| `dev` | 本地开发服务（脚手架就绪后补充） |
+| `typecheck`    | 全仓 TypeScript 类型检查（`turbo run typecheck`）                                  |
+| `test`         | 单元测试（`turbo run test`）                                                       |
+| `build`        | 构建检查（`turbo run build`，不含安装包发布）                                      |
+| `dev`          | 本地开发服务（`turbo run dev`，当前由 `apps/web` 的 `next dev` 提供）              |
 
 四项质量检查（`pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test`）与 `pnpm build` 的命令、各包脚本约定及失败判据见 [`CONTRIBUTING.md` 第 5 节](CONTRIBUTING.md)。
 
+`pnpm build` 覆盖范围：`packages/*` 与 `apps/api` 的 `tsc` 编译（输出 `dist/`）、`apps/web` 的 `next build`（App Router 本机服务，非静态导出，输出 `.next/`）、`apps/desktop` 用 esbuild 打包主进程与 preload（输出 `dist/`）；不包含 Electron Forge 安装包构建与发布（`pnpm --filter desktop package` 为本地按需打包入口）。
+
 ## CI 与质量门禁
 
-- **CI 工作流**：`.github/workflows/ci.yml` —— 自动探测脚手架就绪后运行 `lint`、`format`、`typecheck`、`test`、`build` 五个独立检查；脚手架未就绪时跳过并保持绿色。
+- **CI 工作流**：`.github/workflows/ci.yml` —— 自动探测脚手架就绪后运行 `lint`、`format`、`typecheck`、`test`、`build` 五个独立检查；脚手架已入库，五项按真实结果运行（探测逻辑保留）。
 - **PR 标题检查**：`.github/workflows/pr-title.yml` —— 要求 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
 - **PR 模板**：`.github/pull_request_template.md` —— 提醒关联 issue、改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明、自查项。
 - **审查与合并**：`in_review` 由**代码审查机器人**审查并输出「审查摘要」（含 lint / format / type-checks / tests 四项质量检查结果），**Mika 兜底**复审 / 异常与争议；**审查通过后，由代码审查机器人自动执行 Squash 合并**（`gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过，合并前提是必需检查全绿且对话已解决；仅 Squash merge、`Required approvals: 0`、auto-merge 已开启），不再需要项目负责人手动 Approve / 合并；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
