@@ -6,5 +6,7 @@ export * from "./retrieval/tokenizer.ts";
 export * from "./citation/normalize.ts";
 export * from "./citation/locate.ts";
 export * from "./citation/page-map.ts";
+export * from "./citation/validate.ts";
+export * from "./citation/decide.ts";
 export * from "./config/retrieval.ts";
 export * from "./config/qa.ts";
