@@ -1,0 +1,110 @@
+import { Inject, Injectable } from "@nestjs/common";
+
+import type {
+  BizTrace,
+  BizTraceCreate,
+  QaRecord,
+  QaRecordCreate,
+  ValidationRecord,
+  ValidationRecordCreate,
+} from "@handout/contracts";
+
+import type { RequestContext } from "../access/request-context";
+import { BizTraceRepository } from "./biz-trace.repository";
+import { QaRecordRepository } from "./qa-record.repository";
+import type { RlsTransactionRunner } from "./rls-transaction";
+import { RLS_TRANSACTION_RUNNER } from "./rls-transaction";
+import { ValidationRecordRepository } from "./validation-record.repository";
+
+export type QaOutcomeQaRecordInput = Omit<QaRecordCreate, "workspaceId" | "requestId" | "userId">;
+export type QaOutcomeValidationInput = Omit<ValidationRecordCreate, "workspaceId" | "qaRecordId">;
+export type QaOutcomeTraceInput = Omit<
+  BizTraceCreate,
+  "workspaceId" | "requestId" | "userId" | "qaRecordId"
+>;
+export type FailureTraceInput = QaOutcomeTraceInput & { userId?: string | null };
+
+export interface SaveQaOutcomeInput {
+  qaRecord: QaOutcomeQaRecordInput;
+  validationRecord: QaOutcomeValidationInput;
+  trace: QaOutcomeTraceInput;
+}
+
+export interface SavedQaOutcome {
+  qaRecord: QaRecord;
+  validationRecord: ValidationRecord;
+  trace: BizTrace;
+}
+
+export interface QaOutcomeLookup {
+  qaRecord: QaRecord | null;
+  validationRecord: ValidationRecord | null;
+  trace: BizTrace | null;
+}
+
+/**
+ * 问答持久化接口（T7 接入与持久化部分，供 `QaService.runQa` 注入使用）：
+ * - `saveOutcome`：同一请求级 RLS 事务内写 1 条 `qa_record` + 1 条 `validation_record`（1—1）
+ *   + 1 条 `biz_trace`；`workspaceId` / `requestId` / `userId` 只取自 `RequestContext`
+ *   （不取自请求体 / 业务参数）；
+ * - `saveFailureTrace`：模型异常 / 预检失败路径另起短事务只写失败 `biz_trace`，
+ *   不写 `qa_record` / `validation_record`（不落半成品）；
+ * - `findByRequestId`：按 `requestId` 回放同一请求的记录 / 校验记录 / trace（受 RLS 约束）。
+ */
+@Injectable()
+export class QaPersistenceService {
+  constructor(
+    @Inject(RLS_TRANSACTION_RUNNER) private readonly runner: RlsTransactionRunner,
+    private readonly qaRecords: QaRecordRepository,
+    private readonly validationRecords: ValidationRecordRepository,
+    private readonly traces: BizTraceRepository,
+  ) {}
+
+  async saveOutcome(ctx: RequestContext, input: SaveQaOutcomeInput): Promise<SavedQaOutcome> {
+    return this.runner.run(ctx, async (tx) => {
+      const qaRecord = await this.qaRecords.insert(tx, {
+        ...input.qaRecord,
+        workspaceId: ctx.workspaceId,
+        requestId: ctx.requestId,
+        userId: ctx.userId,
+      });
+      const validationRecord = await this.validationRecords.insert(tx, {
+        ...input.validationRecord,
+        workspaceId: ctx.workspaceId,
+        qaRecordId: qaRecord.id,
+      });
+      const trace = await this.traces.insert(tx, {
+        ...input.trace,
+        workspaceId: ctx.workspaceId,
+        requestId: ctx.requestId,
+        userId: ctx.userId,
+        qaRecordId: qaRecord.id,
+      });
+      return { qaRecord, validationRecord, trace };
+    });
+  }
+
+  async saveFailureTrace(ctx: RequestContext, input: FailureTraceInput): Promise<BizTrace> {
+    return this.runner.run(ctx, async (tx) =>
+      this.traces.insert(tx, {
+        ...input,
+        workspaceId: ctx.workspaceId,
+        requestId: ctx.requestId,
+        userId: input.userId === undefined ? ctx.userId : input.userId,
+        qaRecordId: null,
+      }),
+    );
+  }
+
+  async findByRequestId(ctx: RequestContext, requestId: string): Promise<QaOutcomeLookup> {
+    return this.runner.run(ctx, async (tx) => {
+      const qaRecord = await this.qaRecords.findByRequestId(tx, ctx.workspaceId, requestId);
+      const validationRecord =
+        qaRecord === null
+          ? null
+          : await this.validationRecords.findByQaRecordId(tx, ctx.workspaceId, qaRecord.id);
+      const trace = await this.traces.findByRequestId(tx, ctx.workspaceId, requestId);
+      return { qaRecord, validationRecord, trace };
+    });
+  }
+}

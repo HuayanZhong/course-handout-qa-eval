@@ -1,0 +1,64 @@
+import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
+
+import type { RequestContext } from "../access/request-context";
+import { PG_POOL_FACTORY, type PgPoolFactory, type PgPoolLike } from "./pg-pool";
+import type { RlsTransaction, RlsTransactionRunner } from "./rls-transaction";
+
+/**
+ * PostgreSQL 请求级 RLS 事务上下文（Q-08 方案 C）：
+ * - 每请求事务 `BEGIN` 后 `SET LOCAL role authenticated`；
+ * - 以 `set_config('request.jwt.claims', <已验证 claims JSON>, true)` 注入请求级 claims
+ *   （仅事务内生效，仅传已验证 JWT payload，不传原始 token）；
+ * - 仓储查询同时显式带 `workspace_id = ctx.workspaceId` 过滤（纵深防御）。
+ */
+@Injectable()
+export class PgRlsTransactionRunner implements RlsTransactionRunner, OnModuleDestroy {
+  private pool: PgPoolLike | null = null;
+
+  constructor(@Inject(PG_POOL_FACTORY) private readonly poolFactory: PgPoolFactory) {}
+
+  private getPool(): PgPoolLike {
+    if (this.pool === null) {
+      this.pool = this.poolFactory();
+    }
+    return this.pool;
+  }
+
+  async run<T>(ctx: RequestContext, work: (tx: RlsTransaction) => Promise<T>): Promise<T> {
+    const client = await this.getPool().connect();
+    try {
+      await client.query("begin");
+      await client.query("set local role authenticated");
+      await client.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify(ctx.claims),
+      ]);
+      const tx: RlsTransaction = {
+        query: async (text, values) => {
+          const result = await client.query(text, values === undefined ? undefined : [...values]);
+          return { rows: result.rows, rowCount: result.rowCount };
+        },
+      };
+
+      const result = await work(tx);
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      try {
+        await client.query("rollback");
+      } catch {
+        // ignore rollback failure, rethrow original error
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.pool !== null) {
+      const pool = this.pool;
+      this.pool = null;
+      await pool.end();
+    }
+  }
+}
