@@ -1,6 +1,6 @@
 # 术语表（Glossary）
 
-- 版本：v1.0（定稿日期 2027-01-01；并入 `docs/architecture/` 时按首领 2027-01-01「架构师复核意见采纳与定稿口径更正」更新引用校验 / 支持度判定 / R1 / R2 / 共享确定性包 / 本地工作区 / 出域点 / 按需同步与 R3 共 6 处）
+- 版本：v1.1（定稿日期 2027-01-01；并入 `docs/architecture/` 时按首领 2027-01-01「架构师复核意见采纳与定稿口径更正」更新 6 处；v1.1 为图源复核修正：在线 / 评测批次校验记录口径（首领选定 A）、阶段/环节编号口径、`SYNC` 一义化、节点简称登记与批次主标识统一）
 - 所有权：文档与论文维护；任何新增、改名或废弃须经架构决议并在本表登记，未登记名称不得进入图、文档、论文与代码标识。
 - 使用约定：
   1. 一物一名：同一概念只使用本表「中文主名」；禁用词列出的写法不得出现在图、正文与接口命名中。
@@ -19,8 +19,8 @@
 | 教研人员 | Teaching Researcher | `ROLE-RESEARCHER` | 使用者之一：建设评测集、组织评测与实验、查看报告 | 英文固定 Teaching Researcher | D1-业务；T1–T10 |
 | 标注人 | Annotator | `ANNOTATOR` | 业务职责（非独立系统角色）：同一评测题项须有 ≥2 个独立标注身份 | 不新增系统用户角色；不得自标自裁 | P-约束；D1-业务 |
 | 裁决人 | Adjudicator | `ADJUDICATOR` | 业务职责：对标注分歧作最终裁决，且 ≠ 标注人 | 英文固定 Adjudicator；标注／裁决硬规则属服务层，不进 RLS | P-约束；D1-业务；D2-鉴权 |
-| 泳道一 · 日常问答 | Lane 1 · Daily Q&A | `LANE-QA` | 教师侧链路：入口 → ① → ② → 索引构建 → ③ 检索问答 → 核对引用定位 | 不用「在线链路」等别名 | D1-业务 |
-| 泳道二 · 评测与实验（横切验证） | Lane 2 · Evaluation & Experiments (Cross-cutting Validation) | `LANE-EVAL` | 教研侧链路：评测集版本 + 配置快照 → 评测批次 → ④ 引用评估 → ⑤ 可视化分析报告 → 改进反馈闭环 | 不用「评测运行」「评测实验」作对象名 | D1-业务；T4 |
+| 泳道一 · 日常问答 | Lane 1 · Daily Q&A | `LANE-QA` | 教师侧链路（按环节编号）：入口 → 环节① 讲义解析 → 环节② 结构建模（含人工校正）→ 环节③ 结构感知切分 → 按需同步（可关闭）→ 索引构建 → 环节④ 检索问答 → 核对引用定位 | 不用「在线链路」等别名 | D1-业务；v1.1 |
+| 泳道二 · 评测与实验（横切验证） | Lane 2 · Evaluation & Experiments (Cross-cutting Validation) | `LANE-EVAL` | 教研侧链路（按环节编号）：评测集版本 + 配置快照 → 评测批次 → 环节⑤ 引用评估 → 环节⑥ 可视化分析报告 → 改进反馈闭环 | 不用「评测运行」「评测实验」作对象名 | D1-业务；T4；v1.1 |
 | 质量与可追溯 | Quality & Traceability | `QUALITY` | 支撑域 A 的子项／注记：同评测集 + 同配置可复现；报告含样本量、均值、置信区间、失败案例 | 不单列为支撑域 C | D1-业务 |
 
 ## 2. 业务对象
@@ -53,17 +53,18 @@
 | 引用页码 | Cited Page | `cited_page` | 引用对应的讲义页码，定位校验需一致 | — | P-模块4 |
 | 依据说明 | Rationale | `rationale` | 模型给出的引用依据说明 | — | P-模块3 |
 | 检索结果（候选片段集） | Retrieval Result (Candidate Chunks) | `retrieval_result` | 召回、融合、重排后的候选片段集合（top 5～8） | 「检索候选」不单独作主名 | D1-业务 |
-| 校验记录 | Validation Record | `validation_record` | 定位校验结果 + 支持度判定结果 + 错误类型／outcome；在线每条回答 1 份、含逐条结论—引用对明细，批量评测产生 N 份 | 不叫「校验结果」 | D1-业务；D3-复核 |
+| 校验记录 | Validation Record | `validation_record` | 回答 1—1 校验记录（内含逐条结论—引用对明细；若详细设计拆明细表，则为 1 份主记录 + 1—N 校验明细）。**在线校验记录**：定位校验结果 + outcome（含重生成记录），不调用模型做支持度初判/忠实度；**评测批次校验记录**：定位校验结果 + 支持度初判／忠实度结果 + 错误类型 + outcome（批量评测产生 N 份） | 不叫「校验结果」；不把在线记录写成含支持度结果 | D1-业务；D3-复核；v1.1（首领选 A） |
 | 评估结果 | Evaluation Result | `evaluation_result` | 评测批次的逐题项结果集合（含校验记录与错误类型） | 与「指标」区分（结果明细 vs 聚合统计） | D1-业务 |
 | 指标 | Metrics | `metric` | 聚合统计：引用精确率、引用召回率、引用 F1、支持率、无依据引用率、检索命中率、MRR、回答忠实度，另含样本量、均值、置信区间 | 指标名见 §5，不得改字 | P-模块4；P-约束 |
 | 配置快照 | Configuration Snapshot | `config_snapshot` | 一次固化的参数集合：模型版本、检索参数、切分参数（含切分预算等）、提示词版本、embedding 与重排版本、分词器／词典版本 | 主名「配置快照」；「配置版本」仅作版本标识 | P-模块6；D1-术语；T3 |
 | 配置基线 | Configuration Baseline | `baseline`（`is_baseline` 标记） | 被标记为对照基准（或被复制为对照）的配置快照角色，不是另一类对象 | 不与「固定长度切分基线」混淆 | D1-术语；T3 |
 | 配置版本 | Configuration Version | `config_version` | 配置快照的版本标识字段 | 不单立对象 | T3 |
-| 评测批次 | Evaluation Batch | `eval_batch`（批次标识 `batch_id`、运行标识 `run_id`） | 一次在固定「评测集版本 × 配置快照」上的批量评测执行；服务端 `ExperimentModule` 执行，批量回放同一问答链路 | 唯一主名；不用「评测运行」作对象名 | D1-业务；D1-术语；T4 |
+| 评测批次 | Evaluation Batch | `eval_batch`（批次主标识 `batch_id`、可观测锚点 `batchId`；运行标识 `run_id` 为别名） | 一次在固定「评测集版本 × 配置快照」上的批量评测执行；服务端 `ExperimentModule` 执行，批量回放同一问答链路 | 唯一主名；不用「评测运行」作对象名 | D1-业务；D1-术语；T4；v1.1 |
 | 实验 | Experiment | `experiment` | 由 1..N 个评测批次组成的对照实验组，一次只改一个变量：对比实验 Comparative Experiment、消融实验 Ablation Study | 「评测实验」不作独立主名 | D1-术语；P-验证；T4 |
 | 报告（可视化分析报告） | Report (Visual Analytics Report) | `report` | 按课程／讲义／章节／问题类型／评测批次汇总、下钻、对比实验、导出 PNG／CSV／PDF | — | P-模块5 |
 | 同步记录 | Sync Record | `sync_record` | 同步批次、对象、状态与回执记录，支撑「按需同步（可关闭）」可追溯 | — | D1-业务；D2-同步 |
-| 索引状态 | Index Status | `index_status` | 同步后的索引状态：`pendingIndex` → `ready`；片段变化触发增量／重建 | 完整状态机留详细设计 | D2-模块 |
+| 索引状态 | Index Status | `index_status` | 同步后的索引状态：`pendingIndex` → `ready`；片段变化触发增量／重建；片段文本由 `SyncModule` 落库（`pendingIndex`），索引列由 `IndexModule` 写入（`ready`） | 完整状态机留详细设计 | D2-模块；v1.1 |
+| 同步状态 | Sync Status | `sync_state`（可观测锚点 `syncState`） | 讲义版本、片段等对象的同步状态（未同步 / 待同步 / 已同步等，枚举留详细设计）；客户端同步开关状态由渲染进程经受控 IPC 读取本地状态，不以云端健康检查为准 | 与「索引状态」「同步记录」区分 | T10；D3-复核；v1.1 |
 
 ## 3. 主链路、活动与业务节点（稳定简称）
 
@@ -75,27 +76,92 @@
 | 人工校正（子环节） | Manual Correction | `CORRECT`（`STRUCT` 内） | 见 §2；作为结构建模内显式子环节，不单列阶段 | 不单列阶段 | D1-业务 |
 | 结构感知切分 | Structure-aware Chunking | `CHUNK` | 模块 2：叶节点内按段落／句子边界切分，同章节内自底向上合并至 600～800 字预算，不跨章节 | 不写「语义切分」 | P-模块2 |
 | 按需同步（可关闭） | On-demand Sync (Toggleable) | `SYNC`（开关 `sync_toggle`） | 同步开关门控本地解析产物（结构树、规范化正文段落序列、片段等）出域及依赖云端的能力；默认关闭，首次开启明示上传内容；同步关闭只停止新的数据出域，不删除云端已同步数据；渲染进程 → NestJS 业务 API 属受鉴权约束的业务通路，不属同步数据出域；同步关闭时评测集／配置可在本地编辑草稿，云端提交与同步需开启同步 | 不是默认实时双向同步；不等同于全部网络出域 | P-模块7；D1-业务；D2-同步；D3-复核 |
-| 索引构建（检索数据就绪） | Indexing (Retrieval Data Ready) | `INDEX` | ② 与 ③ 之间的支撑性活动（不占阶段名）：确定性预分词 + BGE-M3 向量 + 全文索引；由按需同步触发；服务端由 `SyncModule` → `IndexModule` 完成 | 业务图不写实现库名 | D1-业务；D2-模块 |
+| 索引构建（检索数据就绪） | Indexing (Retrieval Data Ready) | `INDEX` | 环节③ 与环节④ 之间（阶段二与阶段三之间）的支撑性活动（不占阶段名）：确定性预分词 + BGE-M3 向量 + 全文索引；由按需同步（可关闭）开启时触发；服务端由 `SyncModule` → `IndexModule` 完成 | 业务图不写实现库名；位置不写「②与③之间」 | D1-业务；D2-模块；v1.1 |
 | 检索问答 | Retrieval QA (RAG) | `RAG` | 模块 3：混合召回 → RRF 融合 → 综合排序／可选重排取 top 5～8 → 依据片段生成 → 结构化输出；连接单条引用校验门控与降级出口 | 不用「问答／智能问答」作主名 | P-模块3 |
-| 引用校验（在线单条） | Citation Validation | `citation_validation` | 问答编排门控总称：**在线门控仅确定性项**（结构化输出 Schema 校验 + 定位校验）；不通过触发重生成一次；支持度初判／忠实度不参与在线门控、不决定删改引用 | 与「定位校验」分层；不叫「引用验证」 | D1-术语；T6；D3-复核 |
+| 引用校验（在线单条） | Citation Validation | `citation_validation` | 环节④ 内在线门控总称：**在线门控仅确定性项**（结构化输出 Schema 校验 + 定位校验）；不通过触发重生成一次；在线不调用模型做支持度初判／忠实度，支持度不参与在线门控、不决定删改引用 | 与「定位校验」分层；不叫「引用验证」 | D1-术语；T6；D3-复核；v1.1（首领选 A） |
 | 引用评估（全称：引用准确性评估） | Citation Evaluation | `CITE-EVAL` | 模块 4：定位校验 + 支持度判定；批量评估计算指标与错误归因 | 不得写成「引用精确率」；与指标「引用精确率 Citation Precision」区分 | P-模块4 |
 | 可视化分析报告 | Visual Analytics Report | `REPORT` | 模块 5：汇总、下钻、对比、导出 | — | P-模块5 |
-| 评测批次活动（含实验） | Evaluation Batch Activity (with Experiments) | `EVAL` | 泳道二中的批量评测执行与实验对比活动节点 | 对象主名为「评测批次」 | D1-业务 |
+| 评测批次活动（含实验） | Evaluation Batch Activity (with Experiments) | `EVAL` | 泳道二中的批量评测执行与实验对比活动节点（图内节点 id 与显示简称均为 `EVAL`） | 对象主名为「评测批次」 | D1-业务；v1.1 |
+| 实验（泳道二节点） | Experiment Node | `EXP` | 泳道二中的实验对比活动节点：组织 1..N 个评测批次做对比实验 / 消融实验 | 对象主名为「实验」；「评测实验」不作主名 | D1-术语；v1.1 |
 | 改进反馈闭环 | Improvement Feedback Loop | `FEEDBACK` | 报告下钻错误类型 → 复核 → 调整切分预算／检索参数／提示词版本 → 复制为新配置快照 → 重新评测 | — | D1-业务 |
 | 数据集与配置管理（支撑域 A） | Dataset & Configuration Management | `DS-CFG` | 支撑域 A | — | P-模块6；D1-业务 |
 | 系统集成与隐私保护（支撑域 B） | Integration & Privacy Protection | `PRIV` | 横切支撑域 B：本地工作区、按需同步（可关闭）、凭据与日志边界 | — | P-模块7 |
+
+### 3.1 节点简称登记（图内 Mermaid id 与显示简称）
+
+> 跨文档引用的稳定简称以本表为准；`SYNC` 只指业务图「按需同步（可关闭）」节点，技术图同步协调器只用 `SYNC-COORD`；`DS-CFG` 只指支撑域 A，评测集版本节点用 `eval_dataset_version` / 图内 id `DS`。
+
+| 显示简称 | 图内 Mermaid id | 所在图 | 对应术语 / 说明 |
+|---|---|---|---|
+| ENTRY | `ENTRY` | 业务图 | 课程与讲义管理（入口活动） |
+| PARSE | `PARSE` | 业务图 | 讲义解析（环节①） |
+| STRUCT | `STRUCT` | 业务图 / 技术图 | 结构建模（技术图为结构建模与人工校正） |
+| CORRECT | `CORRECT` | 业务图 | 人工校正（结构建模内子环节） |
+| CHUNK | `CHUNK` | 业务图 | 结构感知切分（环节③） |
+| SYNC | `SYNC` | 业务图 | 按需同步（可关闭）业务节点（技术图不使用此 id） |
+| INDEX | `INDEX` | 业务图 | 索引构建（检索数据就绪），环节③ 与环节④ 之间 |
+| RAG | `RAG` | 业务图 | 检索问答（环节④） |
+| CVAL | `CVAL` | 业务图 | 单条引用校验（环节④ 内 · 在线门控） |
+| REGEN | `REGEN` | 业务图 | 重生成一次（仅一次） |
+| ANSWER | `ANSWER` | 业务图 | 回答 + 结论—引用对 |
+| VR | `VR` | 业务图 | 校验记录（回答 1—1，含逐条结论—引用对明细） |
+| NOTCOV | `NOTCOV` | 业务图 | 讲义未覆盖 |
+| LOCATE | `LOCATE` | 业务图 | 教师核对引用（定位原文 Locate Source） |
+| ERR-RESP | `ERRRESP`（技术图 `ERRF`） | 业务图 / 技术图 | 统一错误 / 降级响应 |
+| DS | `DS` | 业务图 | 评测集版本（`eval_dataset_version`） |
+| CFG | `CFG` | 业务图 | 配置快照（基线） |
+| EVAL | `EVAL` | 业务图 | 评测批次（泳道二活动节点） |
+| EXP | `EXP` | 业务图 | 实验（泳道二节点） |
+| CITE-EVAL | `CITE` | 业务图 | 引用评估（环节⑤） |
+| REPORT | `REPORT` | 业务图 | 可视化分析报告（环节⑥） |
+| FEEDBACK | `FEEDBACK` | 业务图 | 改进反馈闭环 |
+| DS-CFG | `A` | 业务图 | 支撑域 A 数据集与配置管理（`DS-CFG` 仅用于此处） |
+| QUALITY | `AQ` | 业务图 | 质量与可追溯（支撑域 A 子项 / 注记） |
+| PRIV | `B` | 业务图 | 支撑域 B 系统集成与隐私保护 |
+| R1–R4 | `R3` / `R4`（R1/R2 为虚线边标签） | 业务图 | 降级出口与业务规则 |
+| OUTN | `OUTN` | 业务图 | 范围外 / 非目标 |
+| RENDERER | `RENDERER` | 技术图 | 渲染进程 Renderer Process |
+| UI / VIZ | `UI` / `VIZ` | 技术图 | 界面与图表层（界面层 / 图表层 ECharts） |
+| CADP | `CADP` | 技术图 | 客户端适配层 Client Adapter |
+| PRELOAD | `PRELOAD` | 技术图 | Preload 受控桥 Preload Bridge |
+| IPC | `IPCR` | 技术图 | 受控 IPC Controlled IPC |
+| MAIN | `MAIN` | 技术图 | Electron 主进程 Main Process |
+| IMP | `IMP` | 技术图 | 导入与文件服务 |
+| PARSE-WORKER | `PARSEWORKER` | 技术图 | 解析工作单元 Parse Worker |
+| DET-PKG | `DETPKG`（桌面）/ `DETPKG_ENG`（工程底栏） | 技术图 | 共享确定性包 Shared Deterministic Package |
+| WORKSPACE | `LWS` | 技术图 | 本地工作区 Local Workspace |
+| SYNC-COORD | `SYNCCOORD` | 技术图 | 同步协调器 Sync Coordinator |
+| CRED-ADAPTER | `CREDADP` | 技术图 | 凭据适配器 Credential Adapter |
+| CRED-STORE | `CREDSTORE` | 技术图 | 系统凭据库（本机 · 信任域 A 内，非出域点） |
+| ACCESS | `ACCESS` | 技术图 | 接入层 Access Layer |
+| AUTH | `AUTH` | 技术图 | 请求级身份校验 Request-level Authentication |
+| ZOD | `ZOD` | 技术图 | Zod 校验 Zod Validation |
+| LOG-MASK | `REDACT` | 技术图 | 日志脱敏拦截器 Log Redaction |
+| ERR-RESP | `ERRF` | 技术图 | 统一错误 / 降级响应（见上） |
+| HEALTH | `HEALTH` | 技术图 | 服务状态检查 Service Health Check |
+| TRACE | `TRACE` | 技术图 | 业务 trace 拦截器 |
+| BIZ | `BIZ` | 技术图 | 业务模块层 Business Module Layer |
+| Course / Dataset / Config / Sync / Index / Retrieval / Qa / Evaluation / Experiment / Report | `M_COURSE` … `M_REPORT` | 技术图 | NestJS 业务模块（定义见 §7） |
+| DET-CORE | `D_LOC` / `D_DET` | 技术图 | 确定性核心（定位校验 / 确定性领域服务） |
+| MODEL-ADAPTER | `M_DS` / `M_EMB` / `M_RR` | 技术图 | 模型适配层（DeepSeek / BGE-M3 / bge-reranker-v2-m3） |
+| SUPA | `SUPA`（`DB` / `VEC` / `FTS` / `VAULT`） | 技术图 | Supabase PostgreSQL + pgvector（受管云数据服务） |
+| EGRESS-SYNC | 边标签（`SYNCCOORD` → `AUTH`） | 技术图 | 同步出域（离开信任域 A） |
+| EGRESS-MODEL | `LLMAPI` | 技术图 | 模型调用出域（离开信任域 B） |
+| ENG-DELIVERY | `ENG` | 技术图 | 工程与交付层 Engineering & Delivery Layer |
+| SYNC-HINT | `SYNCHINT` | 技术图 · 状态机子图 | 同步关闭 / 未同步 / 索引未 ready 的提示节点 |
+| S0 / G1 / G2 / V1 / V2 / DEL / OK1–OK3 / NC1 / NC2 / ERR / VREC | 同左 | 技术图 · 状态机子图 | 状态机子图局部 id（不作跨文档稳定简称） |
 
 ## 4. 校验、规则与降级出口
 
 | 中文主名 | 英文名 | 稳定简称/代码标识 | 定义 | 易混/禁用词 | 来源 |
 |---|---|---|---|---|---|
 | 定位校验 | Localization Check | `localization_check` | 确定性校验：引用编号 ∈ 候选片段集合、引用原文逐字定位、页码一致 | 不含支持度判定 | P-模块4；T6 |
-| 支持度判定 | Support Judgment | `support_judgment` | 判断结论是否被引用片段支持：完全支持 Fully Supported／部分支持 Partially Supported／不支持 Not Supported；模型初判／忠实度写入校验记录但**不参与在线门控、不决定删改引用**，评测人工复核写标注与裁决记录 | 不属于定位校验；不参与在线门控 | P-模块4；D1-业务；T6；D3-复核 |
+| 支持度判定 | Support Judgment | `support_judgment` | 判断结论是否被引用片段支持：完全支持 Fully Supported／部分支持 Partially Supported／不支持 Not Supported；模型初判／忠实度在**评测批次由 EvaluationModule 计算并写入评测批次校验记录**，**不参与在线门控、不决定删改引用**（在线问答不调用该模型环节）；评测人工复核写标注与裁决记录 | 不属于定位校验；不参与在线门控；不写进在线校验记录 | P-模块4；D1-业务；T6；D3-复核；v1.1（首领选 A） |
 | 重生成一次 | Regenerate Once | `regenerate_once`（计数 `regenerated_count`） | 引用校验不通过时带反馈重生成一次 | 与模型超时／不可用重试分开（后者属模型适配层策略） | P-模块3；D1-业务 |
 | 结果状态 | Outcome | `outcome` | 一次问答的结果状态，取值见 §6.4 | 完整枚举留详细设计；用户文案统一「讲义未覆盖」 | D1-业务；T8 |
 | 讲义未覆盖 | Not Covered by Handout | `not_covered_by_handout` | 用户可见兜底文案与问题类型名；用于 R1、R2 及模型判定不覆盖 | 英文不用 handout not covered；只作用户文案，不作错误类型名 | P-模块3；D1-术语；T7 |
 | R1 无召回 | No Retrieval | `R1` | 无召回 → 不调用**答案生成模型**，直接返回「讲义未覆盖」（outcome=`no_retrieval`）；可选查询改写、查询 embedding 若发生属模型调用并记入 trace | — | D1-业务；D1-技术；D3-复核 |
-| R2 引用校验不通过 | Citation Check Failed | `R2` | 重生成一次；仍不通过 → 按引用条目逐条删除不通过项；**删除后无任何通过项** → 整答降级为「讲义未覆盖」响应（outcome=`citation_check_failed`），不返回无依据断言与无引用正文；「剩余项不支持整体结论」归评测侧支持度判定（模型初判 + 人工复核／裁决）处理，不参与在线门控 | 在线门控只走确定性项；不是「全部删除」；不返回无引用正文 | D1-业务；D3-复核 |
+| R2 引用校验不通过 | Citation Check Failed | `R2` | 环节④ 内引用校验不通过 → 重生成一次（仅一次）；仍不通过 → 按引用条目逐条删除不通过项；**删除后无任何通过项** → 整答降级为「讲义未覆盖」响应（outcome=`citation_check_failed`），不返回无依据断言与无引用正文；「剩余项不支持整体结论」归评测侧支持度判定（模型初判 + 人工复核／裁决）处理，不参与在线门控 | 在线门控只走确定性项；不是「全部删除」；不返回无引用正文 | D1-业务；D3-复核；v1.1 |
 | R3 同步关闭／离线 | Sync Off / Offline | `R3` | 本地确定性链路可用；索引构建、检索问答、评测批次、报告生成不可用并提示「需开启同步并联网」；不做本地检索兜底；同步开启但讲义未同步／索引未 ready → 问答不可用并提示（`HANDOUT_NOT_SYNCED`／`INDEX_NOT_READY`），不静默跳过 | 不等于完全离线仍可问答 | D1-业务；D1-技术；D2-批次；D3-复核 |
 | R4 引用定位降级 | Citation Locate Degraded | `R4` | 本地无原件时只读展示引用原文与定位元数据，必须标注「未在本地原件中定位（降级展示）」，不得显示为已核对 | — | D1-业务 |
 | 模型不可用／超时／限流 | Model Unavailable / Timeout / Rate Limited | `model_unavailable` | 统一错误码，不产生无依据引用，不落库半成品答案 | 与重生成一次分开 | D1-业务 |
@@ -191,8 +257,8 @@
 | Sync 模块 | Sync Module | `Sync`（`SyncModule`） | 同步接收：变更集接收、鉴权、Zod 校验、幂等，写同步记录与状态；落元数据／结构树／规范化正文段落／片段文本，状态 `pendingIndex` | 与 Index 模块区分：Sync 只接收，Index 是索引唯一写入方 | D2-模块 |
 | Index 模块 | Index Module | `Index`（`IndexModule`） | 索引唯一写入方：确定性预分词生成 tsvector + BGE-M3 1024 维向量，记录 embedding 模型版本与分词器版本，置 `ready`；片段变化触发增量／重建 | — | D2-模块 |
 | Retrieval 模块 | Retrieval Module | `Retrieval` | 混合召回、RRF 融合、确定性综合排序（相似度 + 章节邻近性）、可选模型重排、top 5～8；与 Index 共用同一确定性分词器及同一锁定版本 | — | D1-技术；D3-复核 |
-| Qa 模块 | Qa Module | `Qa` | 问答编排：提示（绑定配置快照／提示词版本）→ 生成 → 结构化输出 → 确定性引用校验门控 → 重生成一次／降级 → 写问答记录与校验记录 | 在线门控不含模型支持度 | D1-技术；D3-复核 |
-| Evaluation 模块 | Evaluation Module | `Evaluation` | 批量评估：与问答共享确定性定位校验 + 模型支持度初判；指标统计、错误归因；上线文案「剩余项不支持整体结论」等支持度判定在此处理 | — | D1-技术；D3-复核 |
+| Qa 模块 | Qa Module | `Qa` | 问答编排：提示（绑定配置快照／提示词版本）→ 生成 → 结构化输出 → 确定性引用校验门控 → 重生成一次／降级 → 写问答记录与在线校验记录（定位校验结果 + outcome，含重生成记录）；不调用模型做支持度初判／忠实度 | 在线门控不含模型支持度；在线校验记录不含支持度结果 | D1-技术；D3-复核；v1.1（首领选 A） |
+| Evaluation 模块 | Evaluation Module | `Evaluation` | 评测批次评估：与问答共享确定性定位校验 + 模型支持度初判／忠实度（写入评测批次校验记录，不参与在线门控）；指标统计、错误归因；「剩余项不支持整体结论」等支持度判定在此处理（不属在线门控） | — | D1-技术；D3-复核；v1.1 |
 | Experiment 模块 | Experiment Module | `Experiment` | 评测批次执行、配置快照绑定、实验对比（切分预算／重排开关／引用提示）、失败案例归因 | — | D1-技术 |
 | 确定性核心 | Deterministic Core | `DET-CORE` | 服务端自研 TS 领域服务：定位校验、RRF 融合、相似度 + 章节邻近性综合排序、指标统计、错误归因、配置快照比对；数据库召回查询本身也是确定性查询 | 不属于模型环节 | D1-技术；D3-复核 |
 | 共享确定性包 | Shared Deterministic Package | `DET-PKG` | Turborepo 内共享 TS 包：结构建模、结构感知切分 + 固定长度基线切分、稳定编号，以及定位校验 + 指标统计／错误归因等离线可用确定性能力；桌面主进程执行本地部分，服务端确定性核心与评测链路复用同一实现 | 共享纯函数逻辑，不是原始文件解析 | D1-技术；D3-复核 |
@@ -203,7 +269,7 @@
 | 综合排序（确定性） | Deterministic Composite Ranking | `composite_ranking` | 按相似度 + 章节邻近性综合排序（确定性） | 与可选模型重排 Rerank 分开标注 | P-模块3；D3-复核 |
 | 重排（可选） | Rerank (Optional) | `rerank` | bge-reranker-v2-m3，可选（模型环节）；开关与版本进配置快照 | — | P-技术栈；D1-技术 |
 | 生成 | Generation | `generation` | DeepSeek（OpenAI 兼容接口）生成答案 | — | P-模块3 |
-| 支持度初判／忠实度评判 | Support Pre-judgment / Faithfulness Judgment | `support_prejudgment` | 模型环节：写入校验记录但不参与在线门控、不决定删改引用；评测可由人工复核／裁决 | — | D1-技术；D1-业务；D3-复核 |
+| 支持度初判／忠实度评判 | Support Pre-judgment / Faithfulness Judgment | `support_prejudgment` | 模型环节（归 EvaluationModule）：在评测批次计算并写入评测批次校验记录；不参与在线门控、不决定删改引用；评测可由人工复核／裁决 | 在线问答不调用；仍属模型调用五处之一，不新增第六处 | D1-技术；D1-业务；D3-复核；v1.1（首领选 A） |
 | LangChain.js | LangChain.js | `LANGCHAIN` | 服务端模型适配层内的模型调用与结构化输出解析库 | 不承担切分、RRF、重排打分、定位校验与统计 | P-技术栈；RAG 与评测意见 |
 | DeepSeek | DeepSeek | `DEEPSEEK` | 默认大模型，OpenAI 兼容接口；第三方 API（确定出域点） | — | P-技术栈；D3-复核 |
 | BGE-M3 | BGE-M3 | `BGE-M3` | 向量模型，1024 维；部署形态（信任域 B 自部署 vs 托管 API）留详细设计，托管 API 同属第二出域点 | — | P-技术栈；D3-复核 |
@@ -258,6 +324,6 @@
 | T7 | 讲义未覆盖 / 无依据引用 / 重生成一次 | **讲义未覆盖 Not Covered by Handout**；**无依据引用 Unsupported Citation**；**无依据引用率 Unsupported Citation Rate**；**重生成一次 Regenerate Once**；**校验记录 Validation Record** | 对齐项目描述与测试建议；英文不用 `handout not covered`。 |
 | T8 | 结果状态 outcome | **结果状态 Outcome**（字段 `outcome`：`answered` / `no_retrieval` / `citation_check_failed` / `model_judged_not_covered`） | 用户文案统一「讲义未覆盖」，数据侧按 outcome 归因；枚举维护留详细设计。 |
 | T9 | 评测集 / 数据集 / 评测数据集版本 / 数据集版本 | 支撑域名保留 **数据集与配置管理**；被版本化与评测的对象主名 **评测集版本 Evaluation Dataset Version**（可简称评测集） | 对齐验证方案「150 题评测集」。 |
-| T10 | 其余客户端术语 | 接受入表：解析工作单元 Parse Worker、Preload 桥 Preload Bridge、受控 IPC Controlled IPC、结构树 Structure Tree、同步状态 Sync Status；界面名只入界面清单 | 业务架构图不出现实现词与界面细节。 |
+| T10 | 其余客户端术语 | 接受入表：解析工作单元 Parse Worker、Preload 桥 Preload Bridge、受控 IPC Controlled IPC、结构树 Structure Tree、同步状态 Sync Status；界面名不列入术语表（见 `tech-stack-architecture.md` 节点说明） | 业务架构图不出现实现词与界面细节。 |
 
 **2027-01-01 首领确认更正与复核补充**：新增术语 **规范化正文段落序列 Normalized Paragraph Sequence**（代码标识 `normalized_paragraph_sequence`）；复核「评测批次」为唯一主名、对象主名用「实验」、「评测实验」不作独立主名；并入 `docs/architecture/` 时已按首领「架构师复核意见采纳与定稿口径更正」更新 R1、R2、引用校验、支持度判定、共享确定性包、本地工作区、出域点、按需同步与 R3（来源代号 `D3-复核`）。
