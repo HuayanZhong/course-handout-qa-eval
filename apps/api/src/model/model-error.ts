@@ -74,7 +74,12 @@ function readStatus(error: unknown): number | undefined {
   return undefined;
 }
 
-function isTimeoutLike(error: unknown, name: string, code: string | undefined, message: string): boolean {
+function isTimeoutLike(
+  error: unknown,
+  name: string,
+  code: string | undefined,
+  message: string,
+): boolean {
   if (
     name === "AbortError" ||
     name === "TimeoutError" ||
@@ -100,7 +105,10 @@ function isConnectionFailureLike(error: unknown, name: string, message: string):
   if (name === "TypeError" && /fetch failed|network/i.test(message)) {
     return true;
   }
-  const cause = error !== null && typeof error === "object" ? (error as Record<string, unknown>).cause : undefined;
+  const cause =
+    error !== null && typeof error === "object"
+      ? (error as Record<string, unknown>).cause
+      : undefined;
   const codes = [readStringProperty(error, "code"), readStringProperty(cause, "code")].filter(
     (code): code is string => code !== undefined,
   );

@@ -59,13 +59,16 @@ export function computeProximity(
     return PROXIMITY_DIFFERENT_CHAPTER;
   }
   const bothSubsection =
-    present(anchor.subsectionId) && present(candidate.subsectionId) &&
+    present(anchor.subsectionId) &&
+    present(candidate.subsectionId) &&
     anchor.subsectionId === candidate.subsectionId;
   const bothSection =
-    present(anchor.sectionId) && present(candidate.sectionId) &&
+    present(anchor.sectionId) &&
+    present(candidate.sectionId) &&
     anchor.sectionId === candidate.sectionId;
   const bothChapter =
-    present(anchor.chapterId) && present(candidate.chapterId) &&
+    present(anchor.chapterId) &&
+    present(candidate.chapterId) &&
     anchor.chapterId === candidate.chapterId;
 
   if (bothSubsection) {

@@ -12,10 +12,7 @@
  * 在线不做支持度 / 忠实度判定。
  */
 
-import {
-  qaModelOutputSchema,
-  type CitationFailureReason,
-} from "@handout/contracts";
+import { qaModelOutputSchema, type CitationFailureReason } from "@handout/contracts";
 
 import { locateQuotedText } from "./locate.ts";
 import { resolveCitedPage, type PageSpan } from "./page-map.ts";
@@ -46,10 +43,11 @@ export interface CitationCheckDetails {
 
 export interface CitationValidationItem {
   index: number;
-  citationId: string | null;
-  claimText: string | null;
-  quotedText: string | null;
-  citedPage: number | null;
+  citationId: string;
+  claimText: string;
+  quotedText: string;
+  citedPage: number;
+  rationale: string;
   checks: CitationCheckDetails;
   failureReasonCodes: CitationFailureReason[];
   /** 引用原文起始偏移所在页（无法定位 / 无 page_spans 时为 null）。 */
@@ -88,7 +86,13 @@ function failedSchema(schemaIssues: SchemaCheckIssue[]): ValidationResult {
 
 function checkCitation(
   index: number,
-  citation: { claimText: string; citationId: string; quotedText: string; citedPage: number },
+  citation: {
+    claimText: string;
+    citationId: string;
+    quotedText: string;
+    citedPage: number;
+    rationale: string;
+  },
   allowedChunkIds: ReadonlySet<string>,
   chunkById: ReadonlyMap<string, ValidationChunk>,
 ): CitationValidationItem {
@@ -101,6 +105,7 @@ function checkCitation(
       claimText: citation.claimText,
       quotedText: citation.quotedText,
       citedPage: citation.citedPage,
+      rationale: citation.rationale,
       checks: { citationIdInRetrieval: false, quotedTextLocated: false, pageMatches: false },
       failureReasonCodes: ["citation_id_not_in_retrieval"],
       expectedPage: null,
@@ -118,6 +123,7 @@ function checkCitation(
       claimText: citation.claimText,
       quotedText: citation.quotedText,
       citedPage: citation.citedPage,
+      rationale: citation.rationale,
       checks: { citationIdInRetrieval: true, quotedTextLocated: false, pageMatches: false },
       failureReasonCodes: ["quoted_text_not_found"],
       expectedPage: null,
@@ -137,6 +143,7 @@ function checkCitation(
     claimText: citation.claimText,
     quotedText: citation.quotedText,
     citedPage: citation.citedPage,
+    rationale: citation.rationale,
     checks: { citationIdInRetrieval: true, quotedTextLocated: true, pageMatches },
     failureReasonCodes,
     expectedPage,

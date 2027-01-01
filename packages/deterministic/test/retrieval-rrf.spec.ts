@@ -51,9 +51,9 @@ describe("rrfFuse", () => {
     const first = rrfFuse({ vector, fts, rrfK: 60 });
     for (let run = 0; run < 100; run += 1) {
       expect(rrfFuse({ vector, fts, rrfK: 60 })).toEqual(first);
-      expect(
-        rrfFuse({ vector: [...vector].reverse(), fts: [...fts].reverse(), rrfK: 60 }),
-      ).toEqual(first);
+      expect(rrfFuse({ vector: vector.toReversed(), fts: fts.toReversed(), rrfK: 60 })).toEqual(
+        first,
+      );
     }
   });
 

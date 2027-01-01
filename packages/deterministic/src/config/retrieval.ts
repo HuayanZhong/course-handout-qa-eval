@@ -26,8 +26,8 @@ export const RETRIEVAL_DEFAULTS = {
   queryRewriteTimeoutMs: 15000,
 } as const;
 
-/** 默认 embedding 模型版本（进配置快照与 trace；与索引元数据比对）。 */
-export const DEFAULT_EMBEDDING_MODEL_VERSION = "bge-m3";
+/** 默认向量模型版本（Qwen3-Embedding-8B，1024 维；进配置快照与 trace，与索引元数据比对）。 */
+export const DEFAULT_EMBEDDING_MODEL_VERSION = "qwen3-embedding-8b";
 
 /** 默认分词器版本：与确定性分词器实现同源。 */
 export const DEFAULT_TOKENIZER_VERSION = TOKENIZER_VERSION;

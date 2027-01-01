@@ -32,7 +32,9 @@ export function describeFailureReason(reason: CitationFailureReason): string {
 }
 
 /** 由确定性校验结果构造失败条目（不含片段全文与模型原始输出全文，满足 AC-35 / F-19）。 */
-export function buildRegenerateFailureEntries(validation: ValidationResult): RegenerateFailureEntry[] {
+export function buildRegenerateFailureEntries(
+  validation: ValidationResult,
+): RegenerateFailureEntry[] {
   if (!validation.schemaOk) {
     const issueSummary =
       validation.schemaIssues.length > 0

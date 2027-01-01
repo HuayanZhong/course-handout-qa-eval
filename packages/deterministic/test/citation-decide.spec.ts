@@ -191,8 +191,8 @@ describe("decideAfterValidation", () => {
   });
 
   it("throws when regenerated=true without v2", () => {
-    expect(() =>
-      decideAfterValidation({ v1: v1Fail, v2: null, regenerated: true }),
-    ).toThrow(RangeError);
+    expect(() => decideAfterValidation({ v1: v1Fail, v2: null, regenerated: true })).toThrow(
+      RangeError,
+    );
   });
 });

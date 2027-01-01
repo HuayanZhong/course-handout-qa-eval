@@ -41,7 +41,7 @@ export function resolveCitedPage(input: ResolveCitedPageInput): ResolvedCitedPag
   if (input.pageSpans.length === 0) {
     return null;
   }
-  const spans = [...input.pageSpans].sort(comparePageSpans);
+  const spans = input.pageSpans.toSorted(comparePageSpans);
   let chunkPageStart = Number.POSITIVE_INFINITY;
   let chunkPageEnd = Number.NEGATIVE_INFINITY;
   for (const span of spans) {

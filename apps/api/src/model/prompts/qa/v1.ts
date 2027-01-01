@@ -50,7 +50,10 @@ export interface RenderQaPromptInput {
 
 export function renderQaChunkBlock(chunk: QaPromptChunk, index: number): string {
   const heading = chunk.headingPath.length > 0 ? chunk.headingPath.join(" > ") : "（未提供）";
-  const pageRange = chunk.pageStart === chunk.pageEnd ? `${chunk.pageStart}` : `${chunk.pageStart}-${chunk.pageEnd}`;
+  const pageRange =
+    chunk.pageStart === chunk.pageEnd
+      ? `${chunk.pageStart}`
+      : `${chunk.pageStart}-${chunk.pageEnd}`;
   return [
     `[片段 ${index + 1}]`,
     `chunkId: ${chunk.chunkId}`,

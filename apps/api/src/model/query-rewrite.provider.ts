@@ -8,9 +8,9 @@ import type {
 } from "./provider.types";
 import { runWithTimeout } from "./timeout";
 
-/** 查询改写适配器（LangChain.js → DeepSeek OpenAI 兼容接口）。 */
+/** 查询改写适配器（LangChain.js → OpenCode Go OpenAI 兼容端点）。 */
 export class LangChainQueryRewriteProvider implements QueryRewriteProvider {
-  constructor(private readonly config: ModelRuntimeConfig["deepseek"]) {}
+  constructor(private readonly config: ModelRuntimeConfig["chat"]) {}
 
   async rewrite(question: string, options: QueryRewriteCallOptions): Promise<string> {
     if (resolveQueryRewritePrompt(options.promptVersion) === null) {

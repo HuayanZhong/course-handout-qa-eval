@@ -1,17 +1,8 @@
 import { createHash } from "node:crypto";
 
-import {
-  QA_V1_TEMPLATE_CONTENT,
-  QA_V1_VERSION,
-} from "./qa/v1";
-import {
-  QUERY_REWRITE_V1_TEMPLATE_CONTENT,
-  QUERY_REWRITE_V1_VERSION,
-} from "./query-rewrite/v1";
-import {
-  REGENERATE_V1_TEMPLATE_CONTENT,
-  REGENERATE_V1_VERSION,
-} from "./regenerate/v1";
+import { QA_V1_TEMPLATE_CONTENT, QA_V1_VERSION } from "./qa/v1";
+import { QUERY_REWRITE_V1_TEMPLATE_CONTENT, QUERY_REWRITE_V1_VERSION } from "./query-rewrite/v1";
+import { REGENERATE_V1_TEMPLATE_CONTENT, REGENERATE_V1_VERSION } from "./regenerate/v1";
 
 /** 提示词注册表条目：版本 + 内容哈希（进 trace / 配置核对）。 */
 export interface PromptTemplateRecord {
@@ -62,7 +53,9 @@ const PROMPT_BUNDLES: Readonly<Record<string, PromptBundle>> = {
     version: QA_V1_VERSION,
     qa: QA_V1_PROMPT,
     regenerate: REGENERATE_V1_PROMPT,
-    contentHash: hashPromptContent(`${QA_V1_PROMPT.contentHash}:${REGENERATE_V1_PROMPT.contentHash}`),
+    contentHash: hashPromptContent(
+      `${QA_V1_PROMPT.contentHash}:${REGENERATE_V1_PROMPT.contentHash}`,
+    ),
   },
 };
 
@@ -73,7 +66,9 @@ export function resolvePromptBundle(promptVersion: string): PromptBundle | null 
 
 /** 解析查询改写提示词版本；未注册返回 null。 */
 export function resolveQueryRewritePrompt(promptVersion: string): PromptTemplateRecord | null {
-  return PROMPT_REGISTRY.queryRewrite[promptVersion as keyof typeof PROMPT_REGISTRY.queryRewrite] ?? null;
+  return (
+    PROMPT_REGISTRY.queryRewrite[promptVersion as keyof typeof PROMPT_REGISTRY.queryRewrite] ?? null
+  );
 }
 
 export {

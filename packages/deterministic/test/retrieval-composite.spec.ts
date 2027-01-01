@@ -25,15 +25,15 @@ describe("computeProximity", () => {
 
   it("returns the four proximity tiers based on stable node ids", () => {
     expect(computeProximity(anchor, { ...anchor })).toBe(1.0);
-    expect(computeProximity(anchor, { chapterId: "ch1", sectionId: "s1", subsectionId: "ss2" })).toBe(
-      0.7,
-    );
-    expect(computeProximity(anchor, { chapterId: "ch1", sectionId: "s2", subsectionId: "ss9" })).toBe(
-      0.4,
-    );
-    expect(computeProximity(anchor, { chapterId: "ch2", sectionId: "s2", subsectionId: "ss9" })).toBe(
-      0.1,
-    );
+    expect(
+      computeProximity(anchor, { chapterId: "ch1", sectionId: "s1", subsectionId: "ss2" }),
+    ).toBe(0.7);
+    expect(
+      computeProximity(anchor, { chapterId: "ch1", sectionId: "s2", subsectionId: "ss9" }),
+    ).toBe(0.4);
+    expect(
+      computeProximity(anchor, { chapterId: "ch2", sectionId: "s2", subsectionId: "ss9" }),
+    ).toBe(0.1);
   });
 
   it("degrades when structural node ids are missing", () => {
@@ -74,12 +74,7 @@ describe("computeProximity", () => {
 });
 
 describe("composeRanking", () => {
-  const fusedCandidates = [
-    fused("c1", 0.5),
-    fused("c2", 0.4),
-    fused("c3", 0.3),
-    fused("c4", 0.2),
-  ];
+  const fusedCandidates = [fused("c1", 0.5), fused("c2", 0.4), fused("c3", 0.3), fused("c4", 0.2)];
   const chunks = [
     chunk("c1", "ch1", "s1", "ss1"),
     chunk("c2", "ch1", "s1", "ss1"),
@@ -189,8 +184,8 @@ describe("composeRanking", () => {
   });
 
   it("returns an empty list for empty fused input", () => {
-    expect(
-      composeRanking({ fused: [], chunks: [], alpha: 0.7, beta: 0.3, fusionTopN: 4 }),
-    ).toEqual([]);
+    expect(composeRanking({ fused: [], chunks: [], alpha: 0.7, beta: 0.3, fusionTopN: 4 })).toEqual(
+      [],
+    );
   });
 });

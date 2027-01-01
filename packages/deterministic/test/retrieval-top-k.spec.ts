@@ -12,16 +12,7 @@ describe("selectTopK", () => {
     expect(selectTopK(ranked, 5).topKChunkIds).toEqual(["c01", "c02", "c03", "c04", "c05"]);
     const top8 = selectTopK(ranked, 8);
     expect(top8.chunks).toHaveLength(8);
-    expect(top8.topKChunkIds).toEqual([
-      "c01",
-      "c02",
-      "c03",
-      "c04",
-      "c05",
-      "c06",
-      "c07",
-      "c08",
-    ]);
+    expect(top8.topKChunkIds).toEqual(["c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08"]);
   });
 
   it("returns the actual available candidates when fewer than topK", () => {

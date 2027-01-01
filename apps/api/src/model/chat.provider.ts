@@ -38,25 +38,22 @@ function extractUnparsedOutput(error: unknown): unknown {
 }
 
 /**
- * LangChain.js 结构化输出适配器（DeepSeek OpenAI 兼容接口，`jsonMode`）。
+ * LangChain.js 结构化输出适配器（OpenCode Go OpenAI 兼容端点，`jsonMode`）。
  * LangChain 负责调用与结构化输出解析；严格 Zod 校验由 `@handout/deterministic` 的
  * `validateModelOutput` 二次执行（唯一事实来源）。
  */
 export class LangChainChatProvider implements ChatProvider {
-  constructor(private readonly config: ModelRuntimeConfig["deepseek"]) {}
+  constructor(private readonly config: ModelRuntimeConfig["chat"]) {}
 
   async generateStructured(input: GenerateStructuredInput): Promise<unknown> {
     const controller = new AbortController();
     try {
-      const model = createChatModel(
-        this.config,
-        {
-          modelVersion: input.modelVersion,
-          timeoutMs: input.timeoutMs,
-          stage: input.stage,
-          temperature: 0,
-        },
-      );
+      const model = createChatModel(this.config, {
+        modelVersion: input.modelVersion,
+        timeoutMs: input.timeoutMs,
+        stage: input.stage,
+        temperature: 0,
+      });
       const structured = model.withStructuredOutput(
         input.schema as unknown as Record<string, unknown>,
         { method: "jsonMode", name: "qa_output" },

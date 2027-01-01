@@ -10,3 +10,4 @@ export * from "./citation/validate.ts";
 export * from "./citation/decide.ts";
 export * from "./config/retrieval.ts";
 export * from "./config/qa.ts";
+export * from "./config/snapshot.ts";

@@ -6,12 +6,7 @@ export interface ModelChatMessage {
   content: string;
 }
 
-export type ModelStage =
-  | "embedding"
-  | "rerank"
-  | "generation"
-  | "regenerate"
-  | "query_rewrite";
+export type ModelStage = "embedding" | "rerank" | "generation" | "regenerate" | "query_rewrite";
 
 export interface EmbeddingCallOptions {
   modelVersion: string;
@@ -19,7 +14,7 @@ export interface EmbeddingCallOptions {
 }
 
 export interface EmbeddingProvider {
-  /** 查询向量化（BGE-M3，1024 维）。 */
+  /** 查询向量化（Qwen3-Embedding-8B，1024 维）。 */
   embedQuery(text: string, options: EmbeddingCallOptions): Promise<number[]>;
 }
 
@@ -76,14 +71,21 @@ export interface QueryRewriteProvider {
 }
 
 export interface ModelRuntimeConfig {
-  deepseek: {
+  /** 生成 / 查询改写（OpenCode Go OpenAI 兼容端点；chat 请求必须携带会话与自定义 UA 头）。 */
+  chat: {
     apiKey: string | null;
     baseURL: string;
+    sessionId: string;
+    userAgent: string;
   };
+  /** 向量（Qwen3-Embedding-8B，`dimensions: 1024`）。 */
   embedding: {
     baseURL: string | null;
     apiKey: string | null;
+    sessionId: string;
+    userAgent: string;
   };
+  /** 可选重排（`bge-reranker-v2-m3` 托管端点，默认关闭）。 */
   rerank: {
     baseURL: string | null;
     apiKey: string | null;

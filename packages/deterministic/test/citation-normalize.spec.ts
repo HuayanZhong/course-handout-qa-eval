@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  CITATION_NORMALIZATION_VERSION,
-  normalizeText,
-  normalizeWithOffsets,
-} from "../src/index";
+import { CITATION_NORMALIZATION_VERSION, normalizeText, normalizeWithOffsets } from "../src/index";
 
 describe("citation normalize", () => {
   it("exposes the locked rules version constant", () => {

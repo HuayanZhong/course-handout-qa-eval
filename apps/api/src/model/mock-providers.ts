@@ -75,9 +75,7 @@ export class MockEmbeddingProvider implements EmbeddingProvider {
     this.index += 1;
     const behavior =
       entry ??
-      (typeof this.fallback === "function"
-        ? { value: this.fallback(text) }
-        : this.fallback);
+      (typeof this.fallback === "function" ? { value: this.fallback(text) } : this.fallback);
     if (behavior === undefined) {
       throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
     }

@@ -1,14 +1,11 @@
 import { OpenAIEmbeddings } from "@langchain/openai";
 
+import { buildModelHeaders } from "./model-config";
 import { classifyModelError, ModelCallError } from "./model-error";
-import type {
-  EmbeddingCallOptions,
-  EmbeddingProvider,
-  ModelRuntimeConfig,
-} from "./provider.types";
+import type { EmbeddingCallOptions, EmbeddingProvider, ModelRuntimeConfig } from "./provider.types";
 import { runWithTimeout } from "./timeout";
 
-/** BGE-M3 向量维度。 */
+/** 向量维度（Qwen3-Embedding-8B `dimensions: 1024`）。 */
 export const EMBEDDING_DIMENSION = 1024;
 
 function isValidEmbedding(vector: unknown): vector is number[] {
@@ -19,8 +16,9 @@ function isValidEmbedding(vector: unknown): vector is number[] {
 }
 
 /**
- * BGE-M3 查询向量化适配器（托管 API，OpenAI 兼容 `/embeddings` 端点，经 LangChain.js）。
- * 端点基址与凭据经运行环境变量注入（`BGE_M3_BASE_URL` / `BGE_M3_API_KEY`）。
+ * Qwen3-Embedding-8B 查询向量化适配器（托管 API，OpenAI 兼容 `/embeddings` 端点，经 LangChain.js；
+ * 请求携带 `dimensions: 1024`，与 pgvector 1024 维 HNSW 设计一致）。
+ * 端点基址与凭据经运行环境变量注入（`EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY`，缺省复用生成端点）。
  */
 export class LangChainEmbeddingProvider implements EmbeddingProvider {
   constructor(private readonly config: ModelRuntimeConfig["embedding"]) {}
@@ -34,7 +32,11 @@ export class LangChainEmbeddingProvider implements EmbeddingProvider {
       const embeddings = new OpenAIEmbeddings({
         apiKey: this.config.apiKey ?? "not-required",
         model: options.modelVersion,
-        configuration: { baseURL: this.config.baseURL },
+        dimensions: EMBEDDING_DIMENSION,
+        configuration: {
+          baseURL: this.config.baseURL,
+          defaultHeaders: buildModelHeaders(this.config.sessionId, this.config.userAgent),
+        },
         timeout: options.timeoutMs,
         maxRetries: 0,
         encodingFormat: "float",

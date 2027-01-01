@@ -7,9 +7,7 @@ describe("locateQuotedText", () => {
     const chunkText = "前言\n\n  数据结构   是核心  ";
     const result = locateQuotedText({ chunkText, quotedText: "数据结构 是核心" });
     expect(result).toEqual({ found: true, charStart: 6, charEnd: 16 });
-    if (result.found) {
-      expect(chunkText.slice(result.charStart, result.charEnd)).toBe("数据结构   是核心");
-    }
+    expect(chunkText.slice(6, 16)).toBe("数据结构   是核心");
   });
 
   it("matches across punctuation variants and NFKC expansions, mapping back to original offsets", () => {
@@ -39,7 +37,9 @@ describe("locateQuotedText", () => {
     expect(locateQuotedText({ chunkText: "片段一的内容", quotedText: "片段二的内容" })).toEqual({
       found: false,
     });
-    expect(locateQuotedText({ chunkText: "任意文本", quotedText: "   " })).toEqual({ found: false });
+    expect(locateQuotedText({ chunkText: "任意文本", quotedText: "   " })).toEqual({
+      found: false,
+    });
     expect(locateQuotedText({ chunkText: "", quotedText: "文本" })).toEqual({ found: false });
   });
 

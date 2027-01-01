@@ -35,13 +35,12 @@ export const QUERY_REWRITE_PROVIDER = "HANDOUT_QUERY_REWRITE_PROVIDER";
     },
     {
       provide: CHAT_PROVIDER,
-      useFactory: (config: ModelRuntimeConfig) => new LangChainChatProvider(config.deepseek),
+      useFactory: (config: ModelRuntimeConfig) => new LangChainChatProvider(config.chat),
       inject: [MODEL_RUNTIME_CONFIG],
     },
     {
       provide: QUERY_REWRITE_PROVIDER,
-      useFactory: (config: ModelRuntimeConfig) =>
-        new LangChainQueryRewriteProvider(config.deepseek),
+      useFactory: (config: ModelRuntimeConfig) => new LangChainQueryRewriteProvider(config.chat),
       inject: [MODEL_RUNTIME_CONFIG],
     },
   ],

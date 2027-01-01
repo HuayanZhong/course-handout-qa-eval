@@ -82,10 +82,7 @@ describe("validateModelOutput", () => {
 
   it.each([
     ["missing required field", { answer: "答案", notCovered: false }],
-    [
-      "unknown top-level field",
-      outputWithCitation({ extraField: "not allowed" }),
-    ],
+    ["unknown top-level field", outputWithCitation({ extraField: "not allowed" })],
     [
       "unknown citation field",
       outputWithCitation({
@@ -128,9 +125,7 @@ describe("validateModelOutput", () => {
   it("fails with citation_id_not_in_retrieval when citationId is not in the top-K candidate set", () => {
     const result = validateModelOutput({
       rawOutput: outputWithCitation({
-        citations: [
-          { ...outputWithCitation().citations[0], citationId: "chunk-fabricated" },
-        ],
+        citations: [{ ...outputWithCitation().citations[0], citationId: "chunk-fabricated" }],
       }),
       allowedChunkIds: allowed,
       chunks,

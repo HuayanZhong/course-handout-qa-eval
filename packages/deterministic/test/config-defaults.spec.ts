@@ -71,7 +71,10 @@ describe("default config constants (AC-33 single source)", () => {
 });
 
 describe("compareIndexVersions", () => {
-  const snapshot = { embeddingModelVersion: "bge-m3", tokenizerVersion: TOKENIZER_VERSION };
+  const snapshot = {
+    embeddingModelVersion: "qwen3-embedding-8b",
+    tokenizerVersion: TOKENIZER_VERSION,
+  };
 
   it("passes when index versions match the snapshot", () => {
     expect(compareIndexVersions(snapshot, snapshot)).toEqual({ ok: true, mismatches: [] });
@@ -79,12 +82,20 @@ describe("compareIndexVersions", () => {
 
   it("reports mismatches on embedding or tokenizer version drift", () => {
     expect(
-      compareIndexVersions(snapshot, { embeddingModelVersion: "bge-m3-v2", tokenizerVersion: TOKENIZER_VERSION }),
+      compareIndexVersions(snapshot, {
+        embeddingModelVersion: "qwen3-embedding-8b-v2",
+        tokenizerVersion: TOKENIZER_VERSION,
+      }),
     ).toEqual({ ok: false, mismatches: ["embeddingModelVersion"] });
     expect(
-      compareIndexVersions(snapshot, { embeddingModelVersion: "bge-m3", tokenizerVersion: "old-v0" }),
+      compareIndexVersions(snapshot, {
+        embeddingModelVersion: "qwen3-embedding-8b",
+        tokenizerVersion: "old-v0",
+      }),
     ).toEqual({ ok: false, mismatches: ["tokenizerVersion"] });
-    expect(compareIndexVersions(snapshot, { embeddingModelVersion: null, tokenizerVersion: null })).toEqual({
+    expect(
+      compareIndexVersions(snapshot, { embeddingModelVersion: null, tokenizerVersion: null }),
+    ).toEqual({
       ok: false,
       mismatches: ["embeddingModelVersion", "tokenizerVersion"],
     });

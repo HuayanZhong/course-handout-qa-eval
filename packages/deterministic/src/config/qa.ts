@@ -18,8 +18,8 @@ export const QA_DEFAULTS = {
  */
 export const DEFAULT_PROMPT_VERSION = "qa/v1";
 
-/** 默认生成模型版本（DeepSeek OpenAI 兼容接口）。 */
-export const DEFAULT_GENERATION_MODEL_VERSION = "deepseek-chat";
+/** 默认生成模型版本（`deepseek-v4.1-flash`，OpenCode Go OpenAI 兼容端点）。 */
+export const DEFAULT_GENERATION_MODEL_VERSION = "deepseek-v4.1-flash";
 
 /** 构造默认问答配置（可覆盖；覆盖值为 `undefined` 时忽略）。 */
 export function buildDefaultQaConfig(
