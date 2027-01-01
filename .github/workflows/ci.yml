@@ -1,0 +1,203 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+  NEXT_TELEMETRY_DISABLED: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  # Detects whether the application scaffold has landed and which package
+  # manager / Node version to use. While the repository has no root
+  # package.json, the lint/typecheck/test/build jobs are skipped on purpose:
+  # the workflow stays green and turns on automatically once the scaffold PR
+  # adds package.json + a lockfile + the root scripts documented in
+  # docs/ci/README.md.
+  detect:
+    name: detect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scaffold-ready: ${{ steps.check.outputs.ready }}
+      package-manager: ${{ steps.check.outputs.pm }}
+      node-version: ${{ steps.check.outputs.node }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect scaffold, package manager and Node version
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ready=false
+          pm=""
+          if [ -f package.json ]; then
+            ready=true
+          fi
+
+          if [ "$ready" = "true" ]; then
+            lockfiles=()
+            if [ -f pnpm-lock.yaml ]; then lockfiles+=("pnpm"); fi
+            if [ -f package-lock.json ]; then lockfiles+=("npm"); fi
+            if [ -f yarn.lock ]; then lockfiles+=("yarn"); fi
+
+            if [ "${#lockfiles[@]}" -eq 0 ]; then
+              echo "::error::package.json found but no lockfile (pnpm-lock.yaml or package-lock.json). Commit a lockfile so CI installs are reproducible."
+              exit 1
+            fi
+            if [ "${#lockfiles[@]}" -gt 1 ]; then
+              echo "::error::Multiple lockfiles found (${lockfiles[*]}). Keep exactly one package manager."
+              exit 1
+            fi
+
+            pm="${lockfiles[0]}"
+            if [ "$pm" = "yarn" ]; then
+              echo "::error::yarn.lock detected, but this workflow currently supports pnpm and npm only. Update .github/actions/setup-node-deps/action.yml and this detect step (or switch to pnpm/npm)."
+              exit 1
+            fi
+          fi
+
+          node_version="22"
+          if [ -f .nvmrc ]; then
+            node_version="$(tr -d '[:space:]' < .nvmrc)"
+          fi
+
+          missing=""
+          if [ "$ready" = "true" ]; then
+            missing="$(node -e "const p=require('./package.json');const s=p.scripts||{};const need=['lint','typecheck','test','build'];console.log(need.filter(k=>!s[k]).join(', '))" 2>/dev/null || echo 'unable-to-parse-package.json')"
+          fi
+
+          {
+            echo "ready=$ready"
+            echo "pm=$pm"
+            echo "node=$node_version"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### CI scaffold detection"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            if [ "$ready" = "true" ]; then
+              echo "| Root package.json | present |"
+            else
+              echo "| Root package.json | absent — lint / typecheck / test / build jobs are skipped until the scaffold lands |"
+            fi
+            echo "| Package manager | ${pm:-n/a} |"
+            echo "| Node.js | $node_version |"
+            if [ "$ready" = "true" ]; then
+              echo "| Missing root scripts | ${missing:-none} |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$ready" = "true" ] && [ -n "$missing" ]; then
+            echo "::warning::Root package.json is missing scripts: $missing. CI jobs will fail until they exist (expected: lint, typecheck, test, build)."
+          fi
+
+          if [ "$ready" = "false" ]; then
+            echo "::notice::No root package.json yet (scaffold not landed). Skipping lint / typecheck / test / build. See docs/ci/README.md for the scaffold contract."
+          fi
+
+  lint:
+    name: lint
+    needs: detect
+    if: ${{ needs.detect.outputs.scaffold-ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+        with:
+          node-version: ${{ needs.detect.outputs.node-version }}
+          package-manager: ${{ needs.detect.outputs.package-manager }}
+
+      - name: Run lint
+        shell: bash
+        env:
+          PM: ${{ needs.detect.outputs.package-manager }}
+        run: $PM run lint
+
+  typecheck:
+    name: typecheck
+    needs: detect
+    if: ${{ needs.detect.outputs.scaffold-ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+        with:
+          node-version: ${{ needs.detect.outputs.node-version }}
+          package-manager: ${{ needs.detect.outputs.package-manager }}
+
+      - name: Run typecheck
+        shell: bash
+        env:
+          PM: ${{ needs.detect.outputs.package-manager }}
+        run: $PM run typecheck
+
+  test:
+    name: test
+    needs: detect
+    if: ${{ needs.detect.outputs.scaffold-ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+        with:
+          node-version: ${{ needs.detect.outputs.node-version }}
+          package-manager: ${{ needs.detect.outputs.package-manager }}
+
+      - name: Run tests
+        shell: bash
+        env:
+          PM: ${{ needs.detect.outputs.package-manager }}
+        run: $PM run test
+
+  build:
+    name: build
+    needs: detect
+    if: ${{ needs.detect.outputs.scaffold-ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+        with:
+          node-version: ${{ needs.detect.outputs.node-version }}
+          package-manager: ${{ needs.detect.outputs.package-manager }}
+
+      - name: Run build
+        shell: bash
+        env:
+          PM: ${{ needs.detect.outputs.package-manager }}
+        run: $PM run build

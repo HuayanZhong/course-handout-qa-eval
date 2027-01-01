@@ -1,0 +1,115 @@
+# CI 与工程基建说明
+
+本目录说明仓库的 CI 流水线、脚手架接入契约、缓存与密钥约定，以及「未做 CD」的边界。范围：**只做 CI 与仓库 / 环境配置，不做 CD（部署、发布、上线）**。
+
+## 当前状态（2027-01-01）
+
+- 仓库目前只有 `README.md`、`LICENSE`、`.gitignore` 和本次入库的工程基建文件；**业务脚手架（Turborepo monorepo、`apps/*`、`packages/*`、根 `package.json`）尚未入库**。
+- 因此 `.github/workflows/ci.yml` 采用「自动探测」设计：
+  - 根目录没有 `package.json` 时，`detect` job 通过并在 Summary 中注明脚手架未就绪，`lint / typecheck / test / build` 四个 job 显示为 skipped，工作流整体为绿色，不阻塞当前文档、CI 配置类 PR。
+  - 脚手架 PR 合并（根目录出现 `package.json` + lockfile + 根脚本）后，无需修改工作流，四个检查自动按真实结果运行。
+- `.github/workflows/pr-title.yml` 不依赖脚手架，**从第一个 PR 起即生效**：校验 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
+
+## 工作流清单
+
+| 文件 | 触发 | 作用 |
+|---|---|---|
+| `.github/workflows/ci.yml` | PR → `main`、push `main`、手动 `workflow_dispatch` | `detect` 探测脚手架/包管理器/Node 版本；`lint`、`typecheck`、`test`、`build` 四个独立 job，便于在分支保护中逐项设为必需检查 |
+| `.github/workflows/pr-title.yml` | PR 打开/编辑/同步/重开/就绪 | `check-title`：PR 标题形如 `FOMA-10: ...`（半角或全角冒号均可），或分支名含 `FOMA-<编号>` |
+| `.github/actions/setup-node-deps/action.yml` | 被 `ci.yml` 的四个 job 复用 | 安装 `.nvmrc` 指定的 Node.js，恢复依赖缓存与 Turborepo 本地缓存，按 lockfile 执行 `pnpm install --frozen-lockfile` 或 `npm ci` |
+
+共同约定：
+
+- 权限最小化：`permissions: contents: read`（`pr-title.yml` 额外 `pull-requests: read`），不需要任何 Secrets。
+- 同一 PR 的旧运行会被 `concurrency` 自动取消。
+- 环境变量 `CI=true`、`NEXT_TELEMETRY_DISABLED=1`、`TURBO_TELEMETRY_DISABLED=1`、`DO_NOT_TRACK=1`，关闭遥测。
+- 运行环境 `ubuntu-latest`；如需 Windows 构建矩阵（Electron 打包相关）在后续单独评估，目前不启用。
+
+## 脚手架接入契约（脚手架 PR 必须满足）
+
+CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手架 PR 需要满足：
+
+### 1. 仓库形态
+
+- Turborepo monorepo；根目录有 `package.json`，声明 `workspaces`（npm）或配套 `pnpm-workspace.yaml`（pnpm）。
+- `package.json` 含 `packageManager` 字段（如 `"packageManager": "pnpm@10.x.x"`），供 Corepack 固定版本。
+- **只提交一个 lockfile**：`pnpm-lock.yaml`（pnpm）或 `package-lock.json`（npm）。当前工作流支持 pnpm 与 npm；若改用 yarn，需要同步更新 `.github/actions/setup-node-deps/action.yml` 与 `ci.yml` 的 `detect` 步骤，并在本文档说明。
+- 根目录 `turbo` 作为 devDependency 固定到 2.x，schema 与根目录 `turbo.json` 对齐（`tasks` 字段）。
+- `.nvmrc` 当前为 `22`（Node.js 22 LTS）；升级 Node 版本只改 `.nvmrc`，CI 自动读取。
+
+### 2. 根 `package.json` 脚本（必需）
+
+| 根脚本 | 建议实现 | CI 检查名 |
+|---|---|---|
+| `lint` | `turbo run lint` | `lint` |
+| `typecheck` | `turbo run typecheck` | `typecheck` |
+| `test` | `turbo run test` | `test` |
+| `build` | `turbo run build` | `build` |
+
+- 每个子包（`apps/*`、`packages/*`）按需定义同名脚本；缺失某个任务的子包可不定义，Turbo 只调度存在的任务。
+- 根脚本是本地与 CI 的唯一入口，避免「本地能跑、CI 命令不同」。
+- 若骨架阶段个别脚本暂缺，对应 CI job 会失败并提示 `Missing script: <task>`；补齐脚本即可，不要用跳过检查绕过。
+- `detect` job 会在 Summary 中列出缺失的根脚本，方便定位。
+
+### 3. Turborepo 配置
+
+根目录 `turbo.json` 已入库任务管线骨架：
+
+- `build`：`dependsOn: ["^build"]`，输出 `dist/**`、`build/**`、`out/**`、`.next/**`（排除 `.next/cache/**`），`env` 透传 `NEXT_PUBLIC_*`、`NODE_ENV`。
+- `lint`：`dependsOn: ["^lint"]`，无缓存产物。
+- `typecheck`：`dependsOn: ["^typecheck"]`，缓存 `**/*.tsbuildinfo`。
+- `test`：`dependsOn: ["^build"]`，缓存 `coverage/**`。
+- `dev`：`cache: false`、`persistent: true`；`clean`：`cache: false`。
+
+脚手架落地后按实际包名 / 产物目录微调 `outputs` 与 `env`；`ci.yml` 会把 `.turbo/cache` 通过 `actions/cache` 在 job 间复用（key 含 lockfile 与 `turbo.json` 哈希）。若后续启用 Turborepo Remote Cache，属于可选演进，需要在仓库 Secrets 配置 `TURBO_TOKEN` / `TURBO_TEAM`，并注意 fork PR 拿不到 Secrets，不影响当前离线缓存方案。
+
+### 4. 确定性与密钥约束
+
+- `lint / typecheck / test / build` 四个任务**不得依赖真实密钥**，不得访问真实 DeepSeek、Supabase、网络或本机讲义：
+  - 单元测试对模型与数据库调用做 mock / stub；
+  - 需要真实凭据的集成测试 / 评测脚本放到独立命令或独立工作流，默认不在 PR 上运行；
+  - `build` 若因 Next.js / NestJS 配置需要环境变量，在 `ci.yml` 的 `env` 中使用**无敏感信息的占位值**（如 `NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321`）。
+- 任何真实密钥（DeepSeek API Key、Supabase Key、服务角色 Key 等）不得写入工作流、`.env.example` 以外的任何入库文件，也不得在 CI 日志中打印；评测 / 联调所需密钥只在本地凭据库或 GitHub Secrets 中管理，且不通过 `pull_request` 事件暴露给 fork PR。
+- 原始讲义、解析中间结果默认只留在本地工作区；测试样例使用脱敏的小样本或合成样例，不上传真实讲义。
+
+### 5. 脚手架就绪后的接入步骤
+
+1. 脚手架 PR 合并后，确认根目录存在 `package.json`、lockfile、根脚本与 `turbo` 依赖。
+2. 在任意 PR 的 Actions 页面确认 `CI / detect` Summary 显示 `Root package.json: present`、包管理器、Node 版本，且 `lint / typecheck / test / build` 四项均实际运行并通过。
+3. 按 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) 由仓库管理员在 GitHub 网页上配置分支保护，把 `lint`、`typecheck`、`test`、`build`、`check-title` 加为必需检查。
+4. 如果脚手架使用了不同的根脚本名或需要额外构建步骤，同步修改 `.github/workflows/ci.yml` 与本文档（保持单一入口）。
+5. 按需补充 `.multica/environments.toml`（见下节）。
+6. 若脚手架目录结构与 `turbo.json` 假设不一致（输出目录、环境变量），更新 `turbo.json` 并回归一次 CI 缓存与构建。
+
+## 开发环境（`.multica/environments.toml`）
+
+**当前未入库该文件**，原因：
+
+- 前端 / 后端的启动脚本与端口尚未确定（脚手架未就绪）；
+- Multica 的本地环境（`multica env start`）目前仅在 macOS / Linux 上可用，而当前工作区运行在 Windows。
+
+脚手架就绪后可按实际脚本补充，模板（以 pnpm 与 Turborepo 为例，端口一律用 `$MULTICA_PORT` 系列，禁止写死）：
+
+```toml
+# 待脚手架就绪、确认实际脚本名后启用；名称与端口按联调需要调整
+[environments.web]
+label = "前端（Next.js）"
+start = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter web dev --port $MULTICA_PORT"
+
+[environments.api]
+label = "后端（NestJS）"
+start = "corepack enable && pnpm install --frozen-lockfile && PORT=$MULTICA_PORT pnpm --filter api start:dev"
+ready = "http://localhost:$MULTICA_PORT/health"
+```
+
+加入后需在 macOS / Linux 环境执行 `multica env start <name>` → 打开 URL 或确认 ready → 查看日志 → `multica env stop <name>` 验证一次，再走 PR 入库。
+
+## 未做 CD 与后续接入点
+
+本仓库**不包含**任何部署、发布、上线、打包分发流水线：
+
+- 不配置 Electron 安装包构建 / 签名 / 自动更新发布；
+- 不配置 Vercel、容器镜像、云服务器、Supabase 迁移部署；
+- 不配置版本标签发布与制品上传。
+
+后续如需接入，建议以独立工作流（如 `.github/workflows/release.yml`）承载，触发条件使用 `push: tags: ['v*']` 或 `workflow_dispatch`，并配合 GitHub Environments 的保护规则；与服务端 / 客户端确认打包命令、签名凭据和发布渠道后再实施，不在 PR CI 中执行。
