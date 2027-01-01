@@ -2,7 +2,7 @@
 
 本目录说明仓库的 CI 流水线、脚手架接入契约、质量检查命令与失败判据、缓存与密钥约定，以及「未做 CD」的边界。范围：**只做 CI 与仓库 / 环境配置，不做 CD（部署、发布、上线）**。
 
-## 当前状态（2027-01-01，FOMA-13 更新）
+## 当前状态（2027-01-01，FOMA-13 更新；FOMA-19 同步自动合并口径）
 
 - 仓库目前只有 `README.md`、`LICENSE`、`.gitignore` 和工程基建文件；**业务脚手架（Turborepo monorepo、`apps/*`、`packages/*`、根 `package.json`）尚未入库**。
 - 因此 `.github/workflows/ci.yml` 采用「自动探测」设计：
@@ -10,7 +10,7 @@
   - 脚手架 PR 合并（根目录出现 `package.json` + lockfile + 根脚本）后，无需修改工作流，五个检查自动按真实结果运行；根脚本缺失时对应 job 失败并提示。
   - **不要在脚手架就绪前提交占位 `package.json`**：`detect` 以根 `package.json` 是否存在判断脚手架是否就绪，占位文件会让五个检查误判为「应运行」而失败。
 - `.github/workflows/pr-title.yml` 不依赖脚手架，**从第一个 PR 起即生效**：校验 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
-- PR 审查由**代码审查机器人**执行（`in_review` handler），**Mika 兜底复审 / 异常与争议处理**；**PR 合并由项目负责人手动执行，仅允许 Squash merge**。代码审查机器人在 GitHub 的 review 为 `COMMENT`（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`，实测见 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) §0.2）；合并前由项目负责人以本人 GitHub 账号提交 Approve。详见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 与 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md)。
+- PR 审查由**代码审查机器人**执行（`in_review` handler），**Mika 兜底复审 / 异常与争议处理**；**审查通过且必需检查全绿、对话已解决后，代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash merge**（ruleset `protect-main`：`Required approvals: 0`、必需检查六项、要求对话解决、仅 Squash、线性历史；仓库开启 auto-merge、合并后自动删除源分支），不再需要项目负责人手动 Approve / 合并；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。**合并前须先 Resolve 所有未解决的 review 对话线程**（GitHub 页面 Resolve conversation 或 `gh api graphql` 的 `resolveReviewThread` mutation），否则 `gh pr merge <PR号> --squash --auto` 会被 `base branch policy prohibits the merge` 拦住；仅可 resolve 已修复且复审确认的旧线程，未解决阻塞 / 待作者回应的线程不得自行 resolve。代码审查机器人在 GitHub 的 review 为 `COMMENT`（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`，实测见 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) §0.2；`Required approvals: 0` 下不影响自动合并）。详见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 与 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md)。
 
 ## 工作流清单
 
@@ -107,7 +107,7 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 
 1. 脚手架 PR 合并后，确认根目录存在 `package.json`、lockfile、根脚本（`lint`、`format:check`、`format`、`typecheck`、`test`、`build`）、根 `.oxlintrc.json` / `.oxfmtrc.json` 与 `turbo`、`oxlint`、`oxfmt` 依赖。
 2. 在任意 PR 的 Actions 页面确认 `CI / detect` Summary 显示 `Root package.json: present`、包管理器、Node 版本、`Missing root scripts: none`，且 `lint / format / typecheck / test / build` 五项均实际运行并通过。
-3. 按 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) 由仓库管理员在 GitHub 网页上配置分支保护，把 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 加为必需检查；同时按定稿设置仅允许 Squash merge，由项目负责人手动合并。
+3. 按 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) 由仓库管理员在 GitHub 网页上配置分支保护，把 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 加为必需检查；同时按定稿设置仅允许 Squash merge、开启 auto-merge（`Required approvals: 0`），由代码审查机器人审查通过后自动执行 Squash 合并（`gh pr merge <PR号> --squash --auto`）。
 4. 如果脚手架使用了不同的根脚本名或需要额外构建步骤，同步修改 `.github/workflows/ci.yml`、`CONTRIBUTING.md` 与本文档（保持单一入口），并同步 `docs/ci/BRANCH_PROTECTION.md` 的必需检查名。
 5. 按需补充 `.multica/environments.toml`（见下节）。
 6. 若脚手架目录结构与 `turbo.json` 假设不一致（输出目录、环境变量），更新 `turbo.json` 并回归一次 CI 缓存与构建。
