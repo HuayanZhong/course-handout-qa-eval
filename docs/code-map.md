@@ -214,9 +214,9 @@ flowchart LR
 | 产品经理 | `docs/requirements/**` | 需求与验收口径 |
 | OpenSpec 负责人 | `openspec/**` | change / design / specs / tasks 与归档 |
 | 代码库管理员 | `docs/conventions.md`、`docs/code-map.md` | 仓库约定、代码地图、依赖治理建议、阶段末巡检（A1–A7） |
-| 代码审查机器人 | 无代码目录（只读仓库 + PR 审查） | `in_review` 终审：审查摘要、行内意见；不改业务代码、不合并 PR |
+| 代码审查机器人 | 无代码目录（只读仓库 + PR 审查 + 审查通过后自动合并） | `in_review` 终审：审查摘要、行内意见；不改业务代码；审查通过且必需检查全绿、审查对话已解决后执行 `gh pr merge <PR号> --squash --auto` 自动 Squash 合并（见 `docs/ci/BRANCH_PROTECTION.md`） |
 | 智能体优化师 | 无代码目录 | agent instructions / 技能 / 协作配置（改前 / 改后留档） |
-| 项目负责人 / 首领（小花颜） | 合并决策、范围与流程决策 | 负责人手动合并 PR（仅 Squash merge）；首领分派与验收 |
+| 项目负责人 / 首领（小花颜） | 范围与流程决策、最终干预权 | 合并由代码审查机器人审查通过后自动 Squash 合并（实现者不得自行合并）；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权；首领分派与验收 |
 
 ## 6. 未决与后续同步
 
@@ -234,3 +234,4 @@ flowchart LR
 |---|---|---|---|
 | v1.0 | 2027-01-01 | 初版：顶层目录总览、三个应用与两个共享包 / `eval/` / `supabase/` 模块地图、依赖与外部触达点、核心链路落位、负责角色索引、未决事项；标注脚手架未落位状态 | FOMA-13；架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785` |
 | v1.1 | 2027-01-01 | 同步 FOMA-14 定稿技术栈口径：oxlint + oxfmt（根 `.oxlintrc.json` / `.oxfmtrc.json`）取代 ESLint + Prettier；Next.js App Router 本机服务 + Route Handlers BFF（随 Electron 本机运行、不单独部署）取代静态导出；Supabase Auth（BFF 会话 / NestJS JWKS / getClaims）取代 Bearer JWT；后端补 MikroORM 与 Supabase 服务清单（RPC / Storage / Realtime / pgmq / pg_cron / Vault）；桌面打包 Electron Forge；Node 26；更新 `apps/desktop` / `apps/web` / `apps/api` 模块地图、依赖与外部触达点；关闭原「Node 22 与 `.nvmrc` 不一致待运维确认」项；新增「边界检查规则实现方式待拍板」 | FOMA-16；FOMA-14 定稿（`docs/architecture/tech-stack-architecture.md` v2、`decisions.md` Q-29 / Q-30、`glossary.md` v1.2）；`CONTRIBUTING.md`、`docs/ci/README.md`（FOMA-15 同步） |
+| v1.2 | 2027-01-01 | 同步自动 Squash 合并口径：§5 代码审查机器人改为审查通过且必需检查全绿、对话已解决后自动执行 `gh pr merge <PR号> --squash --auto`；项目负责人 / 首领去掉手动合并，改为流程决策与最终干预权；rebase 到 FOMA-16 合入后的最新文本，保留 v1.1 技术栈新表述 | FOMA-21；FOMA-19；`docs/ci/BRANCH_PROTECTION.md`、`CONTRIBUTING.md` |
