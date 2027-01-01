@@ -8,7 +8,7 @@
 2. 从最新 `main` 建分支完成改动，**不要直接向 `main` 推送**（`main` 受分支保护）。
 3. 提交 PR，标题以 issue 编号开头；正文按 PR 模板填写改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明。
 4. CI 自动运行 `lint`、`format`、`typecheck`、`test`、`build` 与 `PR Title`（`check-title`）检查。**CI 全绿是进入审查的前置条件**；CI 失败或无结果时不放行（详见第 4 节合入条件）。
-5. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。
+5. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。机器人在 GitHub 以 `COMMENT` review 记录意见与结论（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`），合并前由项目负责人以本人 GitHub 账号提交 Approve（见 `docs/ci/BRANCH_PROTECTION.md` §0.2）。
    - 通过 → issue 进入 `done`（PR 尚未合并时提醒发起人合并；机器人不合并 PR）。
    - 存在阻塞项（Blocker）→ 退回 `in_progress` 并列出带位置与证据的阻塞项清单，禁止模糊退回。
    - **Mika 作为兜底**：负责复审 / 异常与争议处理（误报争议裁决、高风险路径人工复核、机器人异常等）。

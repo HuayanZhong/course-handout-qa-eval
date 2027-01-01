@@ -10,7 +10,7 @@
   - 脚手架 PR 合并（根目录出现 `package.json` + lockfile + 根脚本）后，无需修改工作流，五个检查自动按真实结果运行；根脚本缺失时对应 job 失败并提示。
   - **不要在脚手架就绪前提交占位 `package.json`**：`detect` 以根 `package.json` 是否存在判断脚手架是否就绪，占位文件会让五个检查误判为「应运行」而失败。
 - `.github/workflows/pr-title.yml` 不依赖脚手架，**从第一个 PR 起即生效**：校验 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
-- PR 审查由**代码审查机器人**执行（`in_review` handler），**Mika 兜底复审 / 异常与争议处理**；**PR 合并由项目负责人手动执行，仅允许 Squash merge**。详见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 与 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md)。
+- PR 审查由**代码审查机器人**执行（`in_review` handler），**Mika 兜底复审 / 异常与争议处理**；**PR 合并由项目负责人手动执行，仅允许 Squash merge**。代码审查机器人在 GitHub 的 review 为 `COMMENT`（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`，实测见 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) §0.2）；合并前由项目负责人以本人 GitHub 账号提交 Approve。详见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 与 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md)。
 
 ## 工作流清单
 
