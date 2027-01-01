@@ -2,9 +2,9 @@
 
 > **用途**：项目专项审查规则，供代码审查机器人（`in_review` 终审）与人类审查者（Mika 兜底复审、项目负责人、领域负责人高风险复核）共同使用。审查结论与过程记录统一写入审查摘要，模板见 [`docs/review-summary-template.md`](review-summary-template.md)。
 >
-> **状态**：v0.2（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测的 FOMA-13 评论；`§6.8 CI / 工程配置` 待运维 FOMA-13 定稿后补充；四项命令与失败判据最终以运维定稿为准。
+> **状态**：v0.3（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测、运维的 FOMA-13 评论；四项命令与失败判据按运维定稿（PR #7，待合并）对齐。后续以运维合并后的 `CONTRIBUTING.md` 第 5 节与 `docs/ci/README.md` 为准。
 >
-> **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`），以及 FOMA-13 各成员评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785`。
+> **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`），以及 FOMA-13 各成员评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785`、运维 `01a2d12b-46a8-705e-9ae2-4c38d5e7bcee`（PR #7）。
 >
 > **维护**：文档与论文（总稿、校对、模板）；各栈章节由对应负责人提供要点并确认合稿；漏报回写与规则调整经 PR 修改本文件。仓库 `docs/` 为单一事实来源（SSOT），工作区文档只做索引、不复刻正文。
 >
@@ -34,30 +34,36 @@
 
 ### 3.1 命令
 
-命令名与失败判据由**运维牵头、客户端开发 / 服务端与数据 / RAG 与评测确认后定稿**，写入 `CONTRIBUTING.md`、`docs/ci/README.md`、根 `package.json` scripts 与 `turbo.json`，并由 CI、审查机器人本地复跑与作者自测共用。**根命令是唯一入口**；子包按需定义同名脚本供本地迭代（`pnpm --filter <pkg> <script>`），验收以根命令为准。下表为四栈已确认的建议版本，**最终以运维定稿为准**：
+命令名与失败判据已由**运维牵头、结合客户端开发 / 服务端与数据 / RAG 与评测意见定稿**（运维 FOMA-13 PR #7，待合并），写入 `CONTRIBUTING.md` 第 5 节、`docs/ci/README.md`、根 `package.json` scripts 与 `turbo.json`，并由 CI、审查机器人本地复跑与作者自测共用。**根命令是唯一入口**；子包按需定义同名脚本供本地迭代（`pnpm --filter <pkg> <script>`），验收以根命令为准；统一使用 pnpm（版本由根 `packageManager` 固定），Node 版本见 `.nvmrc`（22）。
 
-| 检查项 | 约定命令（建议，待运维定稿） | 对应 CI 检查 | 备注 |
-|---|---|---|---|
-| lint | `pnpm lint`（建议 `turbo run lint`） | `lint` | ESLint 只管代码质量，纯格式规则关闭（`eslint-config-prettier` 放配置末尾），不与 Prettier 重复报 |
-| format | `pnpm format:check`（建议根级 `prettier --check .`；若走 turbo 需补 `format:check` task，`outputs: []`） | `format`（运维在 FOMA-13 补齐） | 检查只读不改写；作者本地用 `pnpm format`（`prettier --write .`）修复；`.sql` 无 Prettier 解析器暂排除，按迁移命名与缩进规范人工看 |
-| type-checks | `pnpm typecheck`（建议 `turbo run typecheck`，各包 `tsc --noEmit`） | `typecheck` | `packages/contracts` 通过 `^typecheck` 优先通过；客户端拆 main/preload 与 DOM 两套 tsconfig |
-| tests | `pnpm test`（建议 `turbo run test`） | `test` | 单测 mock Supabase client 与模型 provider，不依赖真实网络 / 密钥 / 数据库 / 本机讲义 |
-| （补充）build | `pnpm build`（`turbo run build`） | `build` | 属 CI 必需检查，失败或无结果同样不得放行 |
+| 检查项 | 根目录命令 | 推荐实现（脚手架就绪时） | 对应 CI 检查 | 备注 |
+|---|---|---|---|---|
+| lint | `pnpm lint` | `turbo run lint` | `lint` | ESLint 只管代码质量，纯格式规则关闭（`eslint-config-prettier`），不与 Prettier 重复报 |
+| format | `pnpm format:check`（修复：`pnpm format`） | 根目录 `prettier --check .`（修复：`prettier --write .`） | `format` | 根目录 Prettier 全仓执行，覆盖根文档、`docs/` 与所有包；**不新增 Turbo format 任务**；检查只读不改写 |
+| type-checks | `pnpm typecheck` | `turbo run typecheck`（各包 `tsc --noEmit` 或 `tsc -b`） | `typecheck` | `packages/contracts` 通过 `^typecheck` 优先通过；客户端拆 main/preload 与 DOM 两套 tsconfig |
+| tests | `pnpm test` | `turbo run test`（非 watch 模式） | `test` | 单测 mock Supabase client 与模型 provider，不依赖真实网络 / 密钥 / 数据库 / 本机讲义 |
+| （补充）build | `pnpm build` | `turbo run build` | `build` | FOMA-10 CI 基线保留的附加必需检查，失败或无结果同样不得放行 |
+| PR 标题 | — | `.github/workflows/pr-title.yml` | `check-title` | 标题 `FOMA-<编号>: 摘要`（半角 / 全角冒号均可）或分支名含 `FOMA-<编号>` |
 
-### 3.2 失败判据与本地修复（四栈共识，供运维定稿）
+**各包脚本约定（`apps/*`、`packages/*`）**：`lint` 与 `typecheck` 每包必须定义（含 TS / JS 源码的包）；`test` 有测试的包必须定义（非 watch，实际运行用例），没有测试的包**不定义** `test`（Turbo 跳过），**不得定义恒返回 0 的占位 `test`**；`format:check` / `format` 由根目录 Prettier 全仓执行，包内可选；`build` 由 `apps/*` 与可构建 / 可发布包定义。
 
-| 检查 | 失败判据（任一命中即该项失败） | 本地修复 / 说明 |
+### 3.2 失败判据与本地修复（运维定稿，PR #7）
+
+| 检查 | 失败判据（任一命中即该项失败） | 通过判据 / 本地修复 / 说明 |
 |---|---|---|
-| `lint` | 退出码非 0；存在 ESLint error；配置解析失败；`Missing script: lint` 视为失败（不跳过）；CI 禁止 `--fix`；超时 | `pnpm lint` 按提示改；warning 默认不阻塞但摘要列数量；是否统一 `--max-warnings=0` 待运维定稿（若启用须基线清零后写入文档）；禁止无理由 `eslint-disable` 消音 |
-| `pnpm format:check` | 退出码非 0；输出未格式化文件清单即失败；文件解析错误；CI 禁止 `--write` | `pnpm format` 后重跑；`.prettierignore` 只忽略生成物 / 依赖 / 锁文件（`node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、electron-builder 产物、`pnpm-lock.yaml`、`.sql` 等），不得忽略业务源码、`docs/` 与 `eval/` 受版本化配置；建议 `.prettierrc` 设 `endOfLine: "lf"` 并加 `.gitattributes` 固定 LF（待运维 / 脚手架确认） |
-| `pnpm typecheck` | 退出码非 0；任一 TypeScript 诊断；tsconfig 解析失败 / project 缺失；`Missing script` 失败 | 修类型；不得靠扩大 `skipLibCheck` / 无说明的 `@ts-ignore` / `@ts-expect-error` 掩盖自身代码错误；不得用 `next build` 或 `pnpm test` 代替 typecheck |
-| `pnpm test` | 退出码非 0；任一用例失败 / 未捕获异常 / snapshot 不匹配；**「0 个测试用例」视为失败**（`passWithNoTests: false`）；依赖真实密钥 / 网络 / 真实 DB / 本机讲义；超时 | 不得用 `test.skip` 隐藏失败；不允许靠 retry 掩盖 flaky（重试通过须记录原因并另开 issue）；无 `test` 脚本的包被 Turbo 跳过，但改动业务逻辑的包须补脚本 + 测试或在 PR 说明豁免理由；测试框架（建议 Vitest）与是否启用覆盖率硬门禁待运维 / 架构师定稿（本期覆盖不足列 Should-fix） |
-| `pnpm build` | 退出码非 0 | 失败或无结果不放行 |
+| `lint` | 退出码非 0：任一包存在 ESLint error 级诊断、ESLint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明；`pnpm lint` 按提示改；CI 禁止 `--fix` |
+| `pnpm format:check` | 退出码非 0：任一未被 `.prettierignore` 忽略的文件不符合 Prettier、Prettier 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交；CI 禁止 `--write`；`.prettierignore` 仅放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产（至少 `node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、`pnpm-lock.yaml`、`docs/architecture/assets/**`），**不得忽略手写源码、测试、配置与文档**，其变更按高风险路径审查；格式基线 UTF-8、LF 行尾、2 空格缩进、文件末尾换行、去除行尾空白（Markdown 行尾空白按 `.editorconfig` 保留） |
+| `pnpm typecheck` | 退出码非 0：任一包出现 TypeScript 诊断错误、tsconfig 错误或脚本缺失 | 全部包退出码 0，无 TS 诊断错误；不得用 `next build` / `pnpm test` 代替 typecheck；不得靠无说明的 `@ts-ignore` / `@ts-expect-error` / 扩大 `skipLibCheck` 掩盖自身代码错误（确需单处豁免须带理由注释并在 PR 说明） |
+| `pnpm test` | 退出码非 0：任一用例失败 / 断言或快照失败；定义了 `test` 的包**未收集到任何用例**（禁止 `--passWithNoTests` 等方式绕过）；存在 `.only`；测试依赖真实网络、真实密钥、真实讲义或非确定性因素（超时 / 随机 / 当前时间未固定） | 全部包退出码 0 且确有测试执行；临时 `.skip` 须在 PR 说明并开 issue 跟踪；不允许靠 retry 掩盖 flaky；`coverage` 本期不作硬门禁（覆盖不足列 Should-fix） |
+| `pnpm build` | 退出码非 0：任一可构建包构建失败、构建依赖真实密钥 / 外部网络或脚本缺失 | 全部可构建包退出码 0；如需环境变量，在 CI 中使用无敏感信息的占位值 |
+| `check-title` | PR 标题不以 `FOMA-<编号>: ` 开头且分支名不含 `FOMA-<编号>` | 二者满足其一；推荐标题以 `FOMA-<编号>: ` 开头 |
 
+- **口径与禁止事项**：不得通过放宽规则、扩大 ignore、加 `--passWithNoTests`、`|| true`、注释掉检查、跳过测试等方式「做绿」；确需单处豁免（如 `eslint-disable-next-line`、`@ts-expect-error`）必须带理由注释并在 PR 说明，由审查者判断是否可接受。
 - **共同判据**：四项任一退出码 ≠ 0 即失败；以 CI job 结果（job 名 + run URL + PR head SHA）为准，机器人本地复跑注明「本地复跑」。
 - **「无结果」判定**：job 未运行、被取消、超时、长时间 pending、或脚手架已就绪却仍为 `skipped` —— 一律不得视为通过。
 - 脚手架落地后根命令缺失（`Missing script`）本身即失败，不能以「尚未接入」放行。
 - 四项结果必须是**实际运行结果**；作者在 PR 中的自述不能替代 CI / 本地复跑结果。
+- **运维书面豁免**：特定检查因基础设施故障等确需临时豁免时，由运维在 PR 与 issue 写明豁免项、原因与补跑计划，并写入审查摘要；**豁免不替代最终通过**，补跑通过后方可合并。
 
 ### 3.3 结果来源与复跑路径
 
@@ -68,19 +74,20 @@
 | CI 已运行且通过 | 以 CI 结果为准，不重复批量本地复跑 | `CI` |
 | CI 无结果（未触发 / 取消 / pending）或需核对 | 机器人在本地按约定命令**只读复跑**（`lint` / `format:check` / `typecheck` / `test`），不改工作树、不自动修复；`coverage/`、`.turbo/`、`*.tsbuildinfo` 等写入物须已在 `.gitignore` 中，保证不污染工作树 | `本地复跑` |
 | CI 失败需重跑 | 机器人可按负责人授权的 `actions:write` 权限触发 `gh run rerun`；默认也可由 PR 作者或运维触发；重跑仍失败或无法触发时记为失败并退回 / 写明「等待修复后复审」 | `触发重跑` |
-| 运维书面豁免 | 记录豁免项、原因与记录位置；被豁免项不计为通过，需在结论中说明 | `书面豁免` |
+| 运维书面豁免（仅限基础设施故障等） | 运维在 PR 与 issue 写明豁免项、原因与补跑计划，并写入审查摘要；豁免项不计为通过，**不替代最终通过**（补跑通过后方可合并） | `书面豁免` |
 | 脚手架未就绪（仅文档 / CI / 配置类 PR） | 记「未运行（不适用：脚手架未就绪）」，不得写「通过」 | `CI（skipped）` |
 
-### 3.4 CI 对齐要求（待运维在 FOMA-13 定稿）
+### 3.4 CI 对齐落实情况（运维 FOMA-13 PR #7，待合并）
 
-各栈共识、供运维落实（以运维定稿为准）：
+四栈提出的 CI 缺口已由运维在 PR #7 落实（待审查合并），审查时核对以下事项与 `CONTRIBUTING.md` 第 5 节、`docs/ci/README.md`、`docs/ci/BRANCH_PROTECTION.md`、PR 模板保持一致：
 
-1. `ci.yml` 的 `detect` 必需根脚本清单由 `['lint','typecheck','test','build']` 扩为含 `format:check`；
-2. 新增独立 `format` job（`name: format`、`needs: detect`、`if: scaffold-ready`、`run: $PM run format:check`），与 `lint / typecheck / test / build` 并列；
-3. 分支保护必需检查补 `format`（与 `lint`、`typecheck`、`test`、`build`、`check-title` 并列；`build` 建议保留）；
-4. PR 模板自查项改为「本地已执行 lint / format / typecheck / test / build」；`CONTRIBUTING.md` 本地检查补 `pnpm format:check`；`docs/ci/README.md` 根脚本表与 `docs/ci/BRANCH_PROTECTION.md` 必需检查列表同步；
-5. **不加会让 `detect` 误判脚手架就绪的占位 `package.json`**，保持脚手架未就绪时自动跳过；
-6. CI 四项任务无 Secrets，沿用 `docs/ci/README.md` §4 约束；真实模型 / DB 集成与评测脚本走独立命令（如 `eval/scripts/*`、`pnpm test:integration`），不进 PR 的 `pnpm test` 门禁。
+1. `ci.yml` 新增 `format` job（`run: $PM run format:check`），与 `lint / typecheck / test / build` 并列；`detect` 必需根脚本清单更新为 `lint, format:check, typecheck, test, build`；
+2. 分支保护必需检查更新为 `lint`、`format`、`typecheck`、`test`、`build`、`check-title`（`format` 需在仓库中至少有一次运行记录后才能在规则集中勾选）；
+3. PR 模板新增四项质量检查与 `build` 的本地结果表 / 勾选项、关联 issue 验收标准逐条自查、隐私 / 数据迁移 / 配置边界与高风险路径声明；`CONTRIBUTING.md` 本地检查补 `pnpm format:check`；
+4. **不加会让 `detect` 误判脚手架就绪的占位 `package.json` / lockfile**，保持脚手架未就绪时 5 个 job skipped 且工作流绿色（已在 PR #7 实测）；
+5. CI 任务无 Secrets、`permissions: contents: read`，沿用 `docs/ci/README.md` §4 约束；真实模型 / DB 集成与评测脚本走独立命令（如 `eval/scripts/*`、`pnpm test:integration`），不进 PR 的 `pnpm test` 门禁；
+6. 合并方式定稿：**仅 Squash merge**（Squash commit 默认标题取 PR title），由项目负责人手动合并；合并后自动删除源分支；合并提交 / Rebase 合并关闭（需管理员在 GitHub 设置，见 `BRANCH_PROTECTION.md` §0.1）；
+7. 根 `package.json` 脚本、根 `prettier` devDependency 与 `.prettierignore` 随脚手架 PR 落位（本 issue 不加占位文件）。
 
 ### 3.5 失败项记录要求
 
@@ -122,7 +129,7 @@
 - PR 模板完整；
 - 如触及高风险路径（§4.4），已完成人工复核签字。
 
-仅 Should-fix / Nit 遗留时不阻塞，记录为遗留项。通过后：在 issue 写入审查摘要（结论：通过），PR 侧按机器人 instructions 提交 review，workflow 路由 `next=done`；**PR 未合并时提醒发起人 / 项目负责人合并（机器人不合并）**。
+仅 Should-fix / Nit 遗留时不阻塞，记录为遗留项。通过后：在 issue 写入审查摘要（结论：通过），PR 侧按机器人 instructions 提交 review，workflow 路由 `next=done`；**PR 未合并时提醒发起人 / 项目负责人合并（机器人不合并）**。PR 合入条件（FOMA-12 v2 / `CONTRIBUTING.md`）：CI 绿 + 审查摘要含四项结果且全部通过（或运维书面豁免并写明原因）+ 无阻塞意见 / 对话已解决 + 测试与质量验收记录 + issue 验收标准逐条勾选 + 高风险路径人工复核；合并由项目负责人执行，仅 Squash merge。
 
 ### 4.3 退回（→ `in_progress`）
 
@@ -316,7 +323,7 @@
 
 **常见阻塞项**：适用 §6.3 的 Blocker 表（B2–B5、B9–B10 为本节重点）；另：契约包含密钥字段、`packages/contracts` 依赖 Node / DB / Electron / NestJS 等环境专有 API 或反向依赖业务包、迁移文件被回改、同步载荷含原始讲义或客户端上传向量、`.env` 或真实密钥入库。
 
-**待定 / 遗留（交运维与架构师拍板，服务端与数据提出）**：① lint warnings 是否统一 `--max-warnings=0`（倾向阻塞，避免规则漂移）；② `format:check` 采用根级 Prettier 还是 Turbo 子包任务（倾向根级，`.sql` 暂排除；若引入 SQL formatter 再改为子包任务并同步文档）；③ `build` 是否继续作为分支保护必需检查（建议保留，另加 `format`）；④ 测试覆盖率是否设门禁（本期建议不设硬门禁，只在 checklist 列为 Should-fix；待 DD-26 定稿）；⑤ `supabase/tests/rls_*.sql` 的执行环境（本地 Supabase CLI 还是开发项目）无凭据时以「待执行 + 执行步骤 + 人工签字」交付，需运维在 `docs/ci/README.md` 写明本仓库不跑真实 DB 的边界。
+**待定 / 遗留（交运维与架构师拍板，服务端与数据提出；运维 FOMA-13 PR #7 已定稿部分标注于后）**：① lint warnings 是否统一 `--max-warnings=0` —— 运维定稿：warning 不单独判失败，但新增 warning 应修复或在 PR 说明；② `format:check` 采用根级 Prettier 还是 Turbo 子包任务 —— 运维定稿：根级 `prettier --check .` 全仓执行，不新增 Turbo format 任务；③ `build` 是否继续作为分支保护必需检查 —— 运维定稿：保留，与新增 `format` 并列；④ 测试覆盖率是否设门禁（本期建议不设硬门禁，只在 checklist 列为 Should-fix；待 DD-26 定稿）；⑤ `supabase/tests/rls_*.sql` 的执行环境（本地 Supabase CLI 还是开发项目）无凭据时以「待执行 + 执行步骤 + 人工签字」交付，需运维在 `docs/ci/README.md` 写明本仓库不跑真实 DB 的边界（运维 PR #7 未覆盖，仍待确认）。
 
 ### 6.5 共享确定性核心与 RAG 行为（`packages/deterministic` / DET-PKG、`apps/api` 的 `IndexModule` / `RetrievalModule` / `QaModule` / `EvaluationModule` / `ExperimentModule`）—— 负责：RAG 与评测
 
@@ -388,10 +395,34 @@
 
 **遗留（架构师）**：① `packages/deterministic` 内部是否进一步拆分子包（如 `retrieval` / `metrics`）留到首次出现跨包消费或体量需要时评估；② 字段级命名（`chunkId`、页码 / 字符区间等具体键名）在阶段 3 详细设计与 `packages/contracts` 首个 PR 定稿；③ `eval/` 的具体配置格式由 RAG 与评测定稿。
 
-### 6.8 CI / 工程配置 / 依赖与安全（`.github/`、`turbo.json`、根配置、依赖升级）—— 负责：运维｜状态：待补充（等运维 FOMA-13 评论整合）
+### 6.8 CI / 工程配置 / 依赖与安全（`.github/`、`turbo.json`、根配置、依赖升级）—— 负责：运维
 
-- （待补充）审阅重点、常见阻塞项、硬约束映射，由运维在 FOMA-13 评论提供。
-- 过渡期可用参考：§3.4 CI 对齐要求（四栈共识）；高风险路径 `package.json` / workspace / `turbo.json` 依赖边、CI / 分支保护配置、依赖版本升级、打包配置为人工复核项（§4.4）；`apps/web` 的 `next.config.*` 静态导出 / CSP 变更按 §6.1 处理。
+**适用范围**：`.github/workflows/**`、`.github/actions/**`、`.github/pull_request_template.md`、`turbo.json`、根 `package.json` / `pnpm-workspace.yaml` / `.prettierignore` / `.editorconfig` / `.nvmrc`、`docs/ci/**`、依赖升级与 lockfile。业务命令与失败判据见 §3，本节为 CI / 工程配置自身的审阅要点。
+
+**审阅重点**
+
+1. **CI 职责边界（只做 CI，不做 CD）**：CI 只做校验（lint / format / typecheck / test / build / PR 标题 / 边界检查），不新增部署、发布、签名、制品上传、Supabase 迁移部署流水线；后续接入点按 `docs/ci/README.md` 独立工作流评估。
+2. **工作流最小权限与密钥**：`permissions: contents: read`（`pr-title.yml` 额外 `pull-requests: read`），不引入 Secrets；不使用 `pull_request_target` 等会暴露 Secrets 给 fork PR 的触发方式；工作流日志不打印密钥或完整环境变量。
+3. **脚手架探测与契约**：`detect` 必需根脚本清单含 `lint, format:check, typecheck, test, build`；不提交占位 `package.json` / lockfile；只保留一个 lockfile（pnpm）；`setup-node-deps` 与 `ci.yml` 的包管理器 / Node 版本探测逻辑一致；新增 / 重命名 job 时同步 `docs/ci/BRANCH_PROTECTION.md` 必需检查名与 `docs/ci/README.md` 工作流清单。
+4. **边界与门禁**：架构师禁止边（§6.7：`packages → apps`、apps 间互引、`apps/web → deterministic` / Node / Electron / Supabase / 模型 SDK、循环依赖）的依赖检查进 CI；命令、失败判据、分支保护名在 `CONTRIBUTING.md`、`docs/ci/README.md`、`docs/ci/BRANCH_PROTECTION.md`、PR 模板、`README.md` 之间一致。
+5. **格式与忽略规则**：`.prettierignore` 只放行生成物 / 构建产物 / lockfile / 生成资产（含 `docs/architecture/assets/**`），不忽略手写源码、测试、配置与文档；其变更按高风险路径审查；格式基线与 `.editorconfig` 一致。
+6. **依赖与安全**：依赖升级单独 PR 并说明动机、破坏性与验证；新增依赖有理由并同步 lockfile；不在工作流或脚本中使用 `curl | bash` 类不可校验安装方式；Gitleaks 等敏感信息 / 大文件误入库兜底若引入，单独 PR 说明。
+7. **PR 模板与流程文档**：模板包含四项质量检查结果、验收标准逐条自查、隐私 / 数据迁移 / 配置边界、高风险路径声明；审查流程表述为「代码审查机器人（`in_review`）默认审查 + Mika 兜底复审 / 异常与争议」「PR 由项目负责人手动合并（仅 Squash merge）」。
+8. **分支保护与合并方式（管理员操作项）**：`BRANCH_PROTECTION.md` 写明改前 / 改后与回滚；必需检查含 `lint`、`format`、`typecheck`、`test`、`build`、`check-title`；仅允许 Squash merge、合并后自动删源分支、Bypass list 留空；需仓库管理员在 GitHub 网页执行的项不混入代码 PR。
+
+**常见阻塞项（Blocker）**
+
+- 以放宽规则、扩大 ignore、`--passWithNoTests`、`|| true`、注释 / 跳过检查、占位 `package.json` 等方式让 CI「做绿」或误判脚手架就绪。
+- 工作流引入真实密钥 / Secrets、打印敏感变量、使用暴露 Secrets 的触发方式，或超出 `contents: read` 的最小权限。
+- `.prettierignore` / ESLint 配置忽略手写源码、测试、配置或文档；`.prettierignore` 或边界 lint 规则变更未按高风险路径人工复核。
+- 新增 CD / 部署 / 发布流水线，或停留在 PR CI 中运行 Electron 打包 / 真实模型 / 真实 DB 集成。
+- job 名、必需检查名、根脚本名或失败判据在不同文档 / 工作流之间不一致。
+- 夹带无关依赖升级或重构；升级未说明动机 / 破坏性 / 验证；多 lockfile 或 lockfile 与 `package.json` 不一致。
+- 触及高风险路径（CI / 分支保护配置、打包配置、依赖版本升级、`package.json` / workspace / `turbo.json` 依赖边）未转架构师 + 运维人工复核签字（见 §4.4）。
+
+**非阻塞项（Should-fix / Nit）**：工作流步骤命名与注释、缓存 key 细化、Summary 可读性、文档措辞与交叉引用。
+
+**遗留 / 待负责人操作**：`main` 分支保护与仓库设置（Ruleset `protect-main`、必需检查、仅 Squash merge、关闭 merge commit / rebase、自动删除源分支、Bypass 留空）由管理员在 GitHub 网页执行，改前 / 改后见 `docs/ci/BRANCH_PROTECTION.md` §0.1；首个由代码审查机器人审查的 PR 上实测 bot `APPROVE` 是否计入 `Required approvals`（见 §0.2）。
 
 ### 6.9 文档与论文沉淀（`docs/`、OpenSpec、图表与数据引用）—— 负责：文档与论文
 
@@ -411,12 +442,12 @@
 
 ## 8. 待整合 / 待确认事项
 
-1. **§6.8 CI / 工程配置**：待运维在 FOMA-13 评论提供审阅要点后整合。
-2. **四项命令与失败判据**：本稿按四栈已确认的建议命令（`pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test` / `pnpm build`）书写；最终以运维定稿的 `CONTRIBUTING.md`、`docs/ci/README.md` 与 `.github/workflows/ci.yml`（含新增 `format` 检查）为准。
-3. **待定项（交运维 / 架构师）**：lint warnings 是否统一 `--max-warnings=0`；`format:check` 根级 Prettier 还是 Turbo 子包任务（及 `.sql` / `.gitattributes` LF 处理）；`build` 是否继续作为分支保护必需检查；测试覆盖率是否设硬门禁；`supabase/tests/rls_*.sql` 无凭据时的执行与签字口径；测试运行器（Vitest / Jest）与 `next typegen` 由脚手架 PR 实测确认。
-4. **脚手架未就绪时 `skipped` 口径**（§2、§3.2、§3.3）：待运维在 `CONTRIBUTING.md` / `docs/ci/README.md` 定稿确认。
-5. **PR 侧 review 动作**（`COMMENT` / `APPROVE` / `REQUEST_CHANGES`）与 `gh run rerun` 触发细节：以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准。
-6. **交接代码库管理员**：架构师初始布局、公共代码下沉规则与 RAG 与评测的 `eval/` 目录 / 配置约定并入 `docs/conventions.md` / `docs/code-map.md`（不在本 PR 范围）。
+1. **四项命令与失败判据**：已按运维定稿（FOMA-13 PR #7，待合并）对齐；以合并后的 `CONTRIBUTING.md` 第 5 节、`docs/ci/README.md` 与 `.github/workflows/ci.yml` 为最终依据；如运维 PR 审查后有调整，本清单同步更新。
+2. **仍未定稿的工程项**：测试覆盖率是否设硬门禁（本期建议不设，列 Should-fix）；`supabase/tests/rls_*.sql` 无凭据时的执行 / 签字口径（需运维在 `docs/ci/README.md` 写明边界）；测试运行器（Vitest / Jest）与 `next typegen` 由脚手架 PR 实测确认；首个机器人审查 PR 上实测 bot `APPROVE` 是否计入 `Required approvals`（`BRANCH_PROTECTION.md` §0.2）。
+3. **脚手架未就绪时 `skipped` 口径**：已与运维定稿一致（不视为通过；不得写成「通过」；仅文档 / CI / 配置类 PR 可放行）。
+4. **PR 侧 review 动作**（`COMMENT` / `APPROVE` / `REQUEST_CHANGES`）与 `gh run rerun` 触发细节：以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准。
+5. **交接代码库管理员**：架构师初始布局、公共代码下沉规则与 RAG 与评测的 `eval/` 目录 / 配置约定并入 `docs/conventions.md` / `docs/code-map.md`（不在本 PR 范围）。
+6. **README 文档索引**：`README.md` 的文档索引链接本清单与模板因运维 PR #7 同改该文件，留待 #7 合并后由文档与论文补充（或由运维并入）。
 
 ## 9. 变更记录
 
@@ -424,3 +455,4 @@
 |---|---|---|---|
 | v0.1 | 2027-01-01 | 初稿：审查流程（方案 B）、前置条件、四项质量检查与复跑路径、意见分级与通过 / 退回、通用硬约束清单、栈章节占位、维护规则；配套 `docs/review-summary-template.md` | FOMA-13；FOMA-12 v2 §3.1 / §3.4；FOMA-12 §3.2 / §3.3 |
 | v0.2 | 2027-01-01 | 整合各栈评论：§3.2 失败判据与本地修复（四栈共识）、§3.4 CI 对齐要求；§4.4 高风险升级签字表；§5 通用清单升级为架构师 A1–A5 / B1–B5 / C1–C7 / D1–D5；§6.1–§6.7 填入客户端、服务端与数据、RAG 与评测、架构师章节；§6.8 保留待运维补充 | FOMA-13 评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785` |
+| v0.3 | 2027-01-01 | 对齐运维定稿：§3.1–§3.4 四项命令、失败判据、书面豁免与 CI 对齐落实情况更新；§4.2 补 PR 合入条件与仅 Squash merge；§6.8 填入 CI / 工程配置章节；§6.4、§8 更新待定项；移除 README 改动以避免与运维 PR #7 同文件冲突 | 运维 FOMA-13 评论 `01a2d12b-46a8-705e-9ae2-4c38d5e7bcee`（PR #7） |
