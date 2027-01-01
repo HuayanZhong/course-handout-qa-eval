@@ -51,11 +51,11 @@
 | `src/main/sync/` | `SYNC-COORD` | 同步协调器：同步开关权威状态（默认关闭，首次开启明示上传内容）、待同步变更集、重试、状态回写；关闭时不发起任何同步请求；同步请求统一经本机 BFF → HTTPS REST API（Supabase JWT）→ NestJS 转发 | 服务端与数据（`SyncModule` 接收契约）+ 客户端开发（BFF 转发） |
 | `src/main/credentials/` | `CRED-ADAPTER` | 凭据适配器：系统凭据库（仅本地凭据，如有）；Supabase Auth 会话由本机 BFF 经 `@supabase/ssr` 管理，主进程不保存 refresh 凭据；不持 Supabase secret key / 模型密钥 | 服务端与数据（鉴权口径） |
 | `src/main/export/` | 导出另存 | 受控另存与 `printToPDF`（PDF 导出由主进程完成） | 客户端开发（`apps/web` 触发） |
-| `src/preload/` | `PRELOAD` | `contextBridge` 暴露领域级白名单方法；不暴露 raw `ipcRenderer` / 通用 `fs` / 任意路径；仅依赖 `@handout/contracts`（白名单暴露 + schema 校验薄层），不使用 `@handout/deterministic` | 契约：服务端与数据（牵头） |
+| `src/preload/` | `PRELOAD` | `contextBridge` 暴露领域级白名单方法；不暴露 raw `ipcRenderer` / 通用 `fs` / 任意路径；仅依赖 `@handout/contracts` 与 Electron 运行时模块 `electron`（白名单暴露 + schema 校验薄层；不引 `@handout/deterministic` 及其他共享包 / SDK） | 契约：服务端与数据（牵头） |
 | `forge.config.*` | 打包配置 | Electron Forge 打包配置（高风险路径） | 运维（构建 / CI）+ 架构师复核 |
 | `test/` | — | 主进程 / preload 测试（mock electron；临时目录作工作区） | 测试与质量（策略与验收，DD-26） |
 
-- 目录级依赖收紧：`@handout/deterministic` 仅 `src/main/**`；`src/preload/**` 仅 `@handout/contracts`；解析库仅 `src/main/parse/**`。
+- 目录级依赖收紧：`@handout/deterministic` 仅 `src/main/**`；`src/preload/**` 仅 `@handout/contracts`（Electron 运行时模块 `electron` 除外；不引 `@handout/deterministic` 及其他共享包 / SDK）；解析库仅 `src/main/parse/**`。
 
 ### 2.2 `apps/web`（Next.js App Router 本机服务：页面（Electron 渲染进程）+ Route Handlers BFF；Shadcn UI + Tailwind CSS + ECharts）—— 负责：客户端开发
 
@@ -235,7 +235,7 @@ flowchart LR
 4. **字段级键名**：`chunkId`、页码 / 字符区间等具体键名以 `packages/contracts` 首个 PR 与阶段 3 详细设计定稿为准（架构师遗留②）；不属本文件范围，定稿后同步更新相关映射。
 5. **`docs/` 归属目录**：`docs/requirements/`、`docs/evaluation/`、`docs/guides/`、`docs/thesis/`、`openspec/` 目前尚未入库，属按需创建；首次创建时在本文 §1 更新状态。
 6. **文档索引**：`README.md` 的文档索引链接 `docs/conventions.md` 与 `docs/code-map.md` 由运维 / 文档与论文后续 PR 补充（`README.md` 归运维）。
-7. ~~**边界检查规则实现方式（待拍板）**~~ **已定稿（FOMA-16，2027-01-01）**：dependency-cruiser 作为唯一实现，根 devDependency 精确版本 + 根配置 `.dependency-cruiser.cjs`（允许清单归运维维护，规则 `name` 对应 `docs/conventions.md` §3 条目），折入根 `pnpm lint`（`lint` = `turbo run lint && pnpm run lint:boundaries`，保留 `lint:boundaries` 用于局部调试）；`ci.yml`、`turbo.json`、ruleset 与六项必需检查不变。静态检查只判源码 import 边，人工评审 / 高风险复核范围见 `docs/conventions.md` §3 注记。落地由 **FOMA-25** 在 FOMA-23 脚手架后执行；落位时更新本文 §1 边界检查行状态与允许清单核对。
+7. **边界检查规则实现方式（已定稿，FOMA-16，2027-01-01）**：dependency-cruiser 作为唯一实现，根 devDependency 精确版本 + 根配置 `.dependency-cruiser.cjs`（允许清单归运维维护，规则 `name` 对应 `docs/conventions.md` §3 条目），折入根 `pnpm lint`（`package.json#scripts.lint` = `turbo run lint && pnpm run lint:boundaries`，保留 `lint:boundaries` 用于局部调试）；`ci.yml`、`turbo.json`、ruleset 与六项必需检查不变。静态检查只判源码 import 边，人工评审 / 高风险复核范围见 `docs/conventions.md` §3 注记。落地由 **FOMA-25** 在 FOMA-23 脚手架后执行；落位后更新本文 §1 边界检查行状态（规划 → 已入库）与允许清单核对。
 
 ## 7. 变更记录
 
@@ -244,4 +244,4 @@ flowchart LR
 | v1.0 | 2027-01-01 | 初版：顶层目录总览、三个应用与两个共享包 / `eval/` / `supabase/` 模块地图、依赖与外部触达点、核心链路落位、负责角色索引、未决事项；标注脚手架未落位状态 | FOMA-13；架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785` |
 | v1.1 | 2027-01-01 | 同步 FOMA-14 定稿技术栈口径：oxlint + oxfmt（根 `.oxlintrc.json` / `.oxfmtrc.json`）取代 ESLint + Prettier；Next.js App Router 本机服务 + Route Handlers BFF（随 Electron 本机运行、不单独部署）取代静态导出；Supabase Auth（BFF 会话 / NestJS JWKS / getClaims）取代 Bearer JWT；后端补 MikroORM 与 Supabase 服务清单（RPC / Storage / Realtime / pgmq / pg_cron / Vault）；桌面打包 Electron Forge；Node 26；更新 `apps/desktop` / `apps/web` / `apps/api` 模块地图、依赖与外部触达点；关闭原「Node 22 与 `.nvmrc` 不一致待运维确认」项；新增「边界检查规则实现方式待拍板」 | FOMA-16；FOMA-14 定稿（`docs/architecture/tech-stack-architecture.md` v2、`decisions.md` Q-29 / Q-30、`glossary.md` v1.2）；`CONTRIBUTING.md`、`docs/ci/README.md`（FOMA-15 同步） |
 | v1.2 | 2027-01-01 | 同步自动 Squash 合并口径：§5 代码审查机器人改为审查通过且必需检查全绿、对话已解决后自动执行 `gh pr merge <PR号> --squash --auto`；项目负责人 / 首领去掉手动合并，改为流程决策与最终干预权；rebase 到 FOMA-16 合入后的最新文本，保留 v1.1 技术栈新表述 | FOMA-21；FOMA-19；`docs/ci/BRANCH_PROTECTION.md`、`CONTRIBUTING.md` |
-| v1.3 | 2027-01-01 | 同步 FOMA-16 边界检查定稿口径：§6 未决第 7 项「边界检查规则实现方式（待拍板）」关闭，改为 dependency-cruiser + `.dependency-cruiser.cjs` 折入根 `pnpm lint`（FOMA-25 落地）；§1 补边界检查行（规划，FOMA-25）并更新根工程基建说明；§2.2 补 `src/server/` 与 `src/middleware.ts`、定义 BFF / 服务端域与渲染端域双向隔离、`src/lib/` 改为仅纯前端；§2.1 / §2.3 / §2.6 / §3.2 / §4 / §5 同步目录收紧（preload 仅 `@handout/contracts`、desktop deterministic 仅 `src/main/**`、解析库仅 `parse/`、api 模型 SDK / Supabase / MikroORM / `pg` 收紧、`eval/` 禁止 `apps/*` 源码 / DB 客户端 / 模型 SDK）与 BFF 域路径、运维边界检查职责 | FOMA-24；FOMA-16 定稿（架构师与运维意见一致，首领拍板）；`docs/conventions.md` v1.3 |
+| v1.3 | 2027-01-01 | 同步 FOMA-16 边界检查定稿口径：§6 未决第 7 项改为已定稿（dependency-cruiser + `.dependency-cruiser.cjs` 折入根 `pnpm lint`，FOMA-25 落地）；§1 补边界检查行（规划，FOMA-25）并更新根工程基建说明；§2.2 补 `src/server/` 与 `src/middleware.ts`、定义 BFF / 服务端域与渲染端域双向隔离、`src/lib/` 改为仅纯前端；§2.1 / §2.3 / §2.6 / §3.2 / §4 / §5 同步目录收紧（preload 仅 `@handout/contracts` + Electron 运行时模块 `electron`、desktop deterministic 仅 `src/main/**`、解析库仅 `parse/`、api 模型 SDK / Supabase / MikroORM / `pg` 收紧、`eval/` 禁止 `apps/*` 源码 / DB 客户端 / 模型 SDK）与 BFF 域路径、运维边界检查职责 | FOMA-24；FOMA-16 定稿（架构师与运维意见一致，首领拍板）；`docs/conventions.md` v1.3 |
