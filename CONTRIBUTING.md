@@ -45,7 +45,7 @@
 ### PR 合入条件（全部满足才可合并 / 自动合并）
 
 - 关联 issue 已通过测试验收（`testing`）与待验收（`to_verify`），由首领移交 `in_review`；
-- 作者已完成提交前自查并在交付评论留痕（`simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`）；
+- 作者已完成自查（提交 PR 后、移到「测试验收」前）并在交付评论留痕（`simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`）；
 - CI 全绿：必需检查 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 全部通过；
 - 审查摘要包含固定字段「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」，且四项结果全部通过（或运维书面豁免并写明豁免原因）；
 - 审查者（默认代码审查机器人；兜底为 Mika）无未解决阻塞意见，PR 中所有审查对话已解决；
