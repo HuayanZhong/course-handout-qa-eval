@@ -28,15 +28,15 @@
 
 格式：`<type>/FOMA-<issue编号>-<简短英文或拼音slug>`。分支名必须包含 `FOMA-<编号>`，便于关联 issue 与通过 `PR Title` 检查。
 
-| type | 用途 | 示例 |
-|---|---|---|
-| `feat` | 新功能 | `feat/FOMA-12-handout-parser` |
-| `fix` | 缺陷修复 | `fix/FOMA-18-citation-offset` |
-| `docs` | 文档 / 论文素材 | `docs/FOMA-21-readme-guide` |
-| `test` | 测试补充 | `test/FOMA-30-eval-fixtures` |
-| `ci` | CI 与工程基建 | `ci/FOMA-10-repo-ci-baseline` |
+| type       | 用途             | 示例                               |
+| ---------- | ---------------- | ---------------------------------- |
+| `feat`     | 新功能           | `feat/FOMA-12-handout-parser`      |
+| `fix`      | 缺陷修复         | `fix/FOMA-18-citation-offset`      |
+| `docs`     | 文档 / 论文素材  | `docs/FOMA-21-readme-guide`        |
+| `test`     | 测试补充         | `test/FOMA-30-eval-fixtures`       |
+| `ci`       | CI 与工程基建    | `ci/FOMA-10-repo-ci-baseline`      |
 | `refactor` | 不改变行为的重构 | `refactor/FOMA-14-splitter-module` |
-| `chore` | 依赖、配置等杂项 | `chore/FOMA-16-bump-deps` |
+| `chore`    | 依赖、配置等杂项 | `chore/FOMA-16-bump-deps`          |
 
 - 一个 issue 通常对应一个 PR；确需拆分时保证每个 PR 可独立合并与验证，并在描述里说明依赖关系。
 - 完成或废弃后及时清理远端分支。
@@ -85,14 +85,14 @@ Refs: FOMA-10
 
 ### 5.1 根目录命令（唯一入口）
 
-| 检查 | 根目录命令 | 推荐实现（脚手架就绪时） | CI job / 必需检查名 | 说明 |
-|---|---|---|---|---|
-| lint | `pnpm lint` | `turbo run lint` | `lint` | oxlint 静态检查 |
-| format | `pnpm format:check`（修复：`pnpm format`） | `oxfmt --check .`（修复：`oxfmt --write .`） | `format` | oxfmt 格式检查（根目录全仓执行，覆盖根文档、`docs/` 与所有包） |
-| typecheck | `pnpm typecheck` | `turbo run typecheck` | `typecheck` | TypeScript 类型检查 |
-| test | `pnpm test` | `turbo run test` | `test` | 单元测试（非 watch 模式） |
-| build（基线附加） | `pnpm build` | `turbo run build` | `build` | 构建检查（不含安装包发布） |
-| PR 标题 | — | `.github/workflows/pr-title.yml` | `check-title` | 标题 `FOMA-<编号>: 摘要` 或分支名含 `FOMA-<编号>` |
+| 检查              | 根目录命令                                 | 推荐实现（脚手架就绪时）                     | CI job / 必需检查名 | 说明                                                           |
+| ----------------- | ------------------------------------------ | -------------------------------------------- | ------------------- | -------------------------------------------------------------- |
+| lint              | `pnpm lint`                                | `turbo run lint`                             | `lint`              | oxlint 静态检查                                                |
+| format            | `pnpm format:check`（修复：`pnpm format`） | `oxfmt --check .`（修复：`oxfmt --write .`） | `format`            | oxfmt 格式检查（根目录全仓执行，覆盖根文档、`docs/` 与所有包） |
+| typecheck         | `pnpm typecheck`                           | `turbo run typecheck`                        | `typecheck`         | TypeScript 类型检查                                            |
+| test              | `pnpm test`                                | `turbo run test`                             | `test`              | 单元测试（非 watch 模式）                                      |
+| build（基线附加） | `pnpm build`                               | `turbo run build`                            | `build`             | 构建检查（不含安装包发布）                                     |
+| PR 标题           | —                                          | `.github/workflows/pr-title.yml`             | `check-title`       | 标题 `FOMA-<编号>: 摘要` 或分支名含 `FOMA-<编号>`              |
 
 > 脚手架 PR 需在根 `package.json` 提供 `lint`、`format:check`、`format`、`typecheck`、`test`、`build` 脚本，并提交唯一 lockfile（`pnpm-lock.yaml`）、根 `.oxlintrc.json` 与根 `.oxfmtrc.json`（含 `ignorePatterns`，见 5.4）。补 `format:check` 之前不得以占位 `package.json` 让 CI 误判脚手架就绪。
 
@@ -107,14 +107,14 @@ Refs: FOMA-10
 
 ### 5.3 失败判据
 
-| 检查 | 失败判据（任一即失败） | 通过判据 |
-|---|---|---|
-| lint | `pnpm lint` 退出码非 0：任一包存在 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明 |
-| format | `pnpm format:check` 退出码非 0：任一未被维护在 `.oxfmtrc.json` 的 `ignorePatterns`（及 `.gitignore` 等忽略规则）中的文件不符合 oxfmt 格式、oxfmt 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交 |
-| typecheck | `pnpm typecheck` 退出码非 0：任一包出现 TypeScript 诊断错误、tsconfig 错误或脚本缺失 | 全部包退出码 0，无 TS 诊断错误 |
-| test | `pnpm test` 退出码非 0：任一用例失败 / 断言或快照失败；定义了 `test` 的包未收集到任何用例（不得用 `--passWithNoTests` 等方式绕过）；存在 `.only`；测试依赖真实网络、真实密钥、真实讲义或非确定性因素（超时 / 随机 / 当前时间未固定） | 全部包退出码 0 且确有测试执行；单元测试对模型、数据库与网络调用做 mock / stub；临时 `.skip` 须在 PR 说明并开 issue 跟踪 |
-| build | `pnpm build` 退出码非 0：任一可构建包构建失败、构建依赖真实密钥 / 外部网络或脚本缺失 | 全部可构建包退出码 0；如需环境变量，在 CI 中使用无敏感信息的占位值 |
-| check-title | PR 标题不以 `FOMA-<编号>: `（半角 / 全角冒号均可）开头，且分支名不含 `FOMA-<编号>` | 二者满足其一；推荐标题以 `FOMA-<编号>: ` 开头 |
+| 检查        | 失败判据（任一即失败）                                                                                                                                                                                                               | 通过判据                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| lint        | `pnpm lint` 退出码非 0：任一包存在 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常                                                                                                                                   | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明                                                 |
+| format      | `pnpm format:check` 退出码非 0：任一未被维护在 `.oxfmtrc.json` 的 `ignorePatterns`（及 `.gitignore` 等忽略规则）中的文件不符合 oxfmt 格式、oxfmt 配置错误或脚本缺失                                                                  | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交                                                               |
+| typecheck   | `pnpm typecheck` 退出码非 0：任一包出现 TypeScript 诊断错误、tsconfig 错误或脚本缺失                                                                                                                                                 | 全部包退出码 0，无 TS 诊断错误                                                                                          |
+| test        | `pnpm test` 退出码非 0：任一用例失败 / 断言或快照失败；定义了 `test` 的包未收集到任何用例（不得用 `--passWithNoTests` 等方式绕过）；存在 `.only`；测试依赖真实网络、真实密钥、真实讲义或非确定性因素（超时 / 随机 / 当前时间未固定） | 全部包退出码 0 且确有测试执行；单元测试对模型、数据库与网络调用做 mock / stub；临时 `.skip` 须在 PR 说明并开 issue 跟踪 |
+| build       | `pnpm build` 退出码非 0：任一可构建包构建失败、构建依赖真实密钥 / 外部网络或脚本缺失                                                                                                                                                 | 全部可构建包退出码 0；如需环境变量，在 CI 中使用无敏感信息的占位值                                                      |
+| check-title | PR 标题不以 `FOMA-<编号>: `（半角 / 全角冒号均可）开头，且分支名不含 `FOMA-<编号>`                                                                                                                                                   | 二者满足其一；推荐标题以 `FOMA-<编号>: ` 开头                                                                           |
 
 ### 5.4 口径与禁止事项
 

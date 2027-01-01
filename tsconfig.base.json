@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "incremental": true,
+    "noEmit": true,
+    "paths": {
+      "@handout/contracts": ["./packages/contracts/src/index.ts"],
+      "@handout/contracts/ipc": ["./packages/contracts/src/ipc/index.ts"],
+      "@handout/deterministic": ["./packages/deterministic/src/index.ts"],
+      "@/*": ["./apps/web/src/*"]
+    }
+  }
+}

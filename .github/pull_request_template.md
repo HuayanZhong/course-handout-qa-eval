@@ -25,13 +25,13 @@ PR 标题必须以 issue 编号开头，格式：FOMA-<编号>: <一句话摘要
 
 <!-- 以根目录脚本为准（脚手架就绪后）；如某项不适用请说明原因，不得留空默认勾选 -->
 
-| 检查 | 根目录命令 | 本地结果 | 失败项 / 备注 |
-|---|---|---|---|
-| lint | `pnpm lint` | 通过 / 失败 / 不适用 | |
-| format | `pnpm format:check`（修复：`pnpm format`） | 通过 / 失败 / 不适用 | |
-| typecheck | `pnpm typecheck` | 通过 / 失败 / 不适用 | |
-| test | `pnpm test` | 通过 / 失败（用例数：N） | |
-| build | `pnpm build` | 通过 / 失败 / 不适用 | |
+| 检查      | 根目录命令                                 | 本地结果                 | 失败项 / 备注 |
+| --------- | ------------------------------------------ | ------------------------ | ------------- |
+| lint      | `pnpm lint`                                | 通过 / 失败 / 不适用     |               |
+| format    | `pnpm format:check`（修复：`pnpm format`） | 通过 / 失败 / 不适用     |               |
+| typecheck | `pnpm typecheck`                           | 通过 / 失败 / 不适用     |               |
+| test      | `pnpm test`                                | 通过 / 失败（用例数：N） |               |
+| build     | `pnpm build`                               | 通过 / 失败 / 不适用     |               |
 
 - [ ] 已在本地执行 `pnpm lint` 并通过（或说明不适用原因）
 - [ ] 已在本地执行 `pnpm format:check` 并通过（如失败已运行 `pnpm format` 后重跑）

@@ -170,3 +170,6 @@ Desktop.ini
 
 # Local-only files
 *.local
+
+# Evaluation outputs (eval/results/)
+eval/results/
