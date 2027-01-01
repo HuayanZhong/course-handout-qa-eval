@@ -12,8 +12,11 @@
  *   `node_modules/<pkg>/...` 与 pnpm 虚拟存储 `node_modules/.pnpm/<pkg>@<ver>/node_modules/<pkg>/...`；
  *   未解析的 bare specifier 由 `§3-11-no-unresolvable` 拦截（error）。
  * - 「仅 X」类规则（contracts 仅 zod、deterministic 仅 contracts）把 `from.path` 限定到
- *   `src/**`，测试目录（`test/**`）不在规则范围内，避免 `vitest` / `@types/*` 误报；
- *   `src/**` 内则把 `npm-dev` 一并计入，防止把禁用依赖挪到 devDependencies 绕过。
+ *   `src/**`，测试目录（`test/**`）不在规则范围内，避免 `vitest` / `@types/*` 误报。
+ * - npm 禁用边只用 `to.path` 锚定 `node_modules/<pkg>/...`，不叠加 `dependencyTypes` 过滤：
+ *   源码即使以相对路径穿越进 node_modules（如 `../../../node_modules/<pkg>/...`）也会命中；
+ *   本地源码路径不会落在 node_modules 下，不会误报。因此也覆盖把禁用依赖挪进 devDependencies
+ *   或未在 package.json 声明而实际可解析的依赖（manifest 层约定按 §3 注记 7 由人工评审）。
  * - 模型 SDK 名单集中在 `MODEL_SDKS`，新增 SDK 时在列表中维护。
  * - 依赖边路径分两类：workspace 包经根 `tsconfig.base.json#paths` 解析到 `packages/<pkg>/src`
  *   （`@/` 别名解析到 `apps/web/src`）；本地未解析导入由 `§3-11-no-unresolvable` 拦截，
@@ -21,21 +24,6 @@
  * - 仅统计源码 import 边；密钥 / 运行期出域、模型调用面、deterministic 纯净性、SQL / RLS
  *   等能力边界见 `docs/conventions.md` §3 注记，由人工评审与高风险路径复核覆盖。
  */
-
-/**
- * 所有 npm 依赖类型（含 devDependencies 与未在 package.json 声明的 node_modules 依赖）。
- * 「仅 X」类规则已把 `from.path` 限定到 `src/**`，`npm-dev` 不会造成测试误报，
- * 同时防止把禁用依赖挪到 devDependencies 绕过。
- */
-const NPM_DEP_TYPES = [
-  "npm",
-  "npm-dev",
-  "npm-optional",
-  "npm-peer",
-  "npm-bundled",
-  "npm-no-pkg",
-  "npm-unknown",
-];
 
 /** 模型 SDK 名单（集中维护；新增 SDK 同步更新此处）。 */
 const MODEL_SDKS = ["langchain", "@langchain/*", "openai", "@ai-sdk/*"];
@@ -67,6 +55,9 @@ const npmPackagePath = (specs) =>
   `(?:^|/)node_modules/(?:${specs.map(specPattern).join("|")})(?=/|$)`;
 
 const NODE_MODULES_PATH = "(?:^|/)node_modules/";
+
+/** preload 白名单目标：preload 内部模块、@handout/contracts、Electron 运行时模块 electron。 */
+const PRELOAD_ALLOWED_PATH = `^(?:apps/desktop/src/preload/|packages/contracts/)|${npmPackagePath(["electron"])}`;
 
 const WEB_SRC = "^apps/web/src/";
 /** BFF / 服务端域：src/app/api/** + src/server/** + src/middleware.ts。 */
@@ -152,21 +143,21 @@ module.exports = {
       comment: "@supabase/* 只允许出现在 apps/web BFF 域；渲染端域禁止。",
       severity: "error",
       from: WEB_RENDERER,
-      to: { path: npmPackagePath(["@supabase/*"]), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(["@supabase/*"]) },
     },
     {
       name: "§3-5-web-no-electron",
       comment: "electron 在 apps/web 全域禁止。",
       severity: "error",
       from: { path: "^apps/web/" },
-      to: { path: npmPackagePath(["electron"]), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(["electron"]) },
     },
     {
       name: "§3-5-web-no-model-sdk",
       comment: "模型 SDK 在 apps/web 全域禁止（渲染端与 BFF 均不做模型调用）。",
       severity: "error",
       from: { path: "^apps/web/" },
-      to: { path: npmPackagePath(MODEL_SDKS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(MODEL_SDKS) },
     },
 
     // ---- §3 禁止边 6：apps/web BFF 域 → PostgreSQL / Storage 直连 ----
@@ -176,7 +167,7 @@ module.exports = {
         "apps/web 全域（含 BFF）禁止直连 PostgreSQL 的数据库客户端；BFF 只经 NestJS HTTPS REST API。",
       severity: "error",
       from: { path: "^apps/web/" },
-      to: { path: npmPackagePath(DB_CLIENTS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(DB_CLIENTS) },
     },
 
     // ---- §3 禁止边 7：apps/desktop 依赖收紧 ----
@@ -185,41 +176,22 @@ module.exports = {
       comment: "apps/desktop 不得直连任何 Supabase 服务（@supabase/*）。",
       severity: "error",
       from: { path: "^apps/desktop/" },
-      to: { path: npmPackagePath(["@supabase/*"]), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(["@supabase/*"]) },
     },
     {
       name: "§3-7-desktop-no-model-sdk",
       comment: "apps/desktop 不做模型调用，不得依赖模型 SDK。",
       severity: "error",
       from: { path: "^apps/desktop/" },
-      to: { path: npmPackagePath(MODEL_SDKS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(MODEL_SDKS) },
     },
     {
-      name: "§3-7-desktop-preload-only-contracts",
+      name: "§3-7-desktop-preload-only-allowed-deps",
       comment:
-        "apps/desktop/src/preload/** 仅允许 @handout/contracts（不得引 @handout/deterministic 及其他共享包）。",
+        "§3 禁止边 7 + §4.1：apps/desktop/src/preload/** 仅允许 @handout/contracts（公共出口由 §3-11-no-deep-package-subpath-external 约束）、Electron 运行时模块 electron 与 preload 内部模块；其余本地源码（含 ../main/**、../shared/**、eval/ 等）、workspace 包、npm 包与 Node 内置模块均禁止。",
       severity: "error",
       from: { path: "^apps/desktop/src/preload/" },
-      to: { path: "^packages/", pathNot: "^packages/contracts/" },
-    },
-    {
-      name: "§3-7-desktop-preload-only-electron-npm",
-      comment: "apps/desktop/src/preload/** 的 npm 依赖仅允许 Electron 运行时模块 electron。",
-      severity: "error",
-      from: { path: "^apps/desktop/src/preload/" },
-      to: {
-        path: NODE_MODULES_PATH,
-        pathNot: npmPackagePath(["electron"]),
-        dependencyTypes: NPM_DEP_TYPES,
-      },
-    },
-    {
-      name: "§3-7-desktop-preload-no-node-builtins",
-      comment:
-        "apps/desktop/src/preload/** 不直接使用 Node 内置模块（sandbox 下仅经 @handout/contracts 与 electron）。",
-      severity: "error",
-      from: { path: "^apps/desktop/src/preload/" },
-      to: { dependencyTypes: ["core"] },
+      to: { path: ".", pathNot: PRELOAD_ALLOWED_PATH },
     },
     {
       name: "§3-7-desktop-deterministic-only-main",
@@ -235,7 +207,7 @@ module.exports = {
         "解析库 pdfjs-dist / mammoth / officeparser 仅允许在 apps/desktop/src/main/parse/** 使用。",
       severity: "error",
       from: { path: "^apps/desktop/", pathNot: "^apps/desktop/src/main/parse/" },
-      to: { path: npmPackagePath(PARSE_LIBS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(PARSE_LIBS) },
     },
 
     // ---- §3 禁止边 8：apps/api 依赖收紧 ----
@@ -244,7 +216,7 @@ module.exports = {
       comment: "模型 SDK 仅允许在 apps/api/src/model/** 使用（模型适配层是唯一模型调用处）。",
       severity: "error",
       from: { path: "^apps/api/", pathNot: "^apps/api/src/model/" },
-      to: { path: npmPackagePath(MODEL_SDKS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(MODEL_SDKS) },
     },
     {
       name: "§3-8-api-db-deps-only-database-access",
@@ -252,14 +224,14 @@ module.exports = {
         "@supabase/supabase-js、@mikro-orm/*、pg 仅允许在 apps/api/src/database/** + src/access/** 使用。",
       severity: "error",
       from: { path: "^apps/api/", pathNot: "^(?:apps/api/src/database/|apps/api/src/access/)" },
-      to: { path: npmPackagePath(API_DB_DEPS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(API_DB_DEPS) },
     },
     {
       name: "§3-8-api-forbidden-web-deps",
       comment: "next、react、electron、@supabase/ssr 在 apps/api 全域禁止。",
       severity: "error",
       from: { path: "^apps/api/" },
-      to: { path: npmPackagePath(API_FORBIDDEN_WEB_DEPS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(API_FORBIDDEN_WEB_DEPS) },
     },
 
     // ---- §3 禁止边 9：eval/ 依赖收紧 ----
@@ -275,14 +247,14 @@ module.exports = {
       comment: "eval/ 禁止数据库客户端（pg / postgres / mikroorm / @mikro-orm/*）。",
       severity: "error",
       from: { path: "^eval/" },
-      to: { path: npmPackagePath(DB_CLIENTS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(DB_CLIENTS) },
     },
     {
       name: "§3-9-eval-no-model-sdk",
       comment: "eval/ 禁止模型 SDK（走 HTTP 调 apps/api 的模型适配层）。",
       severity: "error",
       from: { path: "^eval/" },
-      to: { path: npmPackagePath(MODEL_SDKS), dependencyTypes: NPM_DEP_TYPES },
+      to: { path: npmPackagePath(MODEL_SDKS) },
     },
 
     // ---- §3 禁止边 10 + 允许边表：packages/contracts 与 packages/deterministic ----
@@ -301,7 +273,6 @@ module.exports = {
       to: {
         path: NODE_MODULES_PATH,
         pathNot: npmPackagePath(["zod"]),
-        dependencyTypes: NPM_DEP_TYPES,
       },
     },
     {
@@ -326,7 +297,7 @@ module.exports = {
         "packages/deterministic/src/** 禁止任何 npm 依赖（纯函数、无 I/O、无模型 / Nest / Electron / React / Supabase）。",
       severity: "error",
       from: { path: "^packages/deterministic/src/" },
-      to: { path: NODE_MODULES_PATH, dependencyTypes: NPM_DEP_TYPES },
+      to: { path: NODE_MODULES_PATH },
     },
     {
       name: "§3-table-deterministic-no-node-builtins",
@@ -415,7 +386,7 @@ module.exports = {
     {
       name: "§3-11-no-unresolvable",
       comment:
-        "本地导入必须可解析（防 tsconfig paths / @/ 别名失效导致漏检）；npm 依赖须已安装并在 package.json 声明。",
+        "本地导入必须可解析（防 tsconfig paths / @/ 别名失效导致漏检）；仅校验文件系统可解析，不校验 package.json 声明（manifest 层约定按 §3 注记 7 由人工评审）。",
       severity: "error",
       from: {},
       to: { couldNotResolve: true },

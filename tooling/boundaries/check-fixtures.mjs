@@ -2,20 +2,31 @@
 /**
  * 边界检查正反例自检壳（只做 fixture 断言，不是自研检查器）。
  *
- * 把 `__fixtures__/` 复制到临时目录组成一个镜像 monorepo（`apps/`、`packages/`、`eval/`，
- * 并把 `stubs/` 挂成 `node_modules/`），以仓库根 `.dependency-cruiser.cjs` 真实运行
+ * 把 `__fixtures__/` 复制到临时目录组成一个镜像 monorepo（`apps/`、`packages/`、`eval/`），
+ * 并把 `stubs/` 按 pnpm 虚拟存储布局挂载为 `node_modules/`（实体位于
+ * `node_modules/.pnpm/<pkg>@0.0.0/node_modules/<pkg>/`，`node_modules/<pkg>` 为 junction /
+ * 符号链接，与真实 pnpm 解析结果一致），以仓库根 `.dependency-cruiser.cjs` 真实运行
  * dependency-cruiser，断言：
  * - 所有正例文件（允许边）零违规；
  * - 每条禁止边至少 1 个反例触发预期规则，且配置中的每条规则都被反例触发；
  * - 循环依赖（含 type-only 循环）按 §3-11-no-circular 报错；
- * - `@handout/*` workspace 解析落到 `src` 而非 `dist`，`@/` 别名解析正确。
+ * - `@handout/*` workspace 解析落到 `src` 而非 `dist`，`@/` 别名解析正确；
+ * - npm 依赖解析到 pnpm 虚拟存储路径且被 `node_modules/<pkg>/` 路径规则正确识别。
  *
  * 自检不进 tsconfig / typecheck / build（tooling 非 workspace 包、不进各包 tsconfig），
  * 也不进日常 `pnpm lint:boundaries` 扫描范围。
  */
 
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -67,6 +78,46 @@ function runDepcruise(cwd) {
   }
 }
 
+/** 把 stubs/ 按 pnpm 虚拟存储布局（.pnpm/<pkg>@<ver>/node_modules/<pkg>）挂载为 node_modules。 */
+function materializePnpmNodeModules(stubsDir, nodeModulesDir) {
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  const pnpmStoreDir = path.join(nodeModulesDir, ".pnpm");
+  const packages = [];
+  for (const entry of readdirSync(stubsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const entryPath = path.join(stubsDir, entry.name);
+    if (entry.name.startsWith("@")) {
+      for (const scopedEntry of readdirSync(entryPath, { withFileTypes: true })) {
+        if (!scopedEntry.isDirectory()) {
+          continue;
+        }
+        packages.push({
+          name: `${entry.name}/${scopedEntry.name}`,
+          sourceDir: path.join(entryPath, scopedEntry.name),
+        });
+      }
+    } else {
+      packages.push({ name: entry.name, sourceDir: entryPath });
+    }
+  }
+
+  for (const { name, sourceDir } of packages) {
+    const segments = name.split("/");
+    const storeDir = path.join(
+      pnpmStoreDir,
+      `${segments.join("+")}@0.0.0`,
+      "node_modules",
+      ...segments,
+    );
+    cpSync(sourceDir, storeDir, { recursive: true });
+    const linkPath = path.join(nodeModulesDir, ...segments);
+    mkdirSync(path.dirname(linkPath), { recursive: true });
+    symlinkSync(storeDir, linkPath, linkType);
+  }
+}
+
 const tempDir = mkdtempSync(path.join(tmpdir(), "handout-boundaries-fixtures-"));
 try {
   cpSync(path.join(fixturesDir, "tsconfig.base.json"), path.join(tempDir, "tsconfig.base.json"));
@@ -74,7 +125,7 @@ try {
   for (const dir of ["apps", "packages", "eval"]) {
     cpSync(path.join(fixturesDir, dir), path.join(tempDir, dir), { recursive: true });
   }
-  cpSync(path.join(fixturesDir, "stubs"), path.join(tempDir, "node_modules"), { recursive: true });
+  materializePnpmNodeModules(path.join(fixturesDir, "stubs"), path.join(tempDir, "node_modules"));
 
   const result = runDepcruise(tempDir);
   const violations = result.summary.violations;
@@ -89,13 +140,21 @@ try {
   const failures = [];
   const expectedViolations = expectations.violations;
 
-  // 1) 反例：每个预期规则必须触发。
+  // 1) 反例：预期规则集合必须与实际触发的规则集合完全一致（漏触发 / 多触发都失败）。
   for (const [from, expectedRules] of Object.entries(expectedViolations)) {
     const actualRules = rulesByFrom.get(from) ?? new Set();
-    for (const ruleName of expectedRules) {
+    const expectedSet = new Set(expectedRules);
+    for (const ruleName of expectedSet) {
       if (!actualRules.has(ruleName)) {
         failures.push(
           `反例 ${from} 未触发预期规则 ${ruleName}（实际：${[...actualRules].join(", ") || "无违规"}）`,
+        );
+      }
+    }
+    for (const ruleName of actualRules) {
+      if (!expectedSet.has(ruleName)) {
+        failures.push(
+          `反例 ${from} 触发了未登记的规则 ${ruleName}（请确认规则是否过宽并更新期望）`,
         );
       }
     }

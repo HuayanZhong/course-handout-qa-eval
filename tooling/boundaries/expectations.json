@@ -34,6 +34,16 @@
       "from": "eval/scripts/ok.ts",
       "module": "@handout/deterministic",
       "resolved": "packages/deterministic/src/index.ts"
+    },
+    {
+      "from": "apps/api/src/model/ok.ts",
+      "module": "openai",
+      "resolved": "node_modules/.pnpm/openai@0.0.0/node_modules/openai/index.js"
+    },
+    {
+      "from": "apps/api/src/model/ok.ts",
+      "module": "@langchain/core",
+      "resolved": "node_modules/.pnpm/@langchain+core@0.0.0/node_modules/@langchain/core/index.js"
     }
   ],
   "violations": {
@@ -43,6 +53,7 @@
       "§3-11-no-deep-package-subpath-external"
     ],
     "apps/api/src/modules/bad-model-sdk.ts": ["§3-8-api-model-sdk-only-model-dir"],
+    "apps/api/src/modules/bad-node-modules-relative.ts": ["§3-8-api-db-deps-only-database-access"],
     "apps/api/src/modules/bad-web.ts": ["§3-8-api-forbidden-web-deps"],
     "apps/desktop/src/main/bad-cross-app.ts": ["§3-2-cross-app-imports"],
     "apps/desktop/src/main/bad-extra-workspace.ts": [
@@ -54,10 +65,13 @@
     "apps/desktop/src/main/bad-supabase.ts": ["§3-7-desktop-no-supabase"],
     "apps/desktop/src/preload/bad-deterministic.ts": [
       "§3-7-desktop-deterministic-only-main",
-      "§3-7-desktop-preload-only-contracts"
+      "§3-7-desktop-preload-only-allowed-deps"
     ],
-    "apps/desktop/src/preload/bad-extra-pkg.ts": ["§3-7-desktop-preload-only-electron-npm"],
-    "apps/desktop/src/preload/bad-node.ts": ["§3-7-desktop-preload-no-node-builtins"],
+    "apps/desktop/src/preload/bad-eval.ts": ["§3-7-desktop-preload-only-allowed-deps"],
+    "apps/desktop/src/preload/bad-extra-pkg.ts": ["§3-7-desktop-preload-only-allowed-deps"],
+    "apps/desktop/src/preload/bad-main.ts": ["§3-7-desktop-preload-only-allowed-deps"],
+    "apps/desktop/src/preload/bad-node.ts": ["§3-7-desktop-preload-only-allowed-deps"],
+    "apps/desktop/src/preload/bad-shared.ts": ["§3-7-desktop-preload-only-allowed-deps"],
     "apps/desktop/src/shared/bad-deterministic.ts": ["§3-7-desktop-deterministic-only-main"],
     "apps/web/src/app/api/bad-bff-renderer/route.ts": ["§3-4-web-bff-no-renderer-dirs"],
     "apps/web/src/app/api/bad-model-sdk/route.ts": ["§3-5-web-no-model-sdk"],
@@ -90,6 +104,7 @@
     "eval/scripts/bad-deep-relative.ts": ["§3-11-no-deep-relative-package-import-external"],
     "eval/scripts/bad-model-sdk.ts": ["§3-9-eval-no-model-sdk"],
     "packages/contracts/src/bad-apps.ts": ["§3-1-packages-to-apps"],
+    "packages/contracts/src/bad-node-modules-relative.ts": ["§3-table-contracts-only-zod"],
     "packages/contracts/src/bad-node.ts": ["§3-table-contracts-no-node-builtins"],
     "packages/contracts/src/bad-npm.ts": ["§3-table-contracts-only-zod"],
     "packages/contracts/src/bad-workspace.ts": [
@@ -104,6 +119,9 @@
     ],
     "packages/deterministic/src/bad-deep-relative.ts": [
       "§3-11-no-deep-relative-package-import-internal"
+    ],
+    "packages/deterministic/src/bad-node-modules-relative.ts": [
+      "§3-table-deterministic-only-contracts"
     ],
     "packages/deterministic/src/bad-node.ts": ["§3-table-deterministic-no-node-builtins"],
     "packages/deterministic/src/bad-npm.ts": ["§3-table-deterministic-only-contracts"],

@@ -132,7 +132,7 @@ Refs: FOMA-10
 - 唯一实现为根 devDependency `dependency-cruiser`（精确版本）+ 根配置 `.dependency-cruiser.cjs`；规则与 `docs/conventions.md` §3 定稿一一对应（规则名 `§3-...` 标明来源条目），允许清单归运维维护，允许边 / 包依赖图变更属高风险路径须先经架构师确认并同步 `docs/conventions.md` §3 与 `docs/code-map.md`。
 - 折入根 `pnpm lint`：`lint` = `turbo run lint && pnpm run lint:boundaries`；`lint:boundaries` 子脚本（`depcruise apps packages eval --config .dependency-cruiser.cjs`）用于局部调试与失败定位；**边界检查不进 turbo 缓存（每次真跑）**，不新增 CI 必需检查、不改 `ci.yml` job 数与 ruleset。
 - 依赖根 `tsconfig.base.json#paths` 把 `@handout/*` / `@/` 解析到源码（`packages/*/src`、`apps/web/src`）；`pnpm install` 先于 lint。
-- 正反例 fixture 自检：`pnpm run lint:boundaries:fixtures`（`tooling/boundaries/check-fixtures.mjs`，只做 fixture 断言壳，不是自研检查器；fixture 为非 workspace 的 `tooling/boundaries/__fixtures__/`，不进 tsconfig / typecheck / build，也不在 `lint:boundaries` 扫描范围）；覆盖允许边正例、每条禁止边反例、循环依赖（含 type-only）、深层相对引用、未声明子路径、本地未解析导入、`@/` 别名与 `@handout/*` 落到 `src` 而非 `dist`。
+- 正反例 fixture 自检：`pnpm run lint:boundaries:fixtures`（`tooling/boundaries/check-fixtures.mjs`，只做 fixture 断言壳，不是自研检查器；fixture 为非 workspace 的 `tooling/boundaries/__fixtures__/`，不进 tsconfig / typecheck / build，也不在 `lint:boundaries` 扫描范围）；覆盖允许边正例、每条禁止边反例、循环依赖（含 type-only）、深层相对引用、未声明子路径、本地未解析导入、`@/` 别名与 `@handout/*` 落到 `src` 而非 `dist`；npm 依赖按 pnpm 虚拟存储布局（`.pnpm/<pkg>@<ver>/node_modules/<pkg>/...` + junction / 符号链接）挂载并断言解析，含相对路径穿越进 `node_modules` 与 preload 不得引 `apps/desktop` 其他目录源码等反例。
 
 ### 5.2 各包（`apps/*`、`packages/*`）脚本约定
 
