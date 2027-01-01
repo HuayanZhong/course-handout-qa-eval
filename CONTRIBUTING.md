@@ -4,19 +4,49 @@
 
 ## 1. 工作流
 
-1. 每个需求 / 缺陷对应一个 issue（编号形如 `FOMA-12`）。
+项目工作流（2027-01-01 细化）共 11 个状态并配置 handler 自动交接：进入某状态即自动移交给对应 handler 接手；简单任务可由首领直接从 `todo` / `in_progress` 入口推进（跳过需求澄清 / 计划中）。**简单任务例外**：按当前工作流 `to_verify` handler 说明，简单任务可由首领直接从 `todo` / `in_progress` 推进到 `to_verify`（跳过需求澄清 / 计划中，不经 `testing`）；常规路径仍为 `in_progress` → `testing` → `to_verify` → `in_review`，`testing` 通过是进入 `to_verify` 的常规前置。
+
+**状态链**：`backlog` → `requirements`（需求澄清，产品经理）→ `planning`（计划中，OpenSpec 负责人，架构师把关）→ `todo` → `in_progress`（开发实现 + 作者自查）→ `testing`（测试验收，测试与质量）→ `to_verify`（待验收，首领小花颜）→ `in_review`（代码审查机器人）→ `done`；`blocked` / `cancelled` 兜底。
+
+| 状态                    | 名称        | handler（进入后自动接手）         | 职责与流转                                                                                                                                       |
+| ----------------------- | ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `backlog`               | 待排期      | —（由首领决定推进）               | 排期后 → `requirements`，简单任务可直接 → `todo`                                                                                                 |
+| `requirements`          | 需求澄清    | 产品经理                          | 写成可验收的需求（目标 / 场景 / 验收标准 / 优先级 / 非目标）；完成后 next → `planning`                                                           |
+| `planning`              | 计划中      | OpenSpec 负责人（架构师把关契约） | 写变更计划（proposal / specs / design / tasks）；完成后 next → `todo`；需求不清 / 需补需求 back → `requirements`                                 |
+| `todo`                  | 待开始      | —（由首领分派实现者）             | 分派后 → `in_progress`                                                                                                                           |
+| `in_progress`           | 实现中      | 被分派的实现者                    | 开发实现 + 作者自查；完成自查后实现者把 issue 移到 `testing`                                                                                     |
+| `testing`               | 测试验收    | 测试与质量                        | 按验收标准验证交付物（联调、E2E、回归、隐私边界）；通过 next → `to_verify`；不通过 back → `in_progress`（交首领重派原实现者）                    |
+| `to_verify`             | 待验收      | 首领（小花颜）                    | 核对验收标准、PR / CI、高风险签字、验收记录与作者自查结果；通过 next → `in_review`；不通过 back → `in_progress`                                  |
+| `in_review`             | 审查中      | 代码审查机器人                    | 终审：CI 全绿前置 + 四项质量检查 + 审查摘要 + 行内意见；通过 next → `done` 并自动 Squash 合并；需修改 back → `in_progress`（交首领重派原实现者） |
+| `done`                  | 已完成      | —                                 | 验收与审查均通过                                                                                                                                 |
+| `blocked` / `cancelled` | 阻塞 / 关闭 | —                                 | 兜底状态；重复 issue 用 `cancelled --duplicate-of <原 issue>` 标记                                                                               |
+
+- **流转规则**：常规路径 `in_progress` → `testing` → `to_verify` → `in_review`：测试验收通过 → 待验收；待验收通过 → `in_review`；任一环节不通过 → 退回 `in_progress` 并由首领重派原实现者（不靠猜 PR 作者）；`planning` 需求不清 → 退回 `requirements`。**简单任务例外**：可由首领直接从 `todo` / `in_progress` 推进到 `to_verify`（跳过需求澄清 / 计划中，不经 `testing`），再由首领移交给 `in_review`。
+- **进入 `in_review` 的前置**：常规路径已通过「测试验收」（`testing`）与「待验收」（`to_verify`），由首领（待验收 handler）移交 `in_review`（简单任务可由首领直接从 `todo` / `in_progress` 推进到 `to_verify` 后移交，不经 `testing`）；且 PR 侧 CI 全绿、必需检查全部通过。
+
+具体步骤：
+
+1. 每个需求 / 缺陷对应一个 issue（编号形如 `FOMA-12`），按上述状态链推进（需求澄清 → 计划中 → `todo` → `in_progress`；简单任务可由首领直接从 `todo` / `in_progress` 推进）。
 2. 从最新 `main` 建分支完成改动，**不要直接向 `main` 推送**（`main` 受分支保护）。
 3. 提交 PR，标题以 issue 编号开头；正文按 PR 模板填写改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明。
 4. CI 自动运行 `lint`、`format`、`typecheck`、`test`、`build` 与 `PR Title`（`check-title`）检查。**CI 全绿是进入审查的前置条件**；CI 失败或无结果时不放行（详见第 4 节合入条件）。
-5. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。机器人在 GitHub 以 `COMMENT` review 记录意见与结论（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`；ruleset `protect-main` 已采用 `Required approvals: 0`，不影响自动合并，见 `docs/ci/BRANCH_PROTECTION.md` §0.2）。
+5. **作者自查（写完代码 / 提交 PR 后、把 issue 移到「测试验收」前）**：对本次 diff 先用 Claude Code 内置审查 skills 自查一遍并处理发现，修完的问题推送到同一 PR 分支，并在交付评论写明「已自查（用了哪些 skill、处理了哪些问题 / 无发现）」：
+   - `simplify`：审查改动代码的复用 / 简化 / 效率 / 层次问题并直接应用修复（只做质量清理，不找 bug）；
+   - `code-review`：审查 current diff 的正确性 bug 与简化 / 复用 / 效率问题，可用 `--fix` 应用修复；
+   - 涉及鉴权 / 密钥 / RLS / 日志 / 依赖等安全面时跑 `security-review`。
+   - 无代码 diff 的纯文档 / 配置类 PR 可不运行上述 skills，改为人工核对本次 diff，并在交付评论写明「无代码 diff，未运行（skill 名），已人工核对」，同样视为已留痕。
+   - 作者自查完成后把 issue 移到「测试验收」（`testing`，handler=测试与质量），通过后自动移交「待验收」（`to_verify`，handler=首领小花颜），待验收通过后由首领移到 `in_review`。
+6. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；`in_review` 是进入审查后的独立审查（`code-review --comment` 行内意见 + 审查摘要），与作者自查不冲突。审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。机器人在 GitHub 以 `COMMENT` review 记录意见与结论（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`；ruleset `protect-main` 已采用 `Required approvals: 0`，不影响自动合并，见 `docs/ci/BRANCH_PROTECTION.md` §0.2）。
    - 通过 → issue 进入 `done`；代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前提是必需检查全部通过且所有审查对话已解决），完成 Squash 合并；不再需要项目负责人手动 Approve / 合并。
    - **合并前先 Resolve 审查对话**：ruleset `protect-main` 开启 Require conversation resolution；审查通过后仍须先 Resolve 该 PR 上所有未解决的 review 对话线程（GitHub 页面 Resolve conversation，或 `gh api graphql` 的 `resolveReviewThread` mutation），否则 `gh pr merge <PR号> --squash --auto` 会被 GitHub 以 `base branch policy prohibits the merge` 拦住。仅可 resolve 已修复且复审已确认的旧线程；仍属未解决阻塞 / 待作者回应的线程不得由机器人自行 resolve，应先退回或提示作者处理。
-   - 存在阻塞项（Blocker）→ 退回 `in_progress` 并列出带位置与证据的阻塞项清单，禁止模糊退回。
+   - 存在阻塞项（Blocker）→ 退回 `in_progress`（交首领重派原实现者）并列出带位置与证据的阻塞项清单，禁止模糊退回。
    - **Mika 作为兜底**：负责复审 / 异常与争议处理（误报争议裁决、高风险路径人工复核、机器人异常等）；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
-6. 合并：**PR 由代码审查机器人在审查通过后自动执行 Squash 合并**——执行 `gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前提是必需检查全部通过且审查对话已解决）；实现者不得自行合并 PR。合并方式仅允许 **Squash merge**，合并后自动删除源分支（见第 3 节）。
+7. 合并：**PR 由代码审查机器人在审查通过后自动执行 Squash 合并**——执行 `gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前提是必需检查全部通过且审查对话已解决）；实现者不得自行合并 PR。合并方式仅允许 **Squash merge**，合并后自动删除源分支（见第 3 节）。
 
 ### PR 合入条件（全部满足才可合并 / 自动合并）
 
+- 关联 issue 已通过测试验收（`testing`）与待验收（`to_verify`），由首领移交 `in_review`；
+- 作者已完成自查（提交 PR 后、移到「测试验收」前；无代码 diff 的纯文档 / 配置类 PR 可改为人工核对并在交付评论写明「无代码 diff，未运行（skill 名），已人工核对」）并在交付评论留痕（`simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`）；
 - CI 全绿：必需检查 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 全部通过；
 - 审查摘要包含固定字段「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」，且四项结果全部通过（或运维书面豁免并写明豁免原因）；
 - 审查者（默认代码审查机器人；兜底为 Mika）无未解决阻塞意见，PR 中所有审查对话已解决；
@@ -75,6 +105,7 @@ Refs: FOMA-10
   - 影响范围，以及破坏性变更、数据库 / Supabase 变更、隐私与敏感数据处理变更、配置 / 环境变量变更（只列变量名，不写值）、高风险路径声明。
 - 保持 PR 聚焦：不夹带无关重构或依赖升级；依赖升级单独开 PR。
 - 草稿：未完成时可用 Draft PR 提前获得反馈，就绪后再标记 Ready for review。
+- 作者自查：提交 PR 后、把 issue 移到「测试验收」前，按第 1 节第 5 步对本次 diff 跑 Claude Code 内置 `simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`，处理发现并推送到同一 PR 分支，在交付评论写明自查结果（skill 与处理的问题，或无发现；无代码 diff 的纯文档 / 配置类 PR 改为人工核对并写明「无代码 diff，未运行（skill 名），已人工核对」）；`in_review` 的独立审查与此不冲突。
 - 高风险路径（机器人标红并要求架构师 / 服务端与数据人工复核，不得由机器人单独判定通过）：`supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、`contracts` 契约、RAG 提示词 / 配置结构、包依赖图。
 - 审查：回应每条行内评论；修改后推送新提交会重新触发 CI，旧审批按分支保护设置作废，审查结论以最新 head SHA 为准；同一 PR 默认 1 次初审 + 1 次修复后复审（按 head SHA 去重）。作者对误报可在 PR 行内给出理由，由 Mika / 领域负责人裁决。
 - 合并：审查通过后，由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前须满足第 1 节合入条件：必需检查全绿、审查对话已解决）；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
@@ -136,5 +167,6 @@ Refs: FOMA-10
 ## 7. 文档同步
 
 - 影响使用方式、接口、配置或流程的改动，同步更新 `README.md`、相关 `docs/` 或 OpenSpec 计划。
+- 工作流状态 / 流转规则 / 作者自查口径变化时，同步更新本文件第 1 节、`README.md`、`docs/ci/` 与 `docs/review-checklist.md` / `docs/review-summary-template.md`（后者由文档与论文维护）。
 - CI / 分支保护 / 环境 / 质量检查命令与失败判据的变更同步更新 `docs/ci/`。
 - 审查清单与审查摘要模板见 `docs/review-checklist.md`（由文档与论文维护）；栈相关审阅要点以该文件为准。
