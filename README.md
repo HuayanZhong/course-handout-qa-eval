@@ -42,6 +42,7 @@ course-handout-qa-eval/
 corepack enable
 pnpm install --frozen-lockfile
 pnpm lint
+pnpm format:check   # 修复格式：pnpm format
 pnpm typecheck
 pnpm test
 pnpm build
@@ -50,19 +51,23 @@ pnpm build
 | 根脚本 | 作用 |
 |---|---|
 | `lint` | 全仓 ESLint 检查（`turbo run lint`） |
+| `format:check` | 全仓 Prettier 格式检查（`prettier --check .`，修复用 `pnpm format` / `prettier --write .`） |
 | `typecheck` | 全仓 TypeScript 类型检查（`turbo run typecheck`） |
 | `test` | 单元测试（`turbo run test`） |
 | `build` | 构建检查（`turbo run build`，不含安装包发布） |
 | `dev` | 本地开发服务（脚手架就绪后补充） |
 
+四项质量检查（`pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test`）与 `pnpm build` 的命令、各包脚本约定及失败判据见 [`CONTRIBUTING.md` 第 5 节](CONTRIBUTING.md)。
+
 ## CI 与质量门禁
 
-- **CI 工作流**：`.github/workflows/ci.yml` —— 自动探测脚手架就绪后运行 `lint`、`typecheck`、`test`、`build` 四个独立检查；脚手架未就绪时跳过并保持绿色。
+- **CI 工作流**：`.github/workflows/ci.yml` —— 自动探测脚手架就绪后运行 `lint`、`format`、`typecheck`、`test`、`build` 五个独立检查；脚手架未就绪时跳过并保持绿色。
 - **PR 标题检查**：`.github/workflows/pr-title.yml` —— 要求 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
-- **PR 模板**：`.github/pull_request_template.md` —— 提醒关联 issue、改动说明、验证方式、影响范围与自查项。
-- **分支保护 / 审查规则**：见 [`docs/ci/BRANCH_PROTECTION.md`](docs/ci/BRANCH_PROTECTION.md)（管理员在 GitHub 网页操作的清单与步骤）。
+- **PR 模板**：`.github/pull_request_template.md` —— 提醒关联 issue、改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明、自查项。
+- **审查与合并**：`in_review` 由**代码审查机器人**审查并输出「审查摘要」（含 lint / format / type-checks / tests 四项质量检查结果），**Mika 兜底**复审 / 异常与争议；**PR 由项目负责人手动合并**（仅 Squash merge），实现者与任何 agent 不得自行合并。
+- **分支保护 / 审查规则**：见 [`docs/ci/BRANCH_PROTECTION.md`](docs/ci/BRANCH_PROTECTION.md)（管理员在 GitHub 网页操作的清单、改前 / 改后与步骤；必需检查为 `lint`、`format`、`typecheck`、`test`、`build`、`check-title`）。
 - **接入说明与脚手架契约**：见 [`docs/ci/README.md`](docs/ci/README.md)。
-- **协作约定**：见 [`CONTRIBUTING.md`](CONTRIBUTING.md)（分支命名、提交信息、PR 规范、本地检查、密钥与隐私约束）。
+- **协作约定**：见 [`CONTRIBUTING.md`](CONTRIBUTING.md)（分支命名、提交信息、PR 规范、四项质量检查命令与失败判据、密钥与隐私约束）。
 
 范围说明：本仓库只配置 **CI**（校验类流水线），**不包含 CD / 部署 / 发布 / 上线流水线**；后续接入点见 `docs/ci/README.md`。
 
@@ -79,9 +84,9 @@ pnpm build
 
 ## 文档索引
 
-- [`CONTRIBUTING.md`](CONTRIBUTING.md)：协作与提交约定
-- [`docs/ci/README.md`](docs/ci/README.md)：CI 流水线、脚手架接入契约、缓存、环境配置与未做 CD 的说明
-- [`docs/ci/BRANCH_PROTECTION.md`](docs/ci/BRANCH_PROTECTION.md)：分支保护 / 审查规则配置清单与管理员步骤
+- [`CONTRIBUTING.md`](CONTRIBUTING.md)：协作与提交约定（含四项质量检查命令与失败判据、PR 合入条件、合并方式）
+- [`docs/ci/README.md`](docs/ci/README.md)：CI 流水线、脚手架接入契约、质量检查契约、缓存、环境配置与未做 CD 的说明
+- [`docs/ci/BRANCH_PROTECTION.md`](docs/ci/BRANCH_PROTECTION.md)：分支保护 / 审查规则配置清单、改前 / 改后与管理员步骤
 - `.github/pull_request_template.md`：PR 模板
 
 ## 许可

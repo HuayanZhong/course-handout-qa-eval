@@ -23,10 +23,10 @@ env:
 jobs:
   # Detects whether the application scaffold has landed and which package
   # manager / Node version to use. While the repository has no root
-  # package.json, the lint/typecheck/test/build jobs are skipped on purpose:
-  # the workflow stays green and turns on automatically once the scaffold PR
-  # adds package.json + a lockfile + the root scripts documented in
-  # docs/ci/README.md.
+  # package.json, the lint/format/typecheck/test/build jobs are skipped on
+  # purpose: the workflow stays green and turns on automatically once the
+  # scaffold PR adds package.json + a lockfile + the root scripts documented in
+  # docs/ci/README.md (lint, format:check, typecheck, test, build).
   detect:
     name: detect
     runs-on: ubuntu-latest
@@ -80,7 +80,7 @@ jobs:
 
           missing=""
           if [ "$ready" = "true" ]; then
-            missing="$(node -e "const p=require('./package.json');const s=p.scripts||{};const need=['lint','typecheck','test','build'];console.log(need.filter(k=>!s[k]).join(', '))" 2>/dev/null || echo 'unable-to-parse-package.json')"
+            missing="$(node -e "const p=require('./package.json');const s=p.scripts||{};const need=['lint','format:check','typecheck','test','build'];console.log(need.filter(k=>!s[k]).join(', '))" 2>/dev/null || echo 'unable-to-parse-package.json')"
           fi
 
           {
@@ -97,7 +97,7 @@ jobs:
             if [ "$ready" = "true" ]; then
               echo "| Root package.json | present |"
             else
-              echo "| Root package.json | absent — lint / typecheck / test / build jobs are skipped until the scaffold lands |"
+              echo "| Root package.json | absent — lint / format / typecheck / test / build jobs are skipped until the scaffold lands |"
             fi
             echo "| Package manager | ${pm:-n/a} |"
             echo "| Node.js | $node_version |"
@@ -107,11 +107,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$ready" = "true" ] && [ -n "$missing" ]; then
-            echo "::warning::Root package.json is missing scripts: $missing. CI jobs will fail until they exist (expected: lint, typecheck, test, build)."
+            echo "::warning::Root package.json is missing scripts: $missing. CI jobs will fail until they exist (expected: lint, format:check, typecheck, test, build)."
           fi
 
           if [ "$ready" = "false" ]; then
-            echo "::notice::No root package.json yet (scaffold not landed). Skipping lint / typecheck / test / build. See docs/ci/README.md for the scaffold contract."
+            echo "::notice::No root package.json yet (scaffold not landed). Skipping lint / format / typecheck / test / build. See docs/ci/README.md for the scaffold contract."
           fi
 
   lint:
@@ -135,6 +135,28 @@ jobs:
         env:
           PM: ${{ needs.detect.outputs.package-manager }}
         run: $PM run lint
+
+  format:
+    name: format
+    needs: detect
+    if: ${{ needs.detect.outputs.scaffold-ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+        with:
+          node-version: ${{ needs.detect.outputs.node-version }}
+          package-manager: ${{ needs.detect.outputs.package-manager }}
+
+      - name: Run format check
+        shell: bash
+        env:
+          PM: ${{ needs.detect.outputs.package-manager }}
+        run: $PM run format:check
 
   typecheck:
     name: typecheck

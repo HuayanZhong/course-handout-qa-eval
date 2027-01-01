@@ -6,9 +6,22 @@
 
 1. 每个需求 / 缺陷对应一个 issue（编号形如 `FOMA-12`）。
 2. 从最新 `main` 建分支完成改动，**不要直接向 `main` 推送**（`main` 受分支保护）。
-3. 提交 PR，标题以 issue 编号开头；正文按 PR 模板填写改动说明、验证方式、影响范围与自查清单。
-4. CI 自动运行 `lint`、`typecheck`、`test`、`build` 与 `PR Title` 检查，全部通过后由审查者（Mika）审查。
-5. 审查通过后由负责人 / 发起人合并；**实现者不要自行合并 PR**。合并后删除源分支。
+3. 提交 PR，标题以 issue 编号开头；正文按 PR 模板填写改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明。
+4. CI 自动运行 `lint`、`format`、`typecheck`、`test`、`build` 与 `PR Title`（`check-title`）检查。**CI 全绿是进入审查的前置条件**；CI 失败或无结果时不放行（详见第 4 节合入条件）。
+5. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。
+   - 通过 → issue 进入 `done`（PR 尚未合并时提醒发起人合并；机器人不合并 PR）。
+   - 存在阻塞项（Blocker）→ 退回 `in_progress` 并列出带位置与证据的阻塞项清单，禁止模糊退回。
+   - **Mika 作为兜底**：负责复审 / 异常与争议处理（误报争议裁决、高风险路径人工复核、机器人异常等）。
+6. 合并：**PR 由项目负责人决定并手动合并**；实现者与任何 agent（含代码审查机器人）不得自行合并。合并方式仅允许 **Squash merge**，合并后自动删除源分支（见第 3 节）。
+
+### PR 合入条件（全部满足才可由项目负责人合并）
+
+- CI 全绿：必需检查 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 全部通过；
+- 审查摘要包含固定字段「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」，且四项结果全部通过（或运维书面豁免并写明豁免原因）；
+- 审查者（默认代码审查机器人；兜底为 Mika）无未解决阻塞意见，PR 中所有审查对话已解决；
+- 测试与质量验收记录已在关联 issue 中留存；
+- 关联 issue 的验收标准逐条勾选并附证据；
+- 涉及高风险路径（见第 4 节）时，已完成架构师 / 服务端与数据的人工复核。
 
 ## 2. 分支命名
 
@@ -27,9 +40,9 @@
 - 一个 issue 通常对应一个 PR；确需拆分时保证每个 PR 可独立合并与验证，并在描述里说明依赖关系。
 - 完成或废弃后及时清理远端分支。
 
-## 3. 提交信息（Conventional Commits）
+## 3. 提交信息（Conventional Commits）与合并方式
 
-格式：`<type>(<scope>): <摘要>`，必要时在正文写动机与影响，并在正文或页脚引用 issue：
+分支内提交格式：`<type>(<scope>): <摘要>`，必要时在正文写动机与影响，并在正文或页脚引用 issue：
 
 ```text
 ci(FOMA-10): add CI workflow skeleton and branch protection docs
@@ -43,29 +56,73 @@ Refs: FOMA-10
 - `type`：`feat` / `fix` / `docs` / `test` / `ci` / `refactor` / `chore` / `perf` / `build`。
 - `scope` 建议：`desktop`（Electron 主进程 / 本地解析 / 缓存）、`web`（Next.js 渲染端）、`api`（NestJS 服务端）、`rag`（检索与问答）、`eval`（引用评估与评测）、`report`（可视化报告）、`ci`、`docs`。
 - 摘要使用祈使句，说明「做了什么」；正文说明「为什么」和需要注意的影响。
-- 合并方式推荐 Squash merge：PR 标题需同样符合 `FOMA-编号: 摘要`，它会成为 `main` 上的最终提交标题。
+
+### 合并方式（定稿：仅 Squash merge）
+
+- **仅允许 Squash merge**：仓库设置中启用 Allow squash merging，关闭 Allow merge commits 与 Allow rebase merging，并在分支保护中开启 Require linear history。
+- PR 标题即 `main` 上的最终提交标题，必须按 `FOMA-<编号>: <一句话摘要>` 填写（如 `FOMA-10: 仓库工程基建与 CI 流水线`）；分支内的 Conventional Commits 在 squash 时合并为一条，不再单独进入 `main` 历史。
+- 一个 PR 对应 `main` 上一条线性提交，便于从 `main` 历史直接追溯到 issue 与 PR；合并后自动删除源分支。
+- 合并操作仅由项目负责人执行；合并前确认满足第 1 节的 PR 合入条件。
 
 ## 4. PR 规范
 
 - 标题：`FOMA-<编号>: <一句话摘要>`（如 `FOMA-10: 仓库工程基建与 CI 流水线`）；至少保证分支名含 `FOMA-<编号>`。
-- 正文：使用 `.github/pull_request_template.md`，如实填写「验证方式」，写明实际执行过的命令与结果；未执行的检查要注明原因。
+- 正文：使用 `.github/pull_request_template.md`，如实填写：
+  - 关联 issue、改动说明；
+  - 验证方式与实际执行过的命令 / 结果，并逐项填写四项质量检查（`lint` / `format:check` / `typecheck` / `test`，另附 `build`）的本地结果；
+  - 验收标准逐条自查勾选并附证据；
+  - 影响范围，以及破坏性变更、数据库 / Supabase 变更、隐私与敏感数据处理变更、配置 / 环境变量变更（只列变量名，不写值）、高风险路径声明。
 - 保持 PR 聚焦：不夹带无关重构或依赖升级；依赖升级单独开 PR。
 - 草稿：未完成时可用 Draft PR 提前获得反馈，就绪后再标记 Ready for review。
-- 审查：回应每条评论；修改后重新触发 CI，必要时请审查者重新 Approve。对话需全部解决才能合并。
-- 合并：由负责人 / 发起人执行，实现者不自行合并。
+- 高风险路径（机器人标红并要求架构师 / 服务端与数据人工复核，不得由机器人单独判定通过）：`supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、`contracts` 契约、RAG 提示词 / 配置结构、包依赖图。
+- 审查：回应每条行内评论；修改后推送新提交会重新触发 CI，旧审批按分支保护设置作废；同一 PR 默认 1 次初审 + 1 次修复后复审（按 head SHA 去重）。作者对误报可在 PR 行内给出理由，由 Mika / 领域负责人裁决。
+- 合并：仅由项目负责人执行（Squash merge）；实现者与任何 agent 不得自行合并。
 
-## 5. 提交前本地检查（脚手架就绪后）
+## 5. 四项质量检查命令与失败判据（脚手架就绪后以根脚本为准）
 
-```bash
-# Node 版本见 .nvmrc（22）
-pnpm install --frozen-lockfile   # 或 npm ci
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-```
+**根目录脚本是本地自测、CI 与审查机器人复跑的唯一入口**——避免「本地能跑、CI 命令不同」。统一使用 pnpm（版本由根 `packageManager` 字段固定），Node 版本见 `.nvmrc`（22）。
 
-以根目录脚本为准（详见 [`docs/ci/README.md`](docs/ci/README.md)）；脚手架落地前，文档 / CI 配置类改动至少自查 YAML 语法与 `PR Title` 规则。
+### 5.1 根目录命令（唯一入口）
+
+| 检查 | 根目录命令 | 推荐实现（脚手架就绪时） | CI job / 必需检查名 | 说明 |
+|---|---|---|---|---|
+| lint | `pnpm lint` | `turbo run lint` | `lint` | ESLint 静态检查 |
+| format | `pnpm format:check`（修复：`pnpm format`） | `prettier --check .`（修复：`prettier --write .`） | `format` | Prettier 格式检查（根目录全仓执行，覆盖根文档、`docs/` 与所有包） |
+| typecheck | `pnpm typecheck` | `turbo run typecheck` | `typecheck` | TypeScript 类型检查 |
+| test | `pnpm test` | `turbo run test` | `test` | 单元测试（非 watch 模式） |
+| build（基线附加） | `pnpm build` | `turbo run build` | `build` | 构建检查（不含安装包发布） |
+| PR 标题 | — | `.github/workflows/pr-title.yml` | `check-title` | 标题 `FOMA-<编号>: 摘要` 或分支名含 `FOMA-<编号>` |
+
+> 脚手架 PR 需在根 `package.json` 提供 `lint`、`format:check`、`format`、`typecheck`、`test`、`build` 脚本，并提交唯一 lockfile（`pnpm-lock.yaml`）与根 `.prettierignore`。补 `format:check` 之前不得以占位 `package.json` 让 CI 误判脚手架就绪。
+
+### 5.2 各包（`apps/*`、`packages/*`）脚本约定
+
+- 包内脚本与根同名，根命令通过 Turbo 调度全仓；包内命令用于局部开发与调试。
+- `lint`：含 TS / JS 源码的包**必须**定义（如 `eslint .`）。
+- `typecheck`：每个 TS 包**必须**定义（`tsc --noEmit` 或 project references 的 `tsc -b`）。
+- `test`：有测试的包**必须**定义（运行器务必非 watch，如 `vitest run` / `jest --ci`）；没有测试的包**不定义** `test`（Turbo 会跳过），**不得定义恒返回 0 的占位 `test`**。
+- `format:check` / `format`：由根目录 Prettier 全仓执行；包内可选定义同名脚本（`prettier --check .` / `prettier --write .`）便于局部运行，不强制，CI 不单独调用。如需过滤 / 缓存再评估是否加 Turbo 任务，但根命令语义不变。
+- `build`：`apps/*` 与可构建 / 可发布包定义；纯源码共享包不强求独立构建。
+
+### 5.3 失败判据
+
+| 检查 | 失败判据（任一即失败） | 通过判据 |
+|---|---|---|
+| lint | `pnpm lint` 退出码非 0：任一包存在 ESLint error 级诊断、ESLint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明 |
+| format | `pnpm format:check` 退出码非 0：任一未纳入 `.prettierignore` 的文件不符合 Prettier 格式、Prettier 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交 |
+| typecheck | `pnpm typecheck` 退出码非 0：任一包出现 TypeScript 诊断错误、tsconfig 错误或脚本缺失 | 全部包退出码 0，无 TS 诊断错误 |
+| test | `pnpm test` 退出码非 0：任一用例失败 / 断言或快照失败；定义了 `test` 的包未收集到任何用例（不得用 `--passWithNoTests` 等方式绕过）；存在 `.only`；测试依赖真实网络、真实密钥、真实讲义或非确定性因素（超时 / 随机 / 当前时间未固定） | 全部包退出码 0 且确有测试执行；单元测试对模型、数据库与网络调用做 mock / stub；临时 `.skip` 须在 PR 说明并开 issue 跟踪 |
+| build | `pnpm build` 退出码非 0：任一可构建包构建失败、构建依赖真实密钥 / 外部网络或脚本缺失 | 全部可构建包退出码 0；如需环境变量，在 CI 中使用无敏感信息的占位值 |
+| check-title | PR 标题不以 `FOMA-<编号>: `（半角 / 全角冒号均可）开头，且分支名不含 `FOMA-<编号>` | 二者满足其一；推荐标题以 `FOMA-<编号>: ` 开头 |
+
+### 5.4 口径与禁止事项
+
+- 不得通过放宽规则、扩大 ignore、加 `--passWithNoTests`、`|| true`、注释掉检查等方式「做绿」；确需单处豁免（如 `eslint-disable-next-line`、`@ts-expect-error`）必须带理由注释并在 PR 说明，由审查者判断是否可接受。
+- `.prettierignore` 仅放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产，至少包含：`node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、lockfile（`pnpm-lock.yaml` 等）、`docs/architecture/assets/**`（由架构图工具生成）；**不得忽略手写源码、测试、配置与文档**；其变更按高风险路径审查。
+- 格式基线：UTF-8、LF 行尾、2 空格缩进、文件末尾换行、去除行尾空白（Markdown 行尾空白按 `.editorconfig` 保留），与 `.editorconfig` 一致。
+- 脚手架未就绪（根 `package.json` 不存在）时，CI 的 `lint / format / typecheck / test / build` 自动跳过并保持绿色；脚手架就绪后自动生效。根脚本缺失时对应 job 失败（`Missing script`），提示补齐。
+- **运维书面豁免**：特定检查因基础设施故障等确需临时豁免时，由运维在 PR 与 issue 写明豁免项、原因与补跑计划；豁免不替代最终通过，补跑通过后方可合并。
+- **审查机器人复跑**：CI 已通过时以 CI 结果为准；CI 无结果或需核对时，按上述根命令在本地只读复跑并在审查摘要注明来源（CI / 本地复跑 / 触发重跑）。
 
 ## 6. 数据、密钥与隐私约束
 
@@ -78,4 +135,5 @@ pnpm build
 ## 7. 文档同步
 
 - 影响使用方式、接口、配置或流程的改动，同步更新 `README.md`、相关 `docs/` 或 OpenSpec 计划。
-- CI / 分支保护 / 环境的变更同步更新 `docs/ci/`。
+- CI / 分支保护 / 环境 / 质量检查命令与失败判据的变更同步更新 `docs/ci/`。
+- 审查清单与审查摘要模板见 `docs/review-checklist.md`（由文档与论文维护）；栈相关审阅要点以该文件为准。
