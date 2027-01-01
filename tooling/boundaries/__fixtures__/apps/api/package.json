@@ -1,0 +1,22 @@
+{
+  "name": "api",
+  "private": true,
+  "dependencies": {
+    "@handout/contracts": "workspace:*",
+    "@nestjs/common": "0.0.0"
+  },
+  "devDependencies": {
+    "@ai-sdk/openai": "0.0.0",
+    "@langchain/core": "0.0.0",
+    "@mikro-orm/core": "0.0.0",
+    "@supabase/ssr": "0.0.0",
+    "@supabase/supabase-js": "0.0.0",
+    "electron": "0.0.0",
+    "next": "0.0.0",
+    "openai": "0.0.0",
+    "pg": "0.0.0",
+    "react": "0.0.0",
+    "react-dom": "0.0.0",
+    "vitest": "0.0.0"
+  }
+}

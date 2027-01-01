@@ -51,14 +51,14 @@ pnpm test
 pnpm build
 ```
 
-| 根脚本         | 作用                                                                               |
-| -------------- | ---------------------------------------------------------------------------------- |
-| `lint`         | 全仓 oxlint 检查（`turbo run lint`）                                               |
-| `format:check` | 全仓 oxfmt 格式检查（`oxfmt --check .`，修复用 `pnpm format` / `oxfmt --write .`） |
-| `typecheck`    | 全仓 TypeScript 类型检查（`turbo run typecheck`）                                  |
-| `test`         | 单元测试（`turbo run test`）                                                       |
-| `build`        | 构建检查（`turbo run build`，不含安装包发布）                                      |
-| `dev`          | 本地开发服务（`turbo run dev`，当前由 `apps/web` 的 `next dev` 提供）              |
+| 根脚本         | 作用                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| `lint`         | 全仓 oxlint 检查 + dependency-cruiser 包边界检查（`turbo run lint && pnpm run lint:boundaries`） |
+| `format:check` | 全仓 oxfmt 格式检查（`oxfmt --check .`，修复用 `pnpm format` / `oxfmt --write .`）               |
+| `typecheck`    | 全仓 TypeScript 类型检查（`turbo run typecheck`）                                                |
+| `test`         | 单元测试（`turbo run test`）                                                                     |
+| `build`        | 构建检查（`turbo run build`，不含安装包发布）                                                    |
+| `dev`          | 本地开发服务（`turbo run dev`，当前由 `apps/web` 的 `next dev` 提供）                            |
 
 四项质量检查（`pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test`）与 `pnpm build` 的命令、各包脚本约定及失败判据见 [`CONTRIBUTING.md` 第 5 节](CONTRIBUTING.md)。
 

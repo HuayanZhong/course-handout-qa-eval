@@ -17,7 +17,7 @@
 - **构建语义（PR CI 的 `pnpm build`）**：`packages/*` 与 `apps/api` 用 `tsc -p tsconfig.build.json` 编译到 `dist/`；`apps/web` 用 `next build`（App Router 本机服务，**非静态导出**，产物 `.next/`）；`apps/desktop` 用 esbuild 把主进程与 preload 打包为单文件 CJS 到 `dist/`（`electron` 保持 external，preload 内联 `@handout/contracts` 以适配 `sandbox: true`）。**不执行 Electron Forge 打包 / maker / 发布**（`pnpm --filter desktop package` 仅本地按需使用），不做 CD。
 - **测试覆盖（骨架）**：全部为 Node 环境 Vitest 单测，不依赖真实网络 / 数据库 / 模型 / 密钥。`@handout/contracts` 覆盖 `outcome` / `healthResponseSchema` / IPC schema；`@handout/deterministic` 覆盖纯函数样例 `summarizeOutcomes`；`apps/api` 用 `@nestjs/testing` + supertest 覆盖 `GET /health` 与 `ZodValidationPipe`；`apps/web` 覆盖 `GET /api/health` Route Handler 与 `cn()`；`apps/desktop` mock `electron`，覆盖窗口安全基线（`contextIsolation` / `sandbox` / `nodeIntegration: false` / CSP / 导航拦截 / 受控 IPC 白名单）与 preload 响应 schema 校验。
 - **格式基线**：`pnpm format:check` 覆盖全仓手写文件（`apps/web/next-env.d.ts` 为 Next.js 生成物，由 `.oxfmtrc.json` 忽略）；FOMA-23 含一笔**仅由 `oxfmt` 产生**的既有文档 / 配置格式化提交（表格对齐、分隔行等，无语义改动），以便全仓格式门禁从首个骨架 PR 起即通过。根 `.gitattributes` 固定 `* text=auto eol=lf`，与 `.editorconfig` / `.oxfmtrc.json` 的 LF 基线一致。
-- **与后续单的衔接**：按 FOMA-24 定稿，边界检查（dependency-cruiser + `.dependency-cruiser.cjs`，`lint` = `turbo run lint && pnpm run lint:boundaries`）由 FOMA-25 在本骨架 PR 之后落位，本 PR 不包含规则；`apps/web/src/server/` 按 BFF / 服务端域口径预留目录。
+- **与后续单的衔接**：边界检查（dependency-cruiser 18.9.1 精确版本 + 根 `.dependency-cruiser.cjs`，`lint` = `turbo run lint && pnpm run lint:boundaries`，不进 turbo 缓存）已由 FOMA-25 落位：规则逐条映射 `docs/conventions.md` §3 定稿（规则名 `§3-...`），正反例 fixture 自检入口 `pnpm run lint:boundaries:fixtures`（`tooling/boundaries/check-fixtures.mjs`）；`ci.yml`、`turbo.json`、ruleset 与六项必需检查不变；`apps/web/src/server/` 按 BFF / 服务端域口径预留目录。
 
 ## 工作流清单
 
@@ -38,14 +38,14 @@
 
 本地自测、CI 与审查机器人复跑**共用根目录脚本**，统一使用 pnpm（版本由根 `packageManager` 字段固定）。完整口径见 [`CONTRIBUTING.md` 第 5 节](../../CONTRIBUTING.md)，此处为 CI 视角摘要：
 
-| 检查      | 根目录命令                                 | 推荐实现                                     | CI job / 必需检查名 | 失败判据（任一即失败）                                                                                                                                             |
-| --------- | ------------------------------------------ | -------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| lint      | `pnpm lint`                                | `turbo run lint`                             | `lint`              | 退出码非 0：任一包 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常                                                                                 |
-| format    | `pnpm format:check`（修复：`pnpm format`） | `oxfmt --check .`（修复：`oxfmt --write .`） | `format`            | 退出码非 0：任一未被 `.oxfmtrc.json` 的 `ignorePatterns` 等忽略规则忽略的文件格式不符合 oxfmt、配置错误或脚本缺失                                                  |
-| typecheck | `pnpm typecheck`                           | `turbo run typecheck`                        | `typecheck`         | 退出码非 0：任一包 TypeScript 诊断错误、tsconfig 错误或脚本缺失                                                                                                    |
-| test      | `pnpm test`                                | `turbo run test`                             | `test`              | 退出码非 0：用例失败 / 断言或快照失败；定义了 `test` 的包未收集到用例（禁止 `--passWithNoTests` 绕过）；存在 `.only`；测试依赖真实网络 / 密钥 / 讲义或非确定性因素 |
-| build     | `pnpm build`                               | `turbo run build`                            | `build`             | 退出码非 0：任一可构建包构建失败、依赖真实密钥 / 外部网络或脚本缺失                                                                                                |
-| PR 标题   | —                                          | `.github/workflows/pr-title.yml`             | `check-title`       | 标题不以 `FOMA-<编号>: ` 开头且分支名不含 `FOMA-<编号>`                                                                                                            |
+| 检查      | 根目录命令                                 | 推荐实现                                     | CI job / 必需检查名 | 失败判据（任一即失败）                                                                                                                                                                                           |
+| --------- | ------------------------------------------ | -------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lint      | `pnpm lint`                                | `turbo run lint && pnpm run lint:boundaries` | `lint`              | 退出码非 0：任一包 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常；或边界检查（dependency-cruiser）发现禁止边、循环依赖、深层相对引用 / 未声明子路径导入、本地未解析导入，或配置错误 / 执行异常 |
+| format    | `pnpm format:check`（修复：`pnpm format`） | `oxfmt --check .`（修复：`oxfmt --write .`） | `format`            | 退出码非 0：任一未被 `.oxfmtrc.json` 的 `ignorePatterns` 等忽略规则忽略的文件格式不符合 oxfmt、配置错误或脚本缺失                                                                                                |
+| typecheck | `pnpm typecheck`                           | `turbo run typecheck`                        | `typecheck`         | 退出码非 0：任一包 TypeScript 诊断错误、tsconfig 错误或脚本缺失                                                                                                                                                  |
+| test      | `pnpm test`                                | `turbo run test`                             | `test`              | 退出码非 0：用例失败 / 断言或快照失败；定义了 `test` 的包未收集到用例（禁止 `--passWithNoTests` 绕过）；存在 `.only`；测试依赖真实网络 / 密钥 / 讲义或非确定性因素                                               |
+| build     | `pnpm build`                               | `turbo run build`                            | `build`             | 退出码非 0：任一可构建包构建失败、依赖真实密钥 / 外部网络或脚本缺失                                                                                                                                              |
+| PR 标题   | —                                          | `.github/workflows/pr-title.yml`             | `check-title`       | 标题不以 `FOMA-<编号>: ` 开头且分支名不含 `FOMA-<编号>`                                                                                                                                                          |
 
 口径要点：
 
@@ -70,17 +70,18 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 
 ### 2. 根 `package.json` 脚本（必需）
 
-| 根脚本         | 推荐实现              | CI 检查名       |
-| -------------- | --------------------- | --------------- |
-| `lint`         | `turbo run lint`      | `lint`          |
-| `format:check` | `oxfmt --check .`     | `format`        |
-| `format`       | `oxfmt --write .`     | —（本地修复用） |
-| `typecheck`    | `turbo run typecheck` | `typecheck`     |
-| `test`         | `turbo run test`      | `test`          |
-| `build`        | `turbo run build`     | `build`         |
+| 根脚本         | 推荐实现                                     | CI 检查名       |
+| -------------- | -------------------------------------------- | --------------- |
+| `lint`         | `turbo run lint && pnpm run lint:boundaries` | `lint`          |
+| `format:check` | `oxfmt --check .`                            | `format`        |
+| `format`       | `oxfmt --write .`                            | —（本地修复用） |
+| `typecheck`    | `turbo run typecheck`                        | `typecheck`     |
+| `test`         | `turbo run test`                             | `test`          |
+| `build`        | `turbo run build`                            | `build`         |
 
 - 每个子包（`apps/*`、`packages/*`）按需定义同名脚本；缺失某个任务的子包可不定义，Turbo 只调度存在的任务。其中：
   - `lint`、`typecheck`：含 TS / JS 源码的包必须定义；
+  - 根 `lint:boundaries` 为根级脚本（`depcruise apps packages eval --config .dependency-cruiser.cjs`），不在 Turbo 任务管线内、不进缓存；`lint:boundaries:fixtures` 为 fixture 自检壳（本地 / 审查复跑用，不是 CI 必需检查）；
   - `test`：有测试的包必须定义（非 watch 模式，实际运行用例）；无测试的包不定义，**不得写恒返回 0 的占位 `test`**；
   - `format:check` / `format`：由根目录 oxfmt 统一执行，包内可选定义便于局部运行，不强制；
   - `build`：`apps/*` 与可构建 / 可发布包定义。

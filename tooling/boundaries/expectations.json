@@ -1,0 +1,115 @@
+{
+  "cycles": [
+    ["apps/web/src/lib/cycle-a.ts", "apps/web/src/lib/cycle-b.ts"],
+    ["packages/contracts/src/cycle/a.ts", "packages/contracts/src/cycle/b.ts"],
+    ["packages/contracts/src/cycle-type/a.ts", "packages/contracts/src/cycle-type/b.ts"]
+  ],
+  "expectedResolutions": [
+    {
+      "from": "apps/web/src/app/page.tsx",
+      "module": "@handout/contracts",
+      "resolved": "packages/contracts/src/index.ts"
+    },
+    {
+      "from": "apps/web/src/app/page.tsx",
+      "module": "@/lib/format",
+      "resolved": "apps/web/src/lib/format.ts"
+    },
+    {
+      "from": "apps/web/src/adapters/ok.ts",
+      "module": "@/lib/format",
+      "resolved": "apps/web/src/lib/format.ts"
+    },
+    {
+      "from": "apps/web/src/features/ok.ts",
+      "module": "@handout/contracts",
+      "resolved": "packages/contracts/src/index.ts"
+    },
+    {
+      "from": "packages/deterministic/src/metrics/outcomes.ts",
+      "module": "@handout/contracts",
+      "resolved": "packages/contracts/src/index.ts"
+    },
+    {
+      "from": "eval/scripts/ok.ts",
+      "module": "@handout/deterministic",
+      "resolved": "packages/deterministic/src/index.ts"
+    }
+  ],
+  "violations": {
+    "apps/api/src/modules/bad-db.ts": ["§3-8-api-db-deps-only-database-access"],
+    "apps/api/src/modules/bad-extra-workspace.ts": [
+      "§3-1-api-only-allowed-workspace-packages",
+      "§3-11-no-deep-package-subpath-external"
+    ],
+    "apps/api/src/modules/bad-model-sdk.ts": ["§3-8-api-model-sdk-only-model-dir"],
+    "apps/api/src/modules/bad-web.ts": ["§3-8-api-forbidden-web-deps"],
+    "apps/desktop/src/main/bad-cross-app.ts": ["§3-2-cross-app-imports"],
+    "apps/desktop/src/main/bad-extra-workspace.ts": [
+      "§3-1-desktop-only-allowed-workspace-packages",
+      "§3-11-no-deep-package-subpath-external"
+    ],
+    "apps/desktop/src/main/bad-model-sdk.ts": ["§3-7-desktop-no-model-sdk"],
+    "apps/desktop/src/main/bad-parse.ts": ["§3-7-desktop-parse-libs-only-parse-dir"],
+    "apps/desktop/src/main/bad-supabase.ts": ["§3-7-desktop-no-supabase"],
+    "apps/desktop/src/preload/bad-deterministic.ts": [
+      "§3-7-desktop-deterministic-only-main",
+      "§3-7-desktop-preload-only-contracts"
+    ],
+    "apps/desktop/src/preload/bad-extra-pkg.ts": ["§3-7-desktop-preload-only-electron-npm"],
+    "apps/desktop/src/preload/bad-node.ts": ["§3-7-desktop-preload-no-node-builtins"],
+    "apps/desktop/src/shared/bad-deterministic.ts": ["§3-7-desktop-deterministic-only-main"],
+    "apps/web/src/app/api/bad-bff-renderer/route.ts": ["§3-4-web-bff-no-renderer-dirs"],
+    "apps/web/src/app/api/bad-model-sdk/route.ts": ["§3-5-web-no-model-sdk"],
+    "apps/web/src/features/bad-bff.ts": ["§3-4-web-renderer-no-bff"],
+    "apps/web/src/lib/bad-cross-app.ts": ["§3-2-cross-app-imports"],
+    "apps/web/src/lib/bad-deep-relative-internal.ts": [
+      "§3-11-no-deep-package-subpath-external",
+      "§3-11-no-deep-relative-package-import-external"
+    ],
+    "apps/web/src/lib/bad-deep-relative.ts": ["§3-11-no-deep-relative-package-import-external"],
+    "apps/web/src/lib/bad-deterministic-type-only.ts": ["§3-3-web-no-deterministic"],
+    "apps/web/src/lib/bad-deterministic.ts": ["§3-3-web-no-deterministic"],
+    "apps/web/src/lib/bad-electron.ts": ["§3-5-web-no-electron"],
+    "apps/web/src/lib/bad-extra-workspace.ts": [
+      "§3-1-web-only-allowed-workspace-packages",
+      "§3-11-no-deep-package-subpath-external"
+    ],
+    "apps/web/src/lib/bad-model-sdk.ts": ["§3-5-web-no-model-sdk"],
+    "apps/web/src/lib/bad-node.ts": ["§3-5-web-renderer-no-node-builtins"],
+    "apps/web/src/lib/bad-subpath.ts": [
+      "§3-11-no-undeclared-handout-subpath",
+      "§3-11-no-unresolvable"
+    ],
+    "apps/web/src/lib/bad-supabase.ts": ["§3-5-web-renderer-no-supabase"],
+    "apps/web/src/lib/bad-unresolved.ts": ["§3-11-no-unresolvable"],
+    "apps/web/src/lib/cycle-a.ts": ["§3-11-no-circular"],
+    "apps/web/src/server/bad-db.ts": ["§3-6-web-no-db-clients"],
+    "eval/scripts/bad-apps.ts": ["§3-9-eval-no-apps-source"],
+    "eval/scripts/bad-db.ts": ["§3-9-eval-no-db-clients"],
+    "eval/scripts/bad-deep-relative.ts": ["§3-11-no-deep-relative-package-import-external"],
+    "eval/scripts/bad-model-sdk.ts": ["§3-9-eval-no-model-sdk"],
+    "packages/contracts/src/bad-apps.ts": ["§3-1-packages-to-apps"],
+    "packages/contracts/src/bad-node.ts": ["§3-table-contracts-no-node-builtins"],
+    "packages/contracts/src/bad-npm.ts": ["§3-table-contracts-only-zod"],
+    "packages/contracts/src/bad-workspace.ts": [
+      "§3-10-contracts-no-workspace-deps",
+      "§3-11-no-deep-package-subpath-internal"
+    ],
+    "packages/contracts/src/cycle-type/a.ts": ["§3-11-no-circular"],
+    "packages/contracts/src/cycle/a.ts": ["§3-11-no-circular"],
+    "packages/deterministic/src/bad-deep-relative-internal.ts": [
+      "§3-11-no-deep-package-subpath-internal",
+      "§3-11-no-deep-relative-package-import-internal"
+    ],
+    "packages/deterministic/src/bad-deep-relative.ts": [
+      "§3-11-no-deep-relative-package-import-internal"
+    ],
+    "packages/deterministic/src/bad-node.ts": ["§3-table-deterministic-no-node-builtins"],
+    "packages/deterministic/src/bad-npm.ts": ["§3-table-deterministic-only-contracts"],
+    "packages/deterministic/src/bad-workspace.ts": [
+      "§3-10-deterministic-workspace-only-contracts",
+      "§3-11-no-deep-package-subpath-internal"
+    ]
+  }
+}
