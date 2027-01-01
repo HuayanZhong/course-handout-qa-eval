@@ -105,11 +105,11 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 
 ### 4. 确定性与密钥约束
 
-- `lint / format / typecheck / test / build` 五个任务**不得依赖真实密钥**，不得访问真实 DeepSeek、Supabase、网络或本机讲义：
+- `lint / format / typecheck / test / build` 五个任务**不得依赖真实密钥**，不得访问真实模型 API（OpenCode Go 模型端点，如 `deepseek-v4.1-flash` / `Qwen3-Embedding-8B`）、Supabase、网络或本机讲义：
   - 单元测试对模型与数据库调用做 mock / stub；
   - 需要真实凭据的集成测试 / 评测脚本放到独立命令或独立工作流，默认不在 PR 上运行；
   - `build` 若因 Next.js / NestJS 配置需要环境变量，在 `ci.yml` 的 `env` 中使用**无敏感信息的占位值**（如 `NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321`）。
-- 任何真实密钥（DeepSeek API Key、Supabase Key、服务角色 Key 等）不得写入工作流、`.env.example` 以外的任何入库文件，也不得在 CI 日志中打印；评测 / 联调所需密钥只在本地凭据库或 GitHub Secrets 中管理，且不通过 `pull_request` 事件暴露给 fork PR。
+- 任何真实密钥（OpenCode Go 模型 API Key、Supabase Key、服务角色 Key 等）不得写入工作流、`.env.example` 以外的任何入库文件，也不得在 CI 日志中打印；评测 / 联调所需密钥只在本地凭据库或 GitHub Secrets 中管理，且不通过 `pull_request` 事件暴露给 fork PR。
 - 原始讲义、解析中间结果默认只留在本地工作区；测试样例使用脱敏的小样本或合成样例，不上传真实讲义。
 
 ### 5. 脚手架就绪后的接入步骤
