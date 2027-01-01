@@ -82,6 +82,8 @@ pnpm build
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)：协作与提交约定
 - [`docs/ci/README.md`](docs/ci/README.md)：CI 流水线、脚手架接入契约、缓存、环境配置与未做 CD 的说明
 - [`docs/ci/BRANCH_PROTECTION.md`](docs/ci/BRANCH_PROTECTION.md)：分支保护 / 审查规则配置清单与管理员步骤
+- [`docs/review-checklist.md`](docs/review-checklist.md)：代码审查清单（审查前置条件、四项质量检查、Blocker / Should-fix / Nit、通过 / 退回规则、项目硬约束）
+- [`docs/review-summary-template.md`](docs/review-summary-template.md)：审查摘要模板（固定字段含「代码质量检查：lint / format / type-checks / tests」）
 - `.github/pull_request_template.md`：PR 模板
 
 ## 许可
