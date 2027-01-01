@@ -290,7 +290,7 @@ export class InMemoryQaPersistence implements QaPersistencePort {
       ...input,
       workspaceId: ctx.workspaceId,
       requestId: ctx.requestId,
-      userId: input.userId === undefined ? ctx.userId : input.userId,
+      userId: ctx.userId,
       qaRecordId: null,
     });
     const trace = bizTraceSchema.parse({

@@ -15,6 +15,29 @@ function isValidEmbedding(vector: unknown): vector is number[] {
   return vector.every((value) => typeof value === "number" && Number.isFinite(value));
 }
 
+/** 构造 LangChain.js 向量客户端（OpenAI 兼容 `/embeddings`；`dimensions: 1024`）。 */
+export function createEmbeddingModel(
+  config: ModelRuntimeConfig["embedding"],
+  options: EmbeddingCallOptions,
+): OpenAIEmbeddings {
+  if (config.baseURL === null) {
+    throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
+  }
+  return new OpenAIEmbeddings({
+    apiKey: config.apiKey ?? "not-required",
+    model: options.modelVersion,
+    dimensions: EMBEDDING_DIMENSION,
+    configuration: {
+      baseURL: config.baseURL,
+      defaultHeaders: buildModelHeaders(config.sessionId, config.userAgent),
+    },
+    timeout: options.timeoutMs,
+    maxRetries: 0,
+    encodingFormat: "float",
+    stripNewLines: false,
+  });
+}
+
 /**
  * Qwen3-Embedding-8B 查询向量化适配器（托管 API，OpenAI 兼容 `/embeddings` 端点，经 LangChain.js；
  * 请求携带 `dimensions: 1024`，与 pgvector 1024 维 HNSW 设计一致）。
@@ -29,19 +52,7 @@ export class LangChainEmbeddingProvider implements EmbeddingProvider {
     }
     const controller = new AbortController();
     try {
-      const embeddings = new OpenAIEmbeddings({
-        apiKey: this.config.apiKey ?? "not-required",
-        model: options.modelVersion,
-        dimensions: EMBEDDING_DIMENSION,
-        configuration: {
-          baseURL: this.config.baseURL,
-          defaultHeaders: buildModelHeaders(this.config.sessionId, this.config.userAgent),
-        },
-        timeout: options.timeoutMs,
-        maxRetries: 0,
-        encodingFormat: "float",
-        stripNewLines: false,
-      });
+      const embeddings = createEmbeddingModel(this.config, options);
       const vector = await runWithTimeout(
         embeddings.embedQuery(text),
         options.timeoutMs,

@@ -22,25 +22,27 @@ function readEnv(env: NodeJS.ProcessEnv, key: string): string | null {
 
 /**
  * 从运行环境读取模型适配层配置（密钥只从环境变量读取，不进代码 / 日志 / trace / fixture）。
- * 变量名（最终以 `.env.example` / DD-31 定稿为准）：
- * - 生成 / 改写：`MODEL_API_KEY`（兼容旧名 `DEEPSEEK_API_KEY`）、`MODEL_BASE_URL`（默认 OpenCode Go 端点）、
+ * 变量名（候选名，最终以 `.env.example` / DD-31 定稿为准，对齐 `docs/conventions.md` §7）：
+ * - 生成 / 向量共用 OpenCode Go 网关：`OPENCODE_GO_API_KEY`、`OPENCODE_GO_BASE_URL`（默认 OpenCode Go 端点）、
  *   `OPENCODE_SESSION_ID`（可选，缺省每进程稳定生成）
- * - 向量：`EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY`（缺省回退到生成端点与密钥）
+ * - 向量可单独覆盖：`EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY`（缺省回退到 OpenCode Go 基址与密钥）
  * - 可选重排：`RERANK_BASE_URL` / `RERANK_API_KEY`（兼容 `BGE_RERANKER_BASE_URL` / `BGE_RERANKER_API_KEY`）
  */
 export function loadModelRuntimeConfig(env: NodeJS.ProcessEnv = process.env): ModelRuntimeConfig {
   const chatBaseURL =
-    readEnv(env, "MODEL_BASE_URL") ?? readEnv(env, "DEEPSEEK_BASE_URL") ?? DEFAULT_MODEL_BASE_URL;
-  const chatApiKey = readEnv(env, "MODEL_API_KEY") ?? readEnv(env, "DEEPSEEK_API_KEY");
+    readEnv(env, "OPENCODE_GO_BASE_URL") ??
+    readEnv(env, "MODEL_BASE_URL") ??
+    DEFAULT_MODEL_BASE_URL;
+  const chatApiKey = readEnv(env, "OPENCODE_GO_API_KEY") ?? readEnv(env, "MODEL_API_KEY");
   const sessionId = readEnv(env, "OPENCODE_SESSION_ID") ?? PROCESS_SESSION_ID;
   const embeddingBaseURL =
     readEnv(env, "EMBEDDING_BASE_URL") ??
-    readEnv(env, "MODEL_BASE_URL") ??
-    readEnv(env, "DEEPSEEK_BASE_URL");
+    readEnv(env, "OPENCODE_GO_BASE_URL") ??
+    readEnv(env, "MODEL_BASE_URL");
   const embeddingApiKey =
     readEnv(env, "EMBEDDING_API_KEY") ??
-    readEnv(env, "MODEL_API_KEY") ??
-    readEnv(env, "DEEPSEEK_API_KEY");
+    readEnv(env, "OPENCODE_GO_API_KEY") ??
+    readEnv(env, "MODEL_API_KEY");
   return {
     chat: {
       apiKey: chatApiKey,
