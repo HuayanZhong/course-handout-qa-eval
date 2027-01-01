@@ -1,14 +1,17 @@
 import type {
   CorrectionRecord,
-  DeletePreviewResult,
   ExtractedBlock,
   HandoutError,
-  HeaderFooterCandidateGroup,
   NormalizedParagraph,
   NormalizedParagraphSequence,
   StructureNode,
   StructureTree,
 } from "@handout/contracts";
+import type {
+  DeletePreviewResult,
+  HeaderFooterCandidateGroup,
+  ListHeaderFooterCandidatesResult,
+} from "@handout/contracts/ipc";
 
 /**
  * 结构内核内部类型：全部由 `@handout/contracts` 的 `z.infer` 派生类型组合得到，
@@ -23,7 +26,7 @@ export type PageRun = ExtractedBlock["pageRuns"][number];
 export type CorrectionType = CorrectionRecord["correctionType"];
 export type CorrectedBy = CorrectionRecord["correctedBy"];
 export type CorrectionRejectReason = NonNullable<NonNullable<HandoutError["detail"]>["reasonCode"]>;
-export type { DeletePreviewResult, HeaderFooterCandidateGroup };
+export type { DeletePreviewResult, HeaderFooterCandidateGroup, ListHeaderFooterCandidatesResult };
 
 /** 节点内容字段（不含派生区间 / 页码，供快照持久化与重算）。 */
 export interface SnapshotNode {

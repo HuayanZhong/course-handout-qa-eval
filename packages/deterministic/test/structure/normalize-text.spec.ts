@@ -99,19 +99,21 @@ describe("normalizeTextWithPages (A3 page ownership)", () => {
   });
 
   it("returns an empty normalized result for whitespace-only text", () => {
-    expect(
-      normalizeTextWithPages(" \n ", [
-        { page: 1, start: 0, end: 3 },
-      ]),
-    ).toEqual({ text: "", pageRuns: [] });
+    expect(normalizeTextWithPages(" \n ", [{ page: 1, start: 0, end: 3 }])).toEqual({
+      text: "",
+      pageRuns: [],
+    });
   });
 
   it("rejects page runs that do not contiguously cover the text", () => {
+    expect(() => normalizeTextWithPages("abc", [{ page: 1, start: 0, end: 2 }])).toThrow(
+      RangeError,
+    );
     expect(() =>
-      normalizeTextWithPages("abc", [{ page: 1, start: 0, end: 2 }]),
-    ).toThrow(RangeError);
-    expect(() =>
-      normalizeTextWithPages("abc", [{ page: 2, start: 0, end: 1 }, { page: 1, start: 1, end: 3 }]),
+      normalizeTextWithPages("abc", [
+        { page: 2, start: 0, end: 1 },
+        { page: 1, start: 1, end: 3 },
+      ]),
     ).toThrow(RangeError);
   });
 });
@@ -131,7 +133,10 @@ describe("normalizePartsWithPages (merge text)", () => {
 
   it("mirrors normalizeText(parts.join('\\n')) for text", () => {
     const parts = ["中文", "内容", "English", "v1.0"];
-    const texts = parts.map((text) => ({ text, pageRuns: [{ page: 1, start: 0, end: Array.from(text).length }] }));
+    const texts = parts.map((text) => ({
+      text,
+      pageRuns: [{ page: 1, start: 0, end: Array.from(text).length }],
+    }));
     expect(normalizePartsWithPages(texts).text).toBe(normalizeText(parts.join("\n")));
   });
 

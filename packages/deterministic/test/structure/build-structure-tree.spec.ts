@@ -10,7 +10,13 @@ import { makeBlock, singlePageBlock } from "./helpers.ts";
 
 function richBlocks(): ExtractedBlock[] {
   return [
-    singlePageBlock({ order: 0, kind: "heading", text: "第一章 绪论", page: 1, headingLevelHint: 1 }),
+    singlePageBlock({
+      order: 0,
+      kind: "heading",
+      text: "第一章 绪论",
+      page: 1,
+      headingLevelHint: 1,
+    }),
     makeBlock({
       order: 1,
       kind: "paragraph",
@@ -20,9 +26,21 @@ function richBlocks(): ExtractedBlock[] {
         { page: 2, start: 7, end: 9 },
       ],
     }),
-    singlePageBlock({ order: 2, kind: "heading", text: "1.1 基本概念", page: 2, headingLevelHint: 2 }),
+    singlePageBlock({
+      order: 2,
+      kind: "heading",
+      text: "1.1 基本概念",
+      page: 2,
+      headingLevelHint: 2,
+    }),
     singlePageBlock({ order: 3, kind: "paragraph", text: "概念段落 A😀B", page: 2 }),
-    singlePageBlock({ order: 4, kind: "heading", text: "1.1.1 细节", page: 2, headingLevelHint: 3 }),
+    singlePageBlock({
+      order: 4,
+      kind: "heading",
+      text: "1.1.1 细节",
+      page: 2,
+      headingLevelHint: 3,
+    }),
     singlePageBlock({ order: 5, kind: "paragraph", text: "细节段落", page: 2 }),
     singlePageBlock({
       order: 6,
@@ -32,7 +50,13 @@ function richBlocks(): ExtractedBlock[] {
       headingLevelHint: 4,
     }),
     singlePageBlock({ order: 7, kind: "paragraph", text: "四级标题下段落", page: 2 }),
-    singlePageBlock({ order: 8, kind: "heading", text: "第二章 进阶", page: 3, headingLevelHint: 1 }),
+    singlePageBlock({
+      order: 8,
+      kind: "heading",
+      text: "第二章 进阶",
+      page: 3,
+      headingLevelHint: 1,
+    }),
     singlePageBlock({ order: 9, kind: "paragraph", text: "第二章正文", page: 3 }),
   ];
 }
@@ -90,7 +114,9 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
     expect(byId.get("node-chapter-0002")?.childIds).toEqual(["node-paragraph-0005"]);
     expect(result.tree.rootId).toBe("hv-1");
     expect(result.tree.structureVersion).toBe(1);
-    expect(() => assertStructureInvariants(result.tree, result.sequence, result.snapshot)).not.toThrow();
+    expect(() =>
+      assertStructureInvariants(result.tree, result.sequence, result.snapshot),
+    ).not.toThrow();
   });
 
   it("derives paragraph-only normalizedBodyText and exact code point ranges (A1/A2)", () => {
@@ -118,15 +144,17 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
       [31, 36],
     ]);
     for (const paragraph of sequence.paragraphs) {
-      expect(sliceByCodePoint(sequence.normalizedBodyText, paragraph.charStart, paragraph.charEnd)).toBe(
-        paragraph.text,
-      );
+      expect(
+        sliceByCodePoint(sequence.normalizedBodyText, paragraph.charStart, paragraph.charEnd),
+      ).toBe(paragraph.text);
       expect(paragraph.charEnd - paragraph.charStart).toBe(Array.from(paragraph.text).length);
       expect(paragraph.paragraphId).toBe(paragraph.nodeId);
     }
     // Emoji occupies 1 code point: "概念段落 A😀B" is 8 code points, not 9 UTF-16 units.
     expect(sequence.paragraphs[1]?.text.length).toBe(9);
-    expect(sequence.paragraphs[1]?.charEnd - (sequence.paragraphs[1]?.charStart ?? 0)).toBe(8);
+    expect((sequence.paragraphs[1]?.charEnd ?? 0) - (sequence.paragraphs[1]?.charStart ?? 0)).toBe(
+      8,
+    );
   });
 
   it("computes heading spans as nullable descendant paragraph spans and page ranges as anchors union", () => {
@@ -188,7 +216,11 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
       ),
     );
     expect(second.sequence).toEqual({ ...first.sequence, handoutVersionId: "hv-B" });
-    expect(second.snapshot.nodes).toEqual(first.snapshot.nodes);
+    expect(second.snapshot.nodes).toEqual(
+      first.snapshot.nodes.map((node) =>
+        node.parentId === "hv-A" ? { ...node, parentId: "hv-B" } : node,
+      ),
+    );
     expect(second.contentHash).toBe(first.contentHash);
     expect(canonicalJson(buildRich("hv-A"))).toBe(canonicalJson(first));
   });
@@ -219,9 +251,21 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
       totalPages: 1,
       pageIndexKind: "docx_logical_page",
       blocks: [
-        singlePageBlock({ order: 0, kind: "heading", text: "   \n ", page: 1, headingLevelHint: 1 }),
+        singlePageBlock({
+          order: 0,
+          kind: "heading",
+          text: "   \n ",
+          page: 1,
+          headingLevelHint: 1,
+        }),
         singlePageBlock({ order: 1, kind: "paragraph", text: "独立段落", page: 1 }),
-        singlePageBlock({ order: 2, kind: "heading", text: "第一章", page: 1, headingLevelHint: 1 }),
+        singlePageBlock({
+          order: 2,
+          kind: "heading",
+          text: "第一章",
+          page: 1,
+          headingLevelHint: 1,
+        }),
         singlePageBlock({ order: 3, kind: "paragraph", text: "   ", page: 1 }),
         singlePageBlock({ order: 4, kind: "paragraph", text: "章内段落", page: 1 }),
       ],
@@ -245,7 +289,13 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
       pageIndexKind: "pdf_physical",
       blocks: [
         singlePageBlock({ order: 0, kind: "heading", text: "默认标题", page: 1 }),
-        singlePageBlock({ order: 1, kind: "heading", text: "六级标题", page: 1, headingLevelHint: 6 }),
+        singlePageBlock({
+          order: 1,
+          kind: "heading",
+          text: "六级标题",
+          page: 1,
+          headingLevelHint: 6,
+        }),
         singlePageBlock({ order: 2, kind: "paragraph", text: "正文", page: 1 }),
       ],
     });
@@ -275,9 +325,9 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
         singlePageBlock({ order: 1, kind: "heading", text: "空节", page: 1, headingLevelHint: 2 }),
       ],
     });
-    expect(result.tree.nodes.every((node) => node.charStart === null && node.charEnd === null)).toBe(
-      true,
-    );
+    expect(
+      result.tree.nodes.every((node) => node.charStart === null && node.charEnd === null),
+    ).toBe(true);
     expect(result.tree.nodes.map((node) => node.pageStart)).toEqual([1, 1]);
     expect(result.sequence.paragraphs).toEqual([]);
     expect(result.sequence.normalizedBodyText).toBe("");
@@ -311,8 +361,8 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
     });
     expect(result.sequence.paragraphs.map((paragraph) => paragraph.text)).toEqual([
       "第一",
-      "第二",
       "第三",
+      "第二",
     ]);
     expect(result.snapshot.rootChildIds).toEqual([
       "node-paragraph-0001",

@@ -19,15 +19,12 @@ import { truncatePreview } from "./preview-text.ts";
 import type {
   DeletePreviewResult,
   HeaderFooterCandidateGroup,
+  ListHeaderFooterCandidatesResult,
   NormalizedParagraph,
   NormalizedParagraphSequence,
 } from "./types.ts";
 
-export interface HeaderFooterCandidatesResult {
-  schemaVersion: 1;
-  ruleVersion: string;
-  groups: HeaderFooterCandidateGroup[];
-}
+export type HeaderFooterCandidatesResult = ListHeaderFooterCandidatesResult;
 
 export interface ResolvedHeaderFooterCandidates {
   ruleVersion: string;
@@ -144,7 +141,10 @@ export function previewDeleteStructure(input: PreviewDeleteInput): DeletePreview
   const requested = input.nodeIds === undefined ? null : new Set(input.nodeIds);
   const hits: DeletePreviewResult["hits"] = [];
   for (const paragraph of input.sequence.paragraphs) {
-    const selected = requested === null ? input.mode === "repeated_text" && candidateSet.has(paragraph.nodeId) : requested.has(paragraph.nodeId);
+    const selected =
+      requested === null
+        ? input.mode === "repeated_text" && candidateSet.has(paragraph.nodeId)
+        : requested.has(paragraph.nodeId);
     if (!selected) {
       continue;
     }

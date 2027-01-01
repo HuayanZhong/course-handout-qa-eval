@@ -12,10 +12,7 @@
  * 每次建树 / 校正 / 恢复后全量调用；失败即抛 `Error`（调用方视为内部不变量破坏）。
  */
 
-import {
-  normalizedParagraphSequenceSchema,
-  structureTreeSchema,
-} from "@handout/contracts";
+import { normalizedParagraphSequenceSchema, structureTreeSchema } from "@handout/contracts";
 
 import { codePointLength } from "../text/code-point.ts";
 import { canonicalJson } from "./canonicalize.ts";
@@ -298,7 +295,10 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     }
     const segments = normalizePageSegments(runs, charStart, charEnd, totalPages, node.nodeId);
     const firstSegment = must(segments[0], `paragraph ${node.nodeId} has empty pageSegments`);
-    const lastSegment = must(segments[segments.length - 1], `paragraph ${node.nodeId} has empty pageSegments`);
+    const lastSegment = must(
+      segments[segments.length - 1],
+      `paragraph ${node.nodeId} has empty pageSegments`,
+    );
     const paragraph: NormalizedParagraph = {
       paragraphId: node.nodeId,
       nodeId: node.nodeId,
@@ -450,27 +450,6 @@ export function restoreStructureFromSnapshot(
   });
 }
 
-function assertSameTreeNode(actual: StructureNode, expected: StructureNode): void {
-  const fields: (keyof StructureNode)[] = [
-    "nodeId",
-    "nodeType",
-    "level",
-    "title",
-    "text",
-    "parentId",
-    "childIds",
-    "pageStart",
-    "pageEnd",
-    "charStart",
-    "charEnd",
-  ];
-  for (const field of fields) {
-    if (canonicalJson(actual[field]) !== canonicalJson(expected[field])) {
-      throw new Error(`structure invariant failed: node ${expected.nodeId} field ${field} mismatch`);
-    }
-  }
-}
-
 /**
  * 独立不变量断言（AC-09～AC-12）：schema、图合法性、区间 / 页码 / 序列一致性；
  * 传入快照时再从快照重算并与给定树 / 序列逐字段比对（双算一致）。
@@ -505,7 +484,11 @@ export function assertStructureInvariants(
     parentId: node.parentId,
     childIds: [...node.childIds],
   }));
-  const { ordered, nodeMap } = dfsPreorder(tree.handoutVersionId, tree.nodes.filter((node) => node.parentId === rootId).map((node) => node.nodeId), snapshotNodes);
+  const { ordered, nodeMap } = dfsPreorder(
+    tree.handoutVersionId,
+    tree.nodes.filter((node) => node.parentId === rootId).map((node) => node.nodeId),
+    snapshotNodes,
+  );
   // Reorder check: tree.nodes must already be DFS preorder.
   for (let index = 0; index < tree.nodes.length; index += 1) {
     const expected = ordered[index];
@@ -529,10 +512,14 @@ export function assertStructureInvariants(
     const paragraph = must(sequence.paragraphs[index], `paragraph missing at ${String(index)}`);
     const node = must(paragraphNodes[index], `paragraph node missing at ${String(index)}`);
     if (paragraph.paragraphId !== paragraph.nodeId || paragraph.nodeId !== node.nodeId) {
-      throw new Error(`structure invariant failed: paragraph ${paragraph.nodeId} does not match node`);
+      throw new Error(
+        `structure invariant failed: paragraph ${paragraph.nodeId} does not match node`,
+      );
     }
     if (paragraph.order !== index) {
-      throw new Error(`structure invariant failed: paragraph order mismatch on ${paragraph.nodeId}`);
+      throw new Error(
+        `structure invariant failed: paragraph order mismatch on ${paragraph.nodeId}`,
+      );
     }
     if (paragraph.text !== node.text) {
       throw new Error(`structure invariant failed: paragraph text mismatch on ${paragraph.nodeId}`);
@@ -546,15 +533,23 @@ export function assertStructureInvariants(
     }
     cursor = charEnd + 1;
     if (paragraph.pathNodeIds[paragraph.pathNodeIds.length - 1] !== paragraph.nodeId) {
-      throw new Error(`structure invariant failed: pathNodeIds must end at nodeId on ${paragraph.nodeId}`);
+      throw new Error(
+        `structure invariant failed: pathNodeIds must end at nodeId on ${paragraph.nodeId}`,
+      );
     }
-    const expectedPath = pathNodeIdsFor(must(nodeMap.get(node.nodeId), "node missing"), nodeMap, rootId);
+    const expectedPath = pathNodeIdsFor(
+      must(nodeMap.get(node.nodeId), "node missing"),
+      nodeMap,
+      rootId,
+    );
     if (canonicalJson(paragraph.pathNodeIds) !== canonicalJson(expectedPath)) {
       throw new Error(`structure invariant failed: pathNodeIds mismatch on ${paragraph.nodeId}`);
     }
     if (paragraph.pageSegments === null) {
       if (paragraph.pageStart !== null || paragraph.pageEnd !== null) {
-        throw new Error(`structure invariant failed: null pageSegments requires null pageStart/End on ${paragraph.nodeId}`);
+        throw new Error(
+          `structure invariant failed: null pageSegments requires null pageStart/End on ${paragraph.nodeId}`,
+        );
       }
     } else {
       const first = paragraph.pageSegments[0];
@@ -563,25 +558,35 @@ export function assertStructureInvariants(
         throw new Error(`structure invariant failed: empty pageSegments on ${paragraph.nodeId}`);
       }
       if (paragraph.pageStart !== first.page || paragraph.pageEnd !== last.page) {
-        throw new Error(`structure invariant failed: pageStart/pageEnd vs pageSegments mismatch on ${paragraph.nodeId}`);
+        throw new Error(
+          `structure invariant failed: pageStart/pageEnd vs pageSegments mismatch on ${paragraph.nodeId}`,
+        );
       }
       if (first.charStart !== paragraph.charStart || last.charEnd !== paragraph.charEnd) {
-        throw new Error(`structure invariant failed: pageSegments coverage mismatch on ${paragraph.nodeId}`);
+        throw new Error(
+          `structure invariant failed: pageSegments coverage mismatch on ${paragraph.nodeId}`,
+        );
       }
       let segCursor = paragraph.charStart;
       let previousPage = 0;
       for (const segment of paragraph.pageSegments) {
         if (segment.charStart !== segCursor || segment.charEnd <= segment.charStart) {
-          throw new Error(`structure invariant failed: pageSegments not contiguous on ${paragraph.nodeId}`);
+          throw new Error(
+            `structure invariant failed: pageSegments not contiguous on ${paragraph.nodeId}`,
+          );
         }
         if (segment.page < previousPage || segment.page > sequence.totalPages) {
-          throw new Error(`structure invariant failed: pageSegments page order/range invalid on ${paragraph.nodeId}`);
+          throw new Error(
+            `structure invariant failed: pageSegments page order/range invalid on ${paragraph.nodeId}`,
+          );
         }
         previousPage = segment.page;
         segCursor = segment.charEnd;
       }
       if (segCursor !== paragraph.charEnd) {
-        throw new Error(`structure invariant failed: pageSegments incomplete on ${paragraph.nodeId}`);
+        throw new Error(
+          `structure invariant failed: pageSegments incomplete on ${paragraph.nodeId}`,
+        );
       }
     }
   }
@@ -590,22 +595,23 @@ export function assertStructureInvariants(
   }
 
   // Paragraph node ranges must equal sequence ranges.
+  const treeNodeById = new Map(tree.nodes.map((node) => [node.nodeId, node]));
   for (const paragraph of sequence.paragraphs) {
-    const node = must(nodeMap.get(paragraph.nodeId), "paragraph node missing");
+    const node = must(treeNodeById.get(paragraph.nodeId), "paragraph node missing");
     if (node.charStart !== paragraph.charStart || node.charEnd !== paragraph.charEnd) {
       throw new Error(`structure invariant failed: node range mismatch on ${paragraph.nodeId}`);
     }
   }
 
   // Heading spans = descendant paragraph span or null.
+  const paragraphByNodeId = new Map(
+    sequence.paragraphs.map((paragraph) => [paragraph.nodeId, paragraph]),
+  );
   const headingSpan = new Map<string, { charStart: number | null; charEnd: number | null }>();
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
     const node = must(ordered[index], "node missing");
     if (node.nodeType === "paragraph") {
-      const paragraph = must(
-        sequence.paragraphs.find((item) => item.nodeId === node.nodeId),
-        "paragraph missing",
-      );
+      const paragraph = must(paragraphByNodeId.get(node.nodeId), "paragraph missing");
       headingSpan.set(node.nodeId, { charStart: paragraph.charStart, charEnd: paragraph.charEnd });
     } else {
       let firstStart: number | null = null;
@@ -643,26 +649,14 @@ export function assertStructureInvariants(
     }
     const recomputed = restoreStructureFromSnapshot(snapshot);
     if (canonicalJson(recomputed.tree) !== canonicalJson(tree)) {
-      throw new Error("structure invariant failed: snapshot recompute tree differs from given tree");
+      throw new Error(
+        "structure invariant failed: snapshot recompute tree differs from given tree",
+      );
     }
     if (canonicalJson(recomputed.sequence) !== canonicalJson(sequence)) {
-      throw new Error("structure invariant failed: snapshot recompute sequence differs from given sequence");
+      throw new Error(
+        "structure invariant failed: snapshot recompute sequence differs from given sequence",
+      );
     }
   }
 }
-
-/** 深比较两棵树（仅用于测试 / 调试；逐字段 canonicalJson 比对）。 */
-export function structureTreesEqual(a: StructureTree, b: StructureTree): boolean {
-  if (canonicalJson(a) === canonicalJson(b)) {
-    return true;
-  }
-  if (a.nodes.length !== b.nodes.length) {
-    return false;
-  }
-  return a.nodes.every((node, index) => {
-    const other = b.nodes[index];
-    return other !== undefined && canonicalJson(node) === canonicalJson(other);
-  });
-}
-
-export { assertSameTreeNode };

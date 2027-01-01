@@ -349,10 +349,16 @@ function applyChangeLevel(
     const siblings = childrenOf(working, previousParentId);
     const index = siblings.indexOf(node.nodeId);
     if (index <= 0) {
-      return reject("DEMOTE_NO_PREVIOUS_HEADING_SIBLING", "没有可作为新父节点的前一个同级章/节/小节");
+      return reject(
+        "DEMOTE_NO_PREVIOUS_HEADING_SIBLING",
+        "没有可作为新父节点的前一个同级章/节/小节",
+      );
     }
     const previousSiblingId = must(siblings[index - 1], "previous sibling missing");
-    const previousSibling = must(working.nodeById.get(previousSiblingId), "previous sibling node missing");
+    const previousSibling = must(
+      working.nodeById.get(previousSiblingId),
+      "previous sibling node missing",
+    );
     if (previousSibling.nodeType === "paragraph") {
       return reject("DEMOTE_NO_PREVIOUS_HEADING_SIBLING", "前一个同级节点是段落，不能作为父节点");
     }
@@ -491,10 +497,15 @@ function applyMergeNodes(
   let newTitle: string | null = null;
   let newText: string | null = null;
   if (nodeType === "paragraph") {
-    const parts = mergedNodes.map((node) => must(node.text, `paragraph ${node.nodeId} missing text`));
+    const parts = mergedNodes.map((node) =>
+      must(node.text, `paragraph ${node.nodeId} missing text`),
+    );
     const partsWithRuns = mergedNodes.map((node) => ({
       text: must(node.text, `paragraph ${node.nodeId} missing text`),
-      pageRuns: must(working.relativeRuns[node.nodeId], `paragraph ${node.nodeId} missing pageRuns`),
+      pageRuns: must(
+        working.relativeRuns[node.nodeId],
+        `paragraph ${node.nodeId} missing pageRuns`,
+      ),
     }));
     const merged = normalizePartsWithPages(partsWithRuns);
     if (merged.text !== normalizeText(parts.join("\n"))) {
@@ -506,7 +517,9 @@ function applyMergeNodes(
     newText = merged.text;
     working.relativeRuns[newMergedId] = merged.pageRuns;
   } else {
-    const parts = mergedNodes.map((node) => must(node.title, `heading ${node.nodeId} missing title`));
+    const parts = mergedNodes.map((node) =>
+      must(node.title, `heading ${node.nodeId} missing title`),
+    );
     const mergedText = normalizeText(parts.join("\n"));
     if (mergedText.length === 0) {
       return reject("MERGE_TYPE_MISMATCH", "合并后文本为空");
@@ -599,10 +612,7 @@ function applyDeleteHeaderFooter(
       return rejectNodeNotFound(nodeId);
     }
     if (node.nodeType !== "paragraph" || !candidateSet.has(nodeId)) {
-      return reject(
-        "DELETE_ONLY_HEADER_FOOTER_ALLOWED",
-        "仅允许删除当前页眉页脚候选段落",
-      );
+      return reject("DELETE_ONLY_HEADER_FOOTER_ALLOWED", "仅允许删除当前页眉页脚候选段落");
     }
   }
   const uniqueIds = [...new Set(requestedIds)];
@@ -612,7 +622,7 @@ function applyDeleteHeaderFooter(
   const orderByNodeId = new Map(
     currentSequence.paragraphs.map((paragraph) => [paragraph.nodeId, paragraph.order]),
   );
-  const orderedIds = [...uniqueIds].sort(
+  const orderedIds = uniqueIds.toSorted(
     (left, right) =>
       (orderByNodeId.get(left) ?? fallbackOrder) - (orderByNodeId.get(right) ?? fallbackOrder),
   );
@@ -671,11 +681,7 @@ function applyRevertToVersion(
   correctedAt: string,
 ): ApplyCorrectionResult {
   const targetVersion = correction.targetStructureVersion;
-  if (
-    !Number.isInteger(targetVersion) ||
-    targetVersion < 1 ||
-    targetVersion >= beforeVersion
-  ) {
+  if (!Number.isInteger(targetVersion) || targetVersion < 1 || targetVersion >= beforeVersion) {
     return reject(
       "REVERT_TARGET_INVALID",
       `回退目标版本必须满足 1 <= target < ${String(beforeVersion)}`,
@@ -742,12 +748,7 @@ export function applyCorrection(input: ApplyCorrectionInput): ApplyCorrectionRes
   }
   const beforeVersion = current.tree.structureVersion;
   const afterVersion = beforeVersion + 1;
-  const working = buildWorking(
-    current.tree,
-    current.sequence,
-    current.snapshot,
-    afterVersion,
-  );
+  const working = buildWorking(current.tree, current.sequence, current.snapshot, afterVersion);
 
   switch (input.correction.type) {
     case "change_level":

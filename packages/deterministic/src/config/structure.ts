@@ -20,7 +20,7 @@ export const PAGINATION_RULE_VERSION = "v1" as const;
 /** 节点 ID 序号最小位宽（`String(seq).padStart(4, "0")`；≥10000 自然顺延，不截断）。 */
 export const NODE_ID_MIN_WIDTH = 4;
 
-/** 合并新建节点 ID 前缀中的版本段前缀（`node-merged-v<afterStructureVersion>-<seq>`）。 */
+/** 合并新建节点 ID 前缀（`node-merged-v<afterStructureVersion>-<seq>`）。 */
 export const MERGED_NODE_ID_PREFIX = "node-merged-v" as const;
 
 /** 页眉页脚候选规则 `headerFooterRuleVersion = v1` 的确定性阈值。 */

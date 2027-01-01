@@ -48,7 +48,7 @@ function isWhitespaceChar(ch: string): boolean {
  */
 function isCjkCodePoint(codePoint: number): boolean {
   return (
-    (codePoint >= 0x2014 && codePoint <= 0x2014) ||
+    codePoint === 0x2014 ||
     (codePoint >= 0x2018 && codePoint <= 0x201f) ||
     codePoint === 0x2026 ||
     (codePoint >= 0x2e80 && codePoint <= 0x2eff) ||
@@ -106,7 +106,10 @@ export function assertPageRunsCoverText(text: string, pageRuns: readonly PageRun
 }
 
 /** 把原始文本 + 相对原始文本的 `pageRuns` 展开为逐码点的 `{ ch, page }` 序列。 */
-export function tagCodePointsWithPages(text: string, pageRuns: readonly PageRun[]): TaggedCodePoint[] {
+export function tagCodePointsWithPages(
+  text: string,
+  pageRuns: readonly PageRun[],
+): TaggedCodePoint[] {
   const points = codePoints(text);
   assertPageRunsCoverText(text, pageRuns);
   const tagged: TaggedCodePoint[] = [];

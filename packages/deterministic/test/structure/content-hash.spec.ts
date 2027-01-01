@@ -30,7 +30,13 @@ describe("sha256Hex", () => {
 
 function baseBlocks() {
   return [
-    singlePageBlock({ order: 0, kind: "heading", text: "第一章 绪论", page: 1, headingLevelHint: 1 }),
+    singlePageBlock({
+      order: 0,
+      kind: "heading",
+      text: "第一章 绪论",
+      page: 1,
+      headingLevelHint: 1,
+    }),
     singlePageBlock({ order: 1, kind: "paragraph", text: "A😀B段落", page: 1 }),
     singlePageBlock({ order: 2, kind: "heading", text: "1.1 小节", page: 1, headingLevelHint: 2 }),
     makeBlock({

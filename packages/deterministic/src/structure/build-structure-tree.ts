@@ -18,14 +18,7 @@ import { computeContentHash } from "./content-hash.ts";
 import { createInitialNodeId } from "./node-id.ts";
 import { normalizeTextWithPages } from "./normalize-text.ts";
 import { recomputeStructure, type RecomputeResult } from "./recompute-ranges.ts";
-import type {
-  ExtractedBlock,
-  NodeLevel,
-  NodeType,
-  PageIndexKind,
-  PageRun,
-  StructureSnapshot,
-} from "./types.ts";
+import type { ExtractedBlock, NodeLevel, NodeType, PageIndexKind, PageRun } from "./types.ts";
 
 export interface BuildStructureInput {
   handoutVersionId: string;
@@ -38,7 +31,6 @@ export interface BuildStructureInput {
 
 export interface BuildStructureResult extends RecomputeResult {
   contentHash: string;
-  snapshot: StructureSnapshot;
 }
 
 const NODE_TYPE_BY_LEVEL: Readonly<Record<1 | 2 | 3, NodeType>> = {
@@ -53,7 +45,9 @@ export function resolveHeadingLevel(headingLevelHint: number | null | undefined)
     return 1;
   }
   if (!Number.isInteger(headingLevelHint) || headingLevelHint < 1) {
-    throw new RangeError(`headingLevelHint must be a positive integer; got ${String(headingLevelHint)}`);
+    throw new RangeError(
+      `headingLevelHint must be a positive integer; got ${String(headingLevelHint)}`,
+    );
   }
   if (headingLevelHint <= 1) {
     return 1;
@@ -91,10 +85,12 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
     throw new RangeError(`totalPages must be an integer >= 1; got ${String(totalPages)}`);
   }
   if (!Number.isInteger(structureVersion) || structureVersion < 1) {
-    throw new RangeError(`structureVersion must be an integer >= 1; got ${String(structureVersion)}`);
+    throw new RangeError(
+      `structureVersion must be an integer >= 1; got ${String(structureVersion)}`,
+    );
   }
 
-  const sortedBlocks = [...blocks].sort((left, right) => left.order - right.order);
+  const sortedBlocks = blocks.toSorted((left, right) => left.order - right.order);
   for (let index = 0; index < sortedBlocks.length; index += 1) {
     const block = sortedBlocks[index];
     if (block === undefined) {

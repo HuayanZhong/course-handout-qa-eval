@@ -11,6 +11,16 @@
 import { canonicalJson } from "./canonicalize.ts";
 import type { NormalizedParagraphSequence, StructureTree } from "./types.ts";
 
+/**
+ * 顶层节点 `parentId` 在哈希输入中的固定哨兵值。
+ *
+ * `StructureNode.parentId` 对顶层节点等于虚拟根 `rootId = handoutVersionId`；若按原值进入哈希，
+ * `handoutVersionId` 会经 `parentId` 泄漏进摘要，导致两次独立导入同一源文件（AC-14 / v2.1 补丁 5）
+ * 的 `contentHash` 不相等。哈希输入将 `parentId === rootId` 规范化为本常量；非顶层节点保留原父节点 ID，
+ * 因此树结构 / 父子关系变化仍会改变摘要。
+ */
+export const ROOT_PARENT_SENTINEL = "$root" as const;
+
 const SHA256_K: readonly number[] = [
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -82,7 +92,7 @@ export function sha256Hex(text: string): string {
   const hash: number[] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
   ];
-  const words = new Array<number>(64).fill(0);
+  const words: number[] = Array.from({ length: 64 }, () => 0);
 
   for (let blockStart = 0; blockStart < padded.length; blockStart += 64) {
     for (let index = 0; index < 16; index += 1) {
@@ -142,13 +152,22 @@ export function sha256Hex(text: string): string {
   return hash.map((word) => word.toString(16).padStart(8, "0")).join("");
 }
 
-/** `contentHash` 的哈希输入对象（字段集合按 v2 / v3 钉死）。 */
-export function contentHashPreimage(tree: StructureTree, sequence: NormalizedParagraphSequence): object {
+/**
+ * `contentHash` 的哈希输入对象（字段集合按 v2 / v3 钉死）。
+ * 顶层节点 `parentId` 以 `ROOT_PARENT_SENTINEL` 规范化，避免 `handoutVersionId` 进入摘要（AC-14）。
+ */
+export function contentHashPreimage(
+  tree: StructureTree,
+  sequence: NormalizedParagraphSequence,
+): object {
+  const rootId = tree.rootId;
   return {
     schemaVersion: tree.schemaVersion,
     pageIndexKind: tree.pageIndexKind,
     totalPages: tree.totalPages,
-    nodes: tree.nodes,
+    nodes: tree.nodes.map((node) =>
+      node.parentId === rootId ? { ...node, parentId: ROOT_PARENT_SENTINEL } : node,
+    ),
     paragraphs: sequence.paragraphs,
     normalizedBodyText: sequence.normalizedBodyText,
   };

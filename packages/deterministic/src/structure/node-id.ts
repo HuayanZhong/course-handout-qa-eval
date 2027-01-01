@@ -7,10 +7,8 @@
  * - 未受影响节点保留原 ID；`paragraphId = nodeId`；断言 `nodeId` 与 `handoutVersionId` / `rootId` 不冲突。
  */
 
-import { MERGED_NODE_ID_PREFIX, NODE_ID_MIN_WIDTH, STRUCTURE_RULE_VERSION } from "../config/structure.ts";
+import { MERGED_NODE_ID_PREFIX, NODE_ID_MIN_WIDTH } from "../config/structure.ts";
 import type { NodeType } from "./types.ts";
-
-export { STRUCTURE_RULE_VERSION };
 
 /** 序号格式：最小 4 位补零、不截断。 */
 export function formatNodeSequence(sequence: number): string {
