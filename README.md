@@ -65,7 +65,7 @@ pnpm build
 - **CI 工作流**：`.github/workflows/ci.yml` —— 自动探测脚手架就绪后运行 `lint`、`format`、`typecheck`、`test`、`build` 五个独立检查；脚手架未就绪时跳过并保持绿色。
 - **PR 标题检查**：`.github/workflows/pr-title.yml` —— 要求 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
 - **PR 模板**：`.github/pull_request_template.md` —— 提醒关联 issue、改动说明、验证方式（含四项质量检查结果）、验收标准逐条自查、影响范围与边界声明、自查项。
-- **审查与合并**：`in_review` 由**代码审查机器人**审查并输出「审查摘要」（含 lint / format / type-checks / tests 四项质量检查结果），**Mika 兜底**复审 / 异常与争议；**审查通过且必需检查全绿、对话已解决后，由代码审查机器人自动执行 Squash 合并**（`gh pr merge <PR号> --squash --auto`，仅 Squash merge、`Required approvals: 0`、auto-merge 已开启），不再需要项目负责人手动 Approve / 合并；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
+- **审查与合并**：`in_review` 由**代码审查机器人**审查并输出「审查摘要」（含 lint / format / type-checks / tests 四项质量检查结果），**Mika 兜底**复审 / 异常与争议；**审查通过后，由代码审查机器人自动执行 Squash 合并**（`gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过，合并前提是必需检查全绿且对话已解决；仅 Squash merge、`Required approvals: 0`、auto-merge 已开启），不再需要项目负责人手动 Approve / 合并；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。
 - **分支保护 / 审查规则**：见 [`docs/ci/BRANCH_PROTECTION.md`](docs/ci/BRANCH_PROTECTION.md)（管理员在 GitHub 网页操作的清单、改前 / 改后与步骤；必需检查为 `lint`、`format`、`typecheck`、`test`、`build`、`check-title`）。
 - **接入说明与脚手架契约**：见 [`docs/ci/README.md`](docs/ci/README.md)。
 - **协作约定**：见 [`CONTRIBUTING.md`](CONTRIBUTING.md)（分支命名、提交信息、PR 规范、四项质量检查命令与失败判据、密钥与隐私约束）。

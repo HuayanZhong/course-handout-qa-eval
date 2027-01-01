@@ -5,7 +5,7 @@ PR 标题必须以 issue 编号开头，格式：FOMA-<编号>: <一句话摘要
 但仍建议标题保持同样格式，便于 GitHub 自动关联 issue。
 合并方式：仅 Squash merge；PR 标题将成为 main 上的最终提交标题。
 审查：代码审查机器人（in_review）默认审查，Mika 兜底复审 / 异常与争议处理；
-审查通过且必需检查全绿、对话已解决后，由代码审查机器人自动执行 Squash 合并（gh pr merge <PR号> --squash --auto）；
+审查通过后，由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`（已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过；合并前提是必需检查全绿、对话已解决）；
 实现者不得自行合并 PR。
 -->
 
