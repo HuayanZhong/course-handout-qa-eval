@@ -2,7 +2,7 @@
 
 > **用途**：统一代码审查机器人（`in_review` 终审）与人类审查者（Mika 兜底复审 / 项目负责人 / 领域负责人高风险复核）在 issue 与 PR 上输出审查结论的固定格式。配套规则见 [`docs/review-checklist.md`](review-checklist.md)。
 >
-> **状态**：v0.4（2027-01-01，FOMA-19）：补充「合并前须先 resolve 未解决 review 对话线程」（ruleset `protect-main` 开启 Require conversation resolution，否则 `gh pr merge` 被 `base branch policy prohibits the merge` 拦住）并对齐 `COMMENT` review / `Required approvals: 0` 口径；v0.3（2027-01-01，FOMA-19）：合并口径同步为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；v0.2（2027-01-01，FOMA-13）。固定字段与字段名按 FOMA-12 v2 §3.1「审查摘要模板（固定字段）」与 FOMA-13 分派写入；已对齐各栈 FOMA-13 评论中的审查摘要补充要求（服务端：契约变更改前 / 改后与影响方、数据库回滚或前向修复、列变量名不含值；客户端 / RAG：高风险路径签字项）；同步对象：代码审查机器人 instructions 与 workflow step instructions（智能体优化师）、Mika、小花颜、测试与质量、运维。
+> **状态**：v0.5（2027-01-01，FOMA-22）：处理 PR #11 审查遗留 Should-fix / Nit——§1 规则第 7 条、§2「下一步」字段、§3 模板占位与 §5 示例 A 补齐「仅可 resolve 已修复且复审确认的旧线程；未解决阻塞 / 待作者回应的线程不得自行 resolve，应退回或提示作者处理」；合并结果表述统一为「已执行 `gh pr merge <PR号> --squash --auto`：已合并 / 已启用 auto-merge 等待必需检查通过」；review 记录区分「通过 → `COMMENT`、退回 → `REQUEST_CHANGES`（不可用时回退 `COMMENT`）」；脚手架未就绪的文档 / CI / 配置类 PR 按 `review-checklist.md` §2 / §4.2 未运行口径放行并与「必需检查全绿」消歧；v0.4（2027-01-01，FOMA-19）：补充「合并前须先 resolve 未解决 review 对话线程」（ruleset `protect-main` 开启 Require conversation resolution，否则 `gh pr merge` 被 `base branch policy prohibits the merge` 拦住）并对齐 `COMMENT` review / `Required approvals: 0` 口径；v0.3（2027-01-01，FOMA-19）：合并口径同步为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；v0.2（2027-01-01，FOMA-13）。固定字段与字段名按 FOMA-12 v2 §3.1「审查摘要模板（固定字段）」与 FOMA-13 分派写入；已对齐各栈 FOMA-13 评论中的审查摘要补充要求（服务端：契约变更改前 / 改后与影响方、数据库回滚或前向修复、列变量名不含值；客户端 / RAG：高风险路径签字项）；同步对象：代码审查机器人 instructions 与 workflow step instructions（智能体优化师）、Mika、小花颜、测试与质量、运维。
 >
 > **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`）。
 >
@@ -19,7 +19,7 @@
 4. **四项质量检查**必须逐个写明 `lint / format / type-checks / tests` 的结果（通过 / 失败及失败项）与来源（`CI` / `本地复跑` / `触发重跑` / `书面豁免` / `CI（skipped）`）。
 5. **失败项必须可定位**：带命令、失败用例或 `文件:行号`、错误摘要（脱敏后）；不得只写「测试失败」「lint 不通过」。
 6. **不贴敏感原文**：不粘贴密钥、Token、完整讲义原文、原始日志全文；错误摘要须脱敏。
-7. **自动合并口径**：结论为「通过」且必需检查全绿、review 对话线程全部 resolve 后，已由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）；合并前须先确认无未解决 review 对话线程（ruleset `protect-main` 开启 Require conversation resolution，存在未解决线程时 `gh pr merge` 会被 `base branch policy prohibits the merge` 拦住），须先 Resolve（GitHub 页面 Resolve conversation 或 `gh api graphql resolveReviewThread`；已修复且复审确认的旧线程由机器人 resolve，未解决阻塞 / 待作者回应的线程不得自行 resolve，改退回 `in_progress` 或提示作者处理），因未解决线程被拒时先排查并 resolve 后重试。机器人在 GitHub 的 review 以 `COMMENT` 记录（`Required approvals: 0`，无需负责人 Approve / 手动合并）；实现者不得自行合并 PR，审查者 / 机器人不得修改 issue 范围或流程配置。
+7. **自动合并口径**：结论为「通过」后，由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：必需检查已全绿、review 对话线程全部 resolve 时完成 Squash 合并；尚未全绿时已启用 auto-merge 等待必需检查通过（脚手架未就绪的文档 / CI / 配置类 PR 按 `review-checklist.md` §2 / §4.2 未运行口径放行，须在审查摘要写明「未运行（不适用：脚手架未就绪）」，不得写成「通过」）。合并前须先确认无未解决 review 对话线程（ruleset `protect-main` 开启 Require conversation resolution，存在未解决线程时 `gh pr merge` 会被 `base branch policy prohibits the merge` 拦住），须先 Resolve（GitHub 页面 Resolve conversation 或 `gh api graphql resolveReviewThread`）：**仅可 resolve 已修复且复审确认的旧线程；未解决阻塞 / 待作者回应的线程不得自行 resolve，应退回 `in_progress` 或提示作者处理**；因未解决线程被拒时先排查并 resolve 后重试。机器人在 GitHub 的 review：通过以 `COMMENT` 记录结论，退回以 `REQUEST_CHANGES` 提交（不可用时回退 `COMMENT`）（`Required approvals: 0`，无需负责人 Approve / 手动合并）；实现者不得自行合并 PR，审查者 / 机器人不得修改 issue 范围或流程配置。
 8. **不使用本模板的虚构示例作为真实审查结论**：第 5 节示例中的数据均为虚构占位，仅演示格式。
 9. **风险与变更声明**：涉及 `supabase/migrations/`、RLS、契约、配置 / 环境变量的 PR，必须在「高风险路径升级」写明复核签字状态，并在「未覆盖范围 / 残余风险」写明：契约变更改前 / 改后与影响方、数据库回滚或前向修复方式、环境变量只列变量名不写值、RLS 校验 SQL 执行状态（已执行 / 待执行及步骤）。
 
@@ -39,7 +39,7 @@
 | 豁免 | 是 | 无 / 运维书面豁免的检查项、原因、补跑计划与记录位置（豁免不替代最终通过） | 无 |
 | 未覆盖范围 / 残余风险 | 是 | 未审查的范围、需人工确认的点 | 未运行真实模型联调 |
 | 遗留项 | 是 | Should-fix / Nit 清单（不阻塞合入，记录跟踪） | 无 |
-| 下一步 | 是 | 通过：审查通过后已由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）；如存在未解决 review 对话线程须先 resolve 再合并，并写明线程 resolve 状态；需修改：退回 `in_progress` 并交回小队重派原实现者 | 见第 3 节 |
+| 下一步 | 是 | 通过：审查通过后已执行 `gh pr merge <PR号> --squash --auto`：已合并 / 已启用 auto-merge 等待必需检查通过；合并前须确认无未解决 review 对话线程，仅可 resolve 已修复且复审确认的旧线程，未解决阻塞 / 待作者回应的线程不得自行 resolve，应退回或提示作者处理，并写明线程 resolve 状态；脚手架未就绪的文档 / CI / 配置类 PR 按 `review-checklist.md` §2 / §4.2 未运行口径放行；需修改：退回 `in_progress` 并交回小队重派原实现者 | 见第 3 节 |
 
 ## 3. 正文模板（复制使用）
 
@@ -88,7 +88,7 @@
 
 ### 下一步
 
-- <通过：审查通过后已由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）；如存在未解决 review 对话线程，须先 resolve（GitHub 页面 Resolve conversation 或 `gh api graphql resolveReviewThread`）再自动合并，并写明线程 resolve 状态。>
+- <通过：审查通过后已执行 `gh pr merge <PR号> --squash --auto`：已合并 / 已启用 auto-merge 等待必需检查通过（脚手架未就绪的文档 / CI / 配置类 PR 按 `review-checklist.md` §2 / §4.2 未运行口径放行）；合并前须确认无未解决 review 对话线程：存在未解决线程时须先 resolve（GitHub 页面 Resolve conversation 或 `gh api graphql resolveReviewThread`）——仅可 resolve 已修复且复审确认的旧线程，未解决阻塞 / 待作者回应的线程不得自行 resolve，应退回 `in_progress` 或提示作者处理；写明线程 resolve 状态。>
 - <需修改：已退回 in_progress，交回小队（由首领重派原实现者）按阻塞项清单修改后重新提交审查。>
 ```
 
@@ -163,7 +163,7 @@
 
 ### 下一步
 
-- 审查通过后已由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）；未解决 review 对话线程 0 条。
+- 审查通过后已执行 `gh pr merge <PR号> --squash --auto`：已合并（脚手架未就绪，必需检查 skipped，按 `review-checklist.md` §2 / §4.2 未运行口径放行）/ 已启用 auto-merge 等待必需检查通过；未解决 review 对话线程 0 条。
 ```
 
 ### 示例 B：代码类 PR（含失败项，需修改）
