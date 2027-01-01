@@ -1,0 +1,24 @@
+{
+  "name": "@handout/deterministic",
+  "version": "0.0.0",
+  "private": true,
+  "description": "纯确定性能力（DET-PKG）：切分 / 建模 / 定位 / 融合 / 指标 / 归因 / 快照比对",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@handout/contracts": "workspace:*"
+  }
+}

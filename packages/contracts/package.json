@@ -1,0 +1,28 @@
+{
+  "name": "@handout/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "契约单一事实来源：Zod schema、类型、错误码与 outcome 枚举",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./ipc": {
+      "types": "./src/ipc/index.ts",
+      "default": "./dist/ipc/index.js"
+    }
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}
