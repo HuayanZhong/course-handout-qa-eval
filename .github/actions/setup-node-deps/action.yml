@@ -1,0 +1,55 @@
+name: Setup Node.js and dependencies
+description: >-
+  Install the pinned Node.js version, restore dependency and Turborepo caches,
+  and install locked dependencies with pnpm or npm. Expects the repository to
+  be checked out already.
+
+inputs:
+  node-version:
+    description: Node.js version (from .nvmrc or the CI default)
+    required: true
+  package-manager:
+    description: Package manager detected from the lockfile (pnpm or npm)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        # actions/setup-node only caches npm natively; pnpm is cached below.
+        cache: ${{ inputs.package-manager == 'npm' && 'npm' || '' }}
+
+    - name: Enable Corepack (pnpm)
+      if: ${{ inputs.package-manager == 'pnpm' }}
+      shell: bash
+      run: corepack enable
+
+    - name: Cache pnpm store
+      if: ${{ inputs.package-manager == 'pnpm' }}
+      uses: actions/cache@v4
+      with:
+        path: ~/.local/share/pnpm/store
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-${{ runner.os }}-
+
+    - name: Install dependencies (pnpm)
+      if: ${{ inputs.package-manager == 'pnpm' }}
+      shell: bash
+      run: pnpm install --frozen-lockfile --prefer-offline
+
+    - name: Install dependencies (npm)
+      if: ${{ inputs.package-manager == 'npm' }}
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - name: Cache Turborepo local cache
+      uses: actions/cache@v4
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ inputs.package-manager }}-${{ hashFiles('turbo.json', 'pnpm-lock.yaml', 'package-lock.json') }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ inputs.package-manager }}-

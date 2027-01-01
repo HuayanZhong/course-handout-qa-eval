@@ -1,0 +1,45 @@
+name: PR Title
+
+# Enforces the project convention that a PR references its issue either in
+# the title ("FOMA-<number>: <summary>") or in the branch name ("FOMA-<number>"
+# anywhere in the head branch). Runs without npm dependencies so it works from
+# the first PR, before the application scaffold exists.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check-title:
+    name: check-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate PR title or branch references an issue
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$PR_TITLE" =~ ^FOMA-[0-9]+(:|：)[[:space:]]*[^[:space:]].*$ ]]; then
+            echo "OK: PR title references an issue — $PR_TITLE"
+            exit 0
+          fi
+
+          if [[ "$HEAD_REF" =~ FOMA-[0-9]+ ]]; then
+            echo "OK: branch name references an issue — $HEAD_REF"
+            echo "::notice::Convention: prefer starting the PR title with 'FOMA-<number>: ' (e.g. 'FOMA-12: ...'). Branch check passed."
+            exit 0
+          fi
+
+          echo "::error::PR title must start with 'FOMA-<number>: ' (e.g. 'FOMA-10: 仓库工程基建与 CI 流水线') or the branch name must contain 'FOMA-<number>'."
+          echo "Current title : $PR_TITLE"
+          echo "Current branch: $HEAD_REF"
+          echo "See CONTRIBUTING.md for the PR conventions."
+          exit 1
