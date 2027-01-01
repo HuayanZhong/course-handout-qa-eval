@@ -1,6 +1,6 @@
 # 术语表（Glossary）
 
-- 版本：v1.1（定稿日期 2027-01-01；并入 `docs/architecture/` 时按首领 2027-01-01「架构师复核意见采纳与定稿口径更正」更新 6 处；v1.1 为图源复核修正：在线 / 评测批次校验记录口径（首领选定 A）、阶段/环节编号口径、`SYNC` 一义化、节点简称登记与批次主标识统一）
+- 版本：v1.2（定稿日期 2027-01-01；v1.2 为 FOMA-14 可读版定稿口径同步：Supabase Auth、Next.js 本机服务 + Route Handlers BFF、MikroORM、Electron Forge、Node 26、oxlint + oxfmt、Supabase 服务清单（Auth Hook / RPC / Storage / Realtime / pgmq / pg_cron / Logs & Advisors / CLI）入表；§3.1 改为「骨架级节点简称登记」、新增 §3.2「可读版主图 Mermaid id 登记」）
 - 所有权：文档与论文维护；任何新增、改名或废弃须经架构决议并在本表登记，未登记名称不得进入图、文档、论文与代码标识。
 - 使用约定：
   1. 一物一名：同一概念只使用本表「中文主名」；禁用词列出的写法不得出现在图、正文与接口命名中。
@@ -87,9 +87,10 @@
 | 数据集与配置管理（支撑域 A） | Dataset & Configuration Management | `DS-CFG` | 支撑域 A | — | P-模块6；D1-业务 |
 | 系统集成与隐私保护（支撑域 B） | Integration & Privacy Protection | `PRIV` | 横切支撑域 B：本地工作区、按需同步（可关闭）、凭据与日志边界 | — | P-模块7 |
 
-### 3.1 节点简称登记（图内 Mermaid id 与显示简称）
+### 3.1 骨架级节点简称登记（稳定简称，供 decisions / DD / 详细设计引用）
 
-> 跨文档引用的稳定简称以本表为准；`SYNC` 只指业务图「按需同步（可关闭）」节点，技术图同步协调器只用 `SYNC-COORD`；`DS-CFG` 只指支撑域 A，评测集版本节点用 `eval_dataset_version` / 图内 id `DS`。
+> 跨文档引用的稳定简称以本表为准。FOMA-14 可读版定稿后，以下骨架版节点 id 不再出现在两张主图中（主图 Mermaid id 见 §3.2），但作为稳定简称继续供 `decisions.md` / `deferred-design.md` 与详细设计交叉引用；其中 `AUTH` 在可读版主图指 Supabase Auth（骨架版 `AUTH` 指请求级身份校验，现由 NestJS 校验 Supabase JWT 承担，见 §3.2 / §7）。
+> `SYNC` 只指业务「按需同步（可关闭）」节点，技术图同步协调器只用 `SYNC-COORD`；`DS-CFG` 只指支撑域 A，评测集版本节点用 `eval_dataset_version` / 图内 id `DS`。
 
 | 显示简称 | 图内 Mermaid id | 所在图 | 对应术语 / 说明 |
 |---|---|---|---|
@@ -150,6 +151,21 @@
 | ENG-DELIVERY | `ENG` | 技术图 | 工程与交付层 Engineering & Delivery Layer |
 | SYNC-HINT | `SYNCHINT` | 技术图 · 状态机子图 | 同步关闭 / 未同步 / 索引未 ready 的提示节点 |
 | S0 / G1 / G2 / V1 / V2 / DEL / OK1–OK3 / NC1 / NC2 / ERR / VREC | 同左 | 技术图 · 状态机子图 | 状态机子图局部 id（不作跨文档稳定简称） |
+
+### 3.2 可读版主图 Mermaid id 登记（FOMA-14，v1.2 新增）
+
+| 图内 Mermaid id | 所在图 | 节点 / 含义 |
+|---|---|---|
+| WHO / T / R | 业务图（可读版 v0.1） | 谁在用：教师 `T` / 教研人员 `R` |
+| QA / C1–C8 / NC | 业务图（可读版 v0.1） | 核心闭环（日常问答）步骤：导入讲义 → 解析并建立结构 → 校正结构 → 切分片段 → 按需同步并建立索引 → 检索并生成带引用的回答 → 校验引用 → 核对引用原文；`NC` 讲义未覆盖 |
+| EV / E1–E6 | 业务图（可读版 v0.1） | 评测闭环（评测与实验）步骤：建评测集 → 固化配置 → 跑评测批次 → 评估引用质量 → 查看分析报告 → 调整后再评测 |
+| SUP / P1–P3 | 业务图（可读版 v0.1） | 支撑能力：数据集与配置管理 `P1`、隐私与同步保护 `P2`、质量与可追溯 `P3` |
+| FE / UI / ECH | 技术图（可读版 v2 定稿） | 前端层：界面（Next.js 页面 + Shadcn UI + Tailwind CSS）、图表（ECharts） |
+| DESK / BFF / IPC / MAIN / PARSE / LWS | 技术图（可读版 v2 定稿） | 桌面端（本地边界）：本机 Next.js 服务 Route Handlers BFF、受控 IPC、Electron 主进程、文档解析、本地工作区 |
+| BE / API | 技术图（可读版 v2 定稿） | 后端服务层：NestJS + Zod + MikroORM |
+| AI / LC / DS / EMB / RR | 技术图（可读版 v2 定稿） | AI / RAG 层（模型环节，仅服务端调用）：LangChain.js、DeepSeek、BGE-M3、bge-reranker-v2-m3（可选） |
+| DATA / AUTH / PG / VEC / FTS / RPC / STORAGE / RT / QUEUE / VAULT | 技术图（可读版 v2 定稿） | 数据与云服务层（Supabase 云端托管）：`AUTH` Supabase Auth、`PG` PostgreSQL + RLS、`VEC` pgvector HNSW、`FTS` 全文检索 GIN、`RPC` RPC / Database Functions、`STORAGE` Storage、`RT` Realtime、`QUEUE` Queues（pgmq）+ Cron（pg_cron）、`VAULT` Vault |
+| ENG / ENG1 / ENG2 / TS / NODE / PNPM / TURBO / OXC / TEST / CI / FORGE / CLI / OBS | 技术图（可读版 v2 定稿） | 工程化与工具：TypeScript、Node.js 26、pnpm、Turborepo、oxc（oxlint + oxfmt）、Vitest + Playwright、GitHub Actions CI、Electron Forge、Supabase CLI、Supabase Logs & Advisors |
 
 ## 4. 校验、规则与降级出口
 
@@ -226,25 +242,27 @@
 
 | 中文主名 | 英文名 | 稳定简称/代码标识 | 定义 | 易混/禁用词 | 来源 |
 |---|---|---|---|---|---|
-| 信任域 A（本地） | Trust Domain A (Local) | `TRUST-A` | 本地工作区所在信任域：原始讲义、解析中间结果、片段、校正记录、导出产物、同步状态、评测集／配置本地草稿与已同步记录缓存 | — | D1-技术；D3-复核 |
-| 信任域 B（云端） | Trust Domain B (Cloud) | `TRUST-B` | NestJS + Supabase（受管云数据服务）所在云端信任域 | — | D1-技术；D3-复核 |
-| 出域点（同步 / 模型调用） | Egress Point (Sync / Model Call) | `EGRESS-SYNC`、`EGRESS-MODEL` | 两处数据出域：① `EGRESS-SYNC` 按需同步（同步开关门控本地解析产物出域及依赖云端的能力）；② `EGRESS-MODEL` 模型调用出域——发送问题文本、提示词、检索候选（重排）、片段与结论／引用原文（支持度／忠实度评判）；DeepSeek 为第三方 API（确定出域点）；BGE-M3／重排部署形态（信任域 B 自部署 vs 托管 API）留详细设计，走托管 API 同属第二出域点 | 渲染进程 → NestJS 业务 API 属受鉴权约束的业务通路，不属同步数据出域；模型调用不等同于出域到 Supabase | D1-技术；D3-复核 |
-| Electron 主进程 | Electron Main Process | `MAIN` | 唯一本地权限持有者：导入与文件服务、解析工作单元、结构建模与人工校正、共享确定性包（本地部分）、本地工作区、同步协调器、凭据适配器 | 不简称「后端」 | D1-技术；D3-复核 |
+| 信任域 A（本地） | Trust Domain A (Local) | `TRUST-A` | 本地边界：界面渲染进程（sandbox、无 Node / 文件权限）、本机 Next.js 服务（App Router + Route Handlers BFF，本机 Node 运行时，随 Electron 运行、不单独部署）、Preload / 受控 IPC、Electron 主进程、本地工作区（原始讲义、解析中间结果、片段、校正记录、导出产物、同步状态、评测集／配置本地草稿与已同步记录缓存）与系统凭据库（本地凭据，如有） | — | D1-技术；D3-复核；FOMA-14 |
+| 信任域 B（云端） | Trust Domain B (Cloud) | `TRUST-B` | NestJS + Supabase（受管云服务：PostgreSQL + pgvector、Auth、Vault、Storage、Realtime、Queues、Cron、RPC 等）所在云端信任域 | — | D1-技术；D3-复核；FOMA-14 |
+| 出域点（同步 / 模型调用） | Egress Point (Sync / Model Call) | `EGRESS-SYNC`、`EGRESS-MODEL` | 两处数据出域：① `EGRESS-SYNC` 按需同步（同步开关门控本地解析产物出域及依赖云端的能力；主进程经本机 BFF → HTTPS REST API → NestJS 推送变更集）；② `EGRESS-MODEL` 模型调用出域——发送问题文本、提示词、检索候选（重排）、片段与结论／引用原文（支持度／忠实度评判）；DeepSeek 为第三方 API（确定出域点）；BGE-M3／重排部署形态（信任域 B 自部署 vs 托管 API）留详细设计，走托管 API 同属第二出域点 | 本机 BFF → NestJS 业务 API 属受鉴权约束的业务通路，不属同步数据出域；模型调用不等同于出域到 Supabase | D1-技术；D3-复核；FOMA-14 |
+| 本机 Next.js 服务（BFF） | Local Next.js Server (BFF, Route Handlers) | `BFF` | 随 Electron 在本机运行（本地边界、不单独部署）：承载界面、统一转发界面与主进程的后端请求到 NestJS（HTTPS REST API + Supabase JWT）、管理 Supabase Auth 会话（`supabase-js` + `@supabase/ssr`，publishable key）、订阅 Realtime 私有频道并转 SSE 给界面 | 不做模型调用；不持 secret key；渲染进程不直连任何 Supabase 服务 | FOMA-14；负责人 Q1 / Q2 答复 |
+| Electron 主进程 | Electron Main Process | `MAIN` | 唯一本地权限持有者：本地文件导入、解析工作单元、结构建模与人工校正、共享确定性包（本地部分）、本地工作区、同步协调器（按需同步经本机 BFF 转发）、凭据适配器 | 不简称「后端」 | D1-技术；D3-复核；FOMA-14 |
 | preload 受控桥 | Preload Bridge (contextBridge) | `PRELOAD` | 领域级白名单方法，不暴露 raw ipcRenderer、通用 fs、任意路径 | 与「受控 IPC」区分（桥 vs 通道机制） | 客户端意见；D1-技术 |
 | 受控 IPC | Controlled IPC | `IPC` | 渲染进程 → preload → 主进程的受控调用机制：分域白名单通道 + Zod 契约 + 统一结果封装 | — | P-技术栈；D1-技术 |
-| 渲染进程 | Renderer Process | `RENDERER` | Next.js 静态导出 + Shadcn UI + ECharts；sandbox、无 Node；经 HTTPS 直连 NestJS，不直连 Supabase | — | D1-技术 |
-| Next.js（静态导出） | Next.js (Static Export) | `NEXT` | 渲染进程前端框架 | — | D1-技术；D1-业务 |
+| 渲染进程 | Renderer Process | `RENDERER` | Next.js 页面（App Router）+ Shadcn UI + Tailwind CSS + ECharts；sandbox、无 Node / 文件权限；经本地同源请求调用本机 BFF，不直连任何 Supabase 服务（数据库、Storage、Auth、Realtime 均不直连） | 不再使用「Next.js 静态导出 / 渲染进程直连 NestJS」旧口径 | D1-技术；FOMA-14 |
+| Next.js（App Router，本机服务） | Next.js (App Router, Local Server) | `NEXT` | 前端框架 + 本机 BFF 载体：Next.js 页面（App Router）+ Route Handlers 做 BFF 转发；随 Electron 在本机运行（本地边界、不单独部署） | 不再写「静态导出」；旧口径 `NEXT` 静态导出归档 | D1-技术；FOMA-14 |
 | Shadcn UI | Shadcn UI | `SHADCN` | 界面组件库 | — | P-技术栈 |
+| Tailwind CSS | Tailwind CSS | `TAILWIND` | 样式基础（与 Shadcn UI 配合） | — | FOMA-14；负责人技术栈口径 |
 | ECharts | ECharts | `ECHARTS` | 图表渲染；PNG／CSV 客户端导出，PDF 经主进程 printToPDF 另存；指标口径与聚合不在客户端重复实现 | — | P-技术栈；D1-技术 |
 | 本地工作区 | Local Workspace | `WORKSPACE` | 主进程独占：原始讲义、解析中间结果、规范化正文段落序列、片段、校正记录、导出产物、同步状态，并增列「评测集／配置本地草稿、已同步问答／校验／评测记录的本地缓存」（支撑 R3 离线定位校验与统计） | — | P-模块7；D1-技术；D3-复核 |
 | 解析工作单元 | Parse Worker | `PARSE-WORKER` | 主进程内运行 pdfjs-dist、mammoth、officeparser | 服务端不解析原始文件 | D1-技术；客户端意见 |
-| 同步协调器 | Sync Coordinator | `SYNC-COORD` | 主进程内：持同步开关权威状态（默认关闭）、维护待同步变更集、推送／重试／回写同步状态；开关关闭时不发起任何同步请求 | — | D1-技术；客户端意见；D3-复核 |
-| 凭据适配器 | Credential Adapter | `CRED-ADAPTER` | 主进程内访问系统凭据库；refresh 凭据只存系统凭据库 | — | D1-技术；D2-鉴权 |
-| 系统凭据库 | OS Credential Store | `CRED-STORE` | 本地凭据存储（刷新凭据等本地凭据）；Supabase 服务凭据与模型 API Key 只存 Supabase Vault／服务端运行时，不进本地工作区、渲染进程、日志与代码 | 与 Supabase Vault 分列 | P-模块7；D1-技术；D3-复核 |
-| 访问令牌 | Access Token | `access_token` | 渲染进程仅内存持有、短时有效，经受控 IPC 按需获取 | 与刷新凭据区分 | D2-鉴权 |
-| 刷新凭据 | Refresh Credential | `refresh_credential` | 仅存主进程系统凭据库，用于刷新访问令牌；401 时经 IPC 刷新后重试一次 | 不进渲染进程、不进日志 | D2-鉴权 |
-| 接入层 | Access Layer | `ACCESS` | NestJS 接入层：请求级身份校验、Zod 校验、日志脱敏拦截器、统一异常／降级响应、服务状态检查、业务 trace | — | D1-技术 |
-| 请求级身份校验 | Request-level Authentication | `AUTH` | 统一 Bearer JWT → userId／workspaceId；服务端只认 JWT，不信任客户端自报身份；CORS 仅桌面端应用源、仅 HTTPS；workspace 成员／邀请留详细设计 | 与 RLS 并列两道防线 | P-模块7；D1-技术；D2-鉴权；D3-复核 |
+| 同步协调器 | Sync Coordinator | `SYNC-COORD` | 主进程内：持同步开关权威状态（默认关闭）、维护待同步变更集、经本机 BFF 推送／重试／回写同步状态；开关关闭时不发起任何同步请求 | — | D1-技术；客户端意见；D3-复核；FOMA-14 |
+| 凭据适配器 | Credential Adapter | `CRED-ADAPTER` | 主进程内访问本机系统凭据库（仅本地凭据，如有）；Supabase Auth 会话由本机 BFF 经 `@supabase/ssr` 管理，不再由主进程保存 refresh 凭据 | — | D1-技术；FOMA-14 |
+| 系统凭据库 | OS Credential Store | `CRED-STORE` | 本地凭据存储（仅本地凭据，如有）；Supabase Auth 会话由 BFF 服务端管理，Supabase secret key 与模型 API Key 只存 Supabase Vault／服务端运行时，不进本地工作区、渲染进程、日志与代码 | 与 Supabase Vault 分列 | P-模块7；D1-技术；D3-复核；FOMA-14 |
+| 访问令牌 | Access Token | `access_token` | Supabase Auth 签发的 JWT access token（非对称签名）；BFF 转发业务请求时携带，NestJS 经 JWKS / getClaims 校验；不下发至渲染进程页面脚本 | 与刷新凭据区分；旧「access token 仅内存、经受控 IPC 按需获取」口径已废弃 | D2-鉴权；FOMA-14 |
+| 刷新凭据 | Refresh Credential | `refresh_credential` | Supabase Auth 签发的 refresh token（凭据）；由本机 Next.js BFF 经 `@supabase/ssr` / `supabase-js` 管理会话与刷新，不下发至渲染进程页面脚本、不进日志 | 旧「仅存主进程系统凭据库、401 经 IPC 刷新」口径已废弃 | D2-鉴权；FOMA-14 |
+| 接入层 | Access Layer | `ACCESS` | NestJS 接入层：校验 Supabase JWT（JWKS / getClaims）、Zod 校验、日志脱敏拦截器、统一异常／降级响应、服务状态检查、业务 trace | — | D1-技术；FOMA-14 |
+| 请求级身份校验 | Request-level Authentication | `JWT-VERIFY`（可读版主图并入 `API`；骨架版 id `AUTH` 已归档） | NestJS 校验 Supabase Auth 签发的 JWT（JWKS / getClaims）→ userId／workspaceId／角色 claims；服务端只认 JWT，不信任客户端自报身份；workspace 成员／邀请留详细设计 | 与 RLS 并列两道防线；可读版主图 `AUTH` 指 Supabase Auth（§3.2） | P-模块7；D1-技术；D2-鉴权；D3-复核；FOMA-14 |
 | Zod 校验 | Zod Validation | `ZOD` | 四处：API 入参、模型结构化输出、数据集导入、启动期配置；schema 与类型在共享 `contracts` 包同源（IPC 入出参亦复用） | — | D1-技术；D3-复核 |
 | 日志脱敏拦截器 | Log Redaction Interceptor | `LOG-MASK` | 横切所有请求；运行日志只记脱敏元数据，不含密钥与讲义正文 | — | D1-技术 |
 | 统一异常／降级响应 | Unified Error / Degradation Response | `ERR-RESP` | 统一错误码与降级响应；如 `HANDOUT_NOT_SYNCED`、`INDEX_NOT_READY` | 完整错误码枚举留详细设计 | D1-技术；D2-批次 |
@@ -274,17 +292,35 @@
 | DeepSeek | DeepSeek | `DEEPSEEK` | 默认大模型，OpenAI 兼容接口；第三方 API（确定出域点） | — | P-技术栈；D3-复核 |
 | BGE-M3 | BGE-M3 | `BGE-M3` | 向量模型，1024 维；部署形态（信任域 B 自部署 vs 托管 API）留详细设计，托管 API 同属第二出域点 | — | P-技术栈；D3-复核 |
 | bge-reranker-v2-m3 | bge-reranker-v2-m3 | `RERANKER` | 可选重排模型；部署形态留详细设计，托管 API 同属第二出域点 | — | P-技术栈；D3-复核 |
-| 全栈 TypeScript | Full-stack TypeScript | `TYPESCRIPT` | 全栈语言；工程化内容以图注标注，不占架构主层 | — | P-技术栈 |
-| 工程与交付层 | Engineering & Delivery Layer | `ENG-DELIVERY` | 图注／底栏：Turborepo monorepo、`packages/contracts`、共享确定性包、electron-builder | 不占架构主层 | D1-技术；D3-复核 |
+| 全栈 TypeScript | Full-stack TypeScript | `TYPESCRIPT` | 全栈语言；工程化内容以图注标注，不占业务主链路 | — | P-技术栈 |
+| 工程化与工具 | Engineering & Tooling | `ENG-DELIVERY` | 贯穿各层、不占业务主链路：TypeScript、Node.js 26（按 `.nvmrc`）、pnpm、Turborepo monorepo、oxc（oxlint + oxfmt）、Vitest + Playwright、GitHub Actions CI、Electron Forge、Supabase CLI、Supabase Logs & Advisors；`packages/contracts`、共享确定性包 `@handout/deterministic`（DET-PKG） | 不占架构主层；不做部署 / CD | D1-技术；D3-复核；FOMA-14 |
 | Turborepo | Turborepo | `TURBOREPO` | monorepo 任务编排（共享确定性包、contracts 包） | 同上 | 草案；D1-技术 |
-| electron-builder | electron-builder | `ELECTRON-BUILDER` | 桌面端打包 | 同上 | P-技术栈 |
+| Node.js 26 | Node.js 26 | `NODE26` | 运行时版本，按仓库 `.nvmrc`（26）定稿；README / CONTRIBUTING / docs/ci 的旧 22 口径由 FOMA-15 同步 | 不再写「版本待确认」 | FOMA-14；负责人确认 |
+| pnpm | pnpm | `PNPM` | 包管理 | — | FOMA-14；负责人确认 |
+| oxc（oxlint + oxfmt） | oxc (oxlint + oxfmt) | `OXC` | Lint（`oxlint`）与格式化（`oxfmt`）；替代旧 ESLint + Prettier 口径 | 不再写 ESLint + Prettier 为实现选型 | FOMA-14；负责人确认 |
+| Vitest | Vitest | `VITEST` | 单元 / 集成测试框架 | — | FOMA-14；负责人确认 |
+| Playwright | Playwright | `PLAYWRIGHT` | E2E 测试（Electron E2E） | — | FOMA-14；负责人确认 |
+| Electron Forge | Electron Forge | `FORGE` | 桌面应用打包（替代旧 electron-builder 口径） | 弃用 electron-builder | FOMA-14；负责人确认 |
+| MikroORM | MikroORM | `MIKROORM` | NestJS + PostgreSQL / Supabase 的 ORM（`@mikro-orm/core` / `@mikro-orm/nestjs` / `@mikro-orm/postgresql`）；NestJS 经 MikroORM 直连 Postgres | 不向前端暴露 PostgREST / Data API | FOMA-14；负责人确认 |
+| Supabase CLI | Supabase CLI | `SUPABASE-CLI` | 本地开发栈（`supabase start`）、迁移生成、类型生成（`gen types`）；不做 `db push` 类自动上线 / CD；迁移走 `supabase/migrations/` 只前进不回改 | — | FOMA-14；Q-29 |
+| Supabase Logs & Advisors | Supabase Logs & Advisors | `OBS` | Dashboard Logs（API / Postgres / Auth / Storage / Realtime）+ Advisors（RLS、索引、函数 `search_path` 建议）；用于排障与安全检查，不替代应用脱敏日志 | 严禁讲义正文 / 提示词 / 密钥进日志 | FOMA-14；Q-29 |
 | contracts 共享包 | Contracts Package | `contracts`（`packages/contracts`） | Zod schema 与类型的单一事实来源：API 入参、模型结构化输出、数据集导入、IPC 入出参、启动期配置共用；统一错误／降级码枚举并入其中 | — | 定稿；D2-批次；D3-复核 |
 
 ## 8. 数据、检索与安全
 
 | 中文主名 | 英文名 | 稳定简称/代码标识 | 定义 | 易混/禁用词 | 来源 |
 |---|---|---|---|---|---|
-| Supabase PostgreSQL + pgvector | Supabase PostgreSQL + pgvector | `SUPA` | 云端数据层（信任域 B 内的受管云数据服务）：业务表、向量、全文索引 | 不是自建内网 | P-技术栈；D3-复核 |
+| Supabase PostgreSQL + pgvector | Supabase PostgreSQL + pgvector | `SUPA`（技术图 `PG` / `VEC` / `FTS`） | 云端托管数据层（信任域 B 内的受管云服务）：PostgreSQL 业务表 + RLS、pgvector HNSW 向量索引、全文检索（tsvector + GIN） | 不是自建内网；不向前端暴露 PostgREST / Data API | P-技术栈；D3-复核；FOMA-14 |
+| Supabase Auth | Supabase Auth | `SUPABASE-AUTH`（技术图 id `AUTH`） | 唯一认证入口：注册登录、签发 / 刷新 JWT（access token + refresh token，非对称签名）；BFF 经 `@supabase/ssr` / `supabase-js` 管会话与刷新；NestJS 经 JWKS / getClaims 校验 | 取代自研「统一 Bearer JWT（access token 仅内存 / refresh 仅主进程）」方案；不使用旧 anon / service_role key | FOMA-14；负责人口径 |
+| Custom Access Token Hook | Custom Access Token Hook（自定义 claims） | `CLAIMS-HOOK` | 签发 JWT 时注入 `workspace_ids`、角色等自定义 claims，供 RLS 与 NestJS 请求级校验共用；claims 来源限 `workspace_members` / `raw_app_meta_data`，**不得用 `user_metadata`**；hook 函数只授权 `supabase_auth_admin`，撤销 anon / authenticated / public 权限 | claims 不放密钥、不放大段个人信息 | FOMA-14；Q-29 |
+| publishable key / secret key | Publishable Key / Secret Key | `publishable_key`、`secret_key` | Supabase 新版 API Key：publishable key 用于 BFF 客户端（Auth 会话），secret key 仅服务端（NestJS / 服务器运行时）；旧 `anon` / `service_role` key 不再使用（官方计划 2027 年初弃用） | secret key 不进渲染进程、日志、代码与本地工作区 | FOMA-14；负责人口径 |
+| Postgres RPC / Database Functions | Postgres RPC / Database Functions | `RPC` | 混合检索候选召回（`match_chunks_vector` / `match_chunks_fts`）+ 评测 sum / count 聚合；一律 `SECURITY INVOKER` + 固定 `search_path`，不经 PostgREST 暴露；RRF 融合、重排打分、指标统计、引用定位校验仍在 `@handout/deterministic` TS 包（不双实现） | 不在 SQL 里再实现一份确定性逻辑；不经 Data API 暴露 | FOMA-14；Q-29 |
+| Supabase Storage | Supabase Storage | `STORAGE` | 私有桶存报告导出产物（PNG / CSV / PDF）与非敏感共享文件（含用户主动导入、经服务端校验不含原始讲义本体的评测集 CSV / JSON 原件）；Storage RLS + 短时签名 URL；含引文先由服务端脱敏；仅服务端写入、不提供通用上传接口 | **绝不上传原始讲义文件、原始版面 / 坐标、解析临时文件、片段原文**；同步关闭零上传 | FOMA-14；Q-29 |
+| Supabase Realtime | Supabase Realtime | `RT` | 私有频道 Broadcast 推送评测批次进度 / 同步状态（只读通知，只推计数状态，不推问题、答案、讲义原文）；由 BFF 服务端以用户 JWT 订阅后转 SSE 给界面；不可用时降级轮询 / 手动刷新；不承载问答流式输出 | `realtime.messages` 按 workspace + topic 写 RLS | FOMA-14；Q-29 |
+| Supabase Queues（pgmq） | Supabase Queues (pgmq) | `QUEUE` | 评测批次与索引重建的持久队列（至少一次投递、可见性超时、归档）；NestJS `ExperimentModule` / `IndexModule` 为唯一消费者；批次记录与入队同事务；幂等键 `(batch_id, item_id)`；在线问答与同步写入不走队列 | pgmq 相关 schema 不对 anon / authenticated 开放；不做模型调用 | FOMA-14；Q-29 |
+| Supabase Cron（pg_cron） | Supabase Cron (pg_cron) | `CRON`（技术图与 pgmq 合并节点 `QUEUE`） | 库内定时维护：过期业务 trace / 导出产物 / 幂等键清理、超时 `pendingIndex` 扫描、汇总刷新 | 不做业务评测调度、不隐式触发评测、不发外部 HTTP、不调模型 | FOMA-14；Q-29 |
+| PostgREST / Data API | PostgREST / Data API | —（不采用） | 不向前端暴露业务表 Data API；NestJS 用 MikroORM 直连 Postgres 并调用函数 | 唯一数据访问入口为 NestJS（BFF 转发业务请求） | FOMA-14；Q-29 |
+| Edge Functions | Edge Functions | —（本期不采用） | 本期不用于承载业务：避免在 NestJS 主服务外出现第二个服务端入口；后续如出现真实 webhook 场景再由负责人指定后评估 | 不采用 | FOMA-14；Q-29 |
 | 向量索引（HNSW） | HNSW Vector Index | `PGVEC` | pgvector HNSW 索引；参数与距离函数（cosine）留详细设计 | — | P-技术栈；D1-技术 |
 | 全文检索（GIN + tsvector） | Full-text Search (GIN + tsvector) | `FTS` | 入库时确定性预分词写入 tsvector 列 + GIN 索引，检索用 simple 字典 + ts_rank；Index 与 Retrieval 共用同一分词器及同一锁定版本 | 具体分词器（bigram vs 词典）与权重留详细设计 | P-技术栈；D1-技术；D3-复核 |
 | 预分词 | Pre-tokenization | `pre_tokenization` | 入库与查询侧使用同一分词器、同一版本做确定性预分词 | 不能入库一种、查询走库默认解析器 | D1-技术；RAG／服务端意见 |
@@ -327,3 +363,5 @@
 | T10 | 其余客户端术语 | 接受入表：解析工作单元 Parse Worker、Preload 桥 Preload Bridge、受控 IPC Controlled IPC、结构树 Structure Tree、同步状态 Sync Status；界面名不列入术语表（见 `tech-stack-architecture.md` 节点说明） | 业务架构图不出现实现词与界面细节。 |
 
 **2027-01-01 首领确认更正与复核补充**：新增术语 **规范化正文段落序列 Normalized Paragraph Sequence**（代码标识 `normalized_paragraph_sequence`）；复核「评测批次」为唯一主名、对象主名用「实验」、「评测实验」不作独立主名；并入 `docs/architecture/` 时已按首领「架构师复核意见采纳与定稿口径更正」更新 R1、R2、引用校验、支持度判定、共享确定性包、本地工作区、出域点、按需同步与 R3（来源代号 `D3-复核`）。
+
+**2027-01-01 FOMA-14 可读版定稿口径同步（v1.2）**：认证由自研 Bearer JWT 改为 **Supabase Auth**（BFF 经 `@supabase/ssr` / `supabase-js` 管会话与刷新，NestJS 经 JWKS / getClaims 校验；publishable key 客户端 / secret key 仅服务端；旧 anon / service_role key 与「access token 仅内存 / refresh 仅主进程」口径废弃）；前端由「Next.js 静态导出」改为 **Next.js App Router 本机服务 + Route Handlers BFF**（随 Electron 本地运行、不单独部署；界面与主进程请求统一经本机 BFF → HTTPS REST API → NestJS）；后端补 **MikroORM**；桌面打包由 electron-builder 改为 **Electron Forge**；Node 26、pnpm、oxc（oxlint + oxfmt）、Vitest + Playwright 入表；Supabase 服务清单（Auth + Custom Access Token Hook、RPC、Storage、Realtime、Queues / pgmq、Cron / pg_cron、Logs & Advisors、CLI）入表，**Edge Functions 本期不采用、不向前端暴露 PostgREST / Data API**；§3.1 骨架版节点 id 保留为跨文档稳定简称，可读版主图 id 见 §3.2（来源代号：FOMA-14 / Q-29 / Q-30）。

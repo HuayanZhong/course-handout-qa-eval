@@ -1,8 +1,8 @@
 # 架构决策与议题记录（Decisions）
 
-- 状态：定稿 v1.1（骨架级；v1.1 为图源复核修正：术语 / 简称 / 编号口径 / 校验记录粒度与在线支持度口径，骨架结论不变）
-- 定稿人：小花颜（首领）
-- 定稿日期：2027-01-01（含同日两次首领口径更正：同步载荷/模块/鉴权/批次校验更正；架构师复核意见采纳更正）
+- 状态：v1.2（2027-01-01；FOMA-14 可读版定稿并同步技术栈旧口径：Electron Forge、Next.js 本机服务 + Route Handlers BFF、Supabase Auth 取代自研 Bearer JWT、MikroORM、Node 26、oxlint + oxfmt、Supabase 服务清单；新增 Q-29 / Q-30）
+- 定稿人：小花颜（首领）；项目负责人确认技术栈口径与可读版定稿（2027-01-01，FOMA-14）
+- 定稿日期：2027-01-01（含同日两次首领口径更正：同步载荷/模块/鉴权/批次校验更正；架构师复核意见采纳更正；FOMA-14 负责人技术栈口径更正与 Supabase 服务评估）
 - 讨论载体：FOMA-9 第一轮多角色讨论（产品经理 / 客户端开发 / 服务端与数据 / RAG 与评测 / 测试与质量 / 文档与论文 / OpenSpec 负责人）→ 首领定稿 → 交叉问答与复核
 - 关联文档：`business-architecture.md`、`tech-stack-architecture.md`、`glossary.md`、`deferred-design.md`、`README.md`
 - 关联 OpenSpec change：`define-architecture-skeleton`（CLI 不可用期间 change 文本留 FOMA-9 定稿评论并在 `README.md` 引用）
@@ -19,7 +19,7 @@
 | 视角 | 对两份草案的主要增删改与提议 | 采纳情况 |
 |---|---|---|
 | 产品经理 | 补入口活动「课程与讲义管理」、结构人工校正、改进反馈闭环；拆分单条引用校验与批量评估；补评测运行（批量评测/对比实验）；支撑域 B 横切；对象补回答/问答记录/配置快照/评估结果/标注与裁决记录；非目标画进图；技术图补隐私边界与确定性/模型分界；建议支撑域 C（可选）；不设管理员。 | 入口、人工校正、闭环、对象补全、非目标、横切 B 均采纳；评测运行改为双泳道横切验证链路；支撑域 C 不单列，作 A 子项注记；不设管理员。 |
-| 客户端开发 | 桌面端三层：Electron 主进程 ⇄ preload 受控桥（领域白名单、不暴露 raw IPC / 通用 fs）⇄ 渲染进程（Next.js 静态导出 + Shadcn UI + ECharts，sandbox）；本地工作区与同步边界；解析在主进程解析工作单元、切分共享确定性包；渲染进程 HTTPS 直连 NestJS、不直连 Supabase、不持模型密钥；D1 静态导出、D2 离线降级 A、D3 渲染进程直连业务 API、D4 共享切分包；界面载体作注记；引用定位降级提示。 | 全部采纳；鉴权口径按 2027-01-01 更正落地（Bearer JWT、access token 仅内存、refresh 仅主进程凭据库）。 |
+| 客户端开发 | 桌面端三层：Electron 主进程 ⇄ preload 受控桥（领域白名单、不暴露 raw IPC / 通用 fs）⇄ 界面（Next.js + Shadcn UI + ECharts，sandbox）；本地工作区与同步边界；解析在主进程解析工作单元、切分共享确定性包；请求经本机 Next.js BFF（Route Handlers）转发到 NestJS；不直连任何 Supabase 服务、不持模型密钥；离线降级、引用定位降级提示。 | 全部采纳；原始「Next.js 静态导出 + 渲染进程直连 NestJS + 自研 Bearer JWT（access token 仅内存 / refresh 仅主进程）」口径已按负责人 FOMA-14 口径更新为「Next.js App Router 本机服务（含 Route Handlers BFF）+ 界面与主进程统一经 BFF → HTTPS REST API → NestJS + Supabase Auth」。 |
 | 服务端与数据 | NestJS 拆接入层 / 业务模块层 / 领域确定性层 / 模型适配层；本地与云端两信任域、同步为同步出域通道；Zod 四处；接入/安全横切节点；同步/入库节点；D1 RLS 选项 C、D2 预分词 B、D3 服务端推理 A、D4 客户端不直连 A、D5 云端部署 A；密钥边界；共享 `contracts`。 | 全部采纳；模块与同步流按更正落为 `SyncModule` + `IndexModule`，补规范化正文段落序列与批次创建前校验。 |
 | RAG 与评测 | 补「向量化与索引构建」；评测与实验作为独立横切验证链路（双泳道）；确定性/模型分界；LangChain.js 仅在模型适配层做调用与结构化输出解析，不承担切分/RRF/重排打分/定位校验/统计；补配置快照/检索候选/校验记录/实验四类对象；模型调用五处；D1 服务端推理 A、D2 服务端 ExperimentModule A、D3 支持度模型初判+人工复核 A、D4 统一未覆盖+数据侧区分。 | 全部采纳；索引构建在业务图落为支撑性活动节点「索引构建（检索数据就绪）」，技术图落 `SyncModule` → `IndexModule`；在线门控按复核更正仅确定性项。 |
 | 测试与质量 | 降级出口（无召回、校验不通过重生成一次仍不通过删引用+未覆盖）；导入边界明确报错不做 OCR；隐私边界与关闭/离线可用范围；对象补配置/基线、标注裁决记录；确定性/模型分界；横切可观测性与测试；解析归主进程；模型不可用与重生成门控分开；健康检查节点；8 条可验证不变量；D1 离线 A、D2 状态机独立子图 B、D3 未覆盖统一展示+数据侧区分 A；建议 R1–R4 业务规则。 | 全部采纳；R1–R4 业务图虚线角标、技术图状态机子图、8 条不变量图注；R1/R2/R3 措辞按复核更正。 |
@@ -107,25 +107,25 @@
 
 ### Q-08 RLS 生效方式
 
-- **选项**：A NestJS 以 `service_role` 直连 Postgres，应用层手动过滤（RLS 被绕过）；B 透传用户 JWT 经 PostgREST / supabase-js 访问（混合检索 SQL、事务性批量 upsert、评测批处理难表达）；C 请求级 JWT 守卫得到 userId / workspaceId，事务内 `SET LOCAL role authenticated` + `request.jwt.claims` 执行业务 SQL（RLS 兜底），应用层同时显式 workspace 过滤。
+- **选项**：A NestJS 以 secret key / 高权限连接直连 Postgres，应用层手动过滤（RLS 被绕过）；B 透传用户 JWT 经 PostgREST / supabase-js 访问（混合检索 SQL、事务性批量 upsert、评测批处理难表达；且不向前端暴露 PostgREST / Data API）；C NestJS 校验 Supabase Auth 签发的 JWT（JWKS / getClaims）得到 userId / workspaceId / 角色 claims，事务内 `SET LOCAL role authenticated` + `request.jwt.claims` 执行业务 SQL（RLS 兜底），应用层同时显式 workspace 过滤。
 - **依据**：项目要求「Supabase RLS + 请求级身份校验」两者都要；A 架空 RLS，B 难表达混合检索与批量写入。
 - **推荐**：服务端与数据（D1-C）、测试与质量（同意 C，补验收口径）。
 - **状态**：已定稿
-- **定稿结论**：C。隔离粒度 workspace；每张租户表启用 RLS、无 claims 连接查不到任何行、跨 workspace 读取 0 行；标注 / 裁决硬规则属服务层校验（`annotator_id` / `arbitrator_id`），不进 RLS。
+- **定稿结论**：C。隔离粒度 workspace；每张租户表启用 RLS、无 claims 连接查不到任何行、跨 workspace 读取 0 行；claims 来自 Supabase Auth 签发的 JWT（Custom Access Token Hook 注入 `workspace_ids` / 角色，来源限 `workspace_members` / `raw_app_meta_data`，不用 `user_metadata`），NestJS 经 MikroORM 直连 Postgres 并在每请求事务内设置 RLS 上下文；标注 / 裁决硬规则属服务层校验（`annotator_id` / `arbitrator_id`），不进 RLS。（FOMA-14 同步口径：secret key 仅服务端，不再使用旧 `anon` / `service_role` key 命名；不向前端暴露 PostgREST / Data API。）
 - **取舍理由**：同时满足「Supabase RLS + 请求级身份校验」；兼顾复杂 SQL 与 RLS 不失效，可被自动化测试验证。
 - **负责人**：服务端与数据、测试与质量
-- **关联**：Q-17；技术图 `DB` / `AUTH`；DD-04、DD-20
+- **关联**：Q-17；技术图 `PG` / `API` / `AUTH`；DD-04、DD-20
 
 ### Q-09 客户端云端访问与鉴权口径
 
-- **选项**：A 渲染进程所有云端读写经 NestJS HTTPS API，不直连 Supabase，主进程不持 Supabase 凭据；B 渲染进程用 anon key + 用户 JWT 直连 PostgREST（靠 RLS）。
-- **依据**：单一鉴权 / 校验 / 审计 / 降级入口；RLS 作纵深兜底；契约测试可断言；模型密钥只在服务端。
-- **推荐**：服务端与数据（D4-A）、客户端开发（D3-A）、测试与质量（同意 A）、产品经理（无异议）。
-- **状态**：已定稿
-- **定稿结论**：A + 鉴权口径更正。统一 Bearer JWT；渲染进程 access token 短时有效、仅内存持有、经受控 IPC 按需获取；refresh 凭据只存主进程系统凭据库；401 经 IPC 请主进程刷新后重试一次；主进程同步协调器复用同一会话凭据，不另设长期 API Key；服务端只认 JWT、不信任客户端自报 userId / workspaceId；CORS 仅桌面端应用源、仅 HTTPS；身份源（Supabase Auth 签发 vs NestJS 自签）与登录 / 刷新流程、workspace 成员 / 邀请留详细设计。
-- **取舍理由**：单一鉴权 / 校验 / 审计 / 降级入口；RLS 作纵深兜底；契约测试可断言。
+- **选项**：A 界面与主进程所有云端请求经本机 Next.js BFF（Route Handlers 转发）→ HTTPS REST API → NestJS，渲染进程与主进程不直连任何 Supabase 服务、不持 secret key；B 前端用 publishable key + 用户 JWT 直连 PostgREST / supabase-js（靠 RLS）。
+- **依据**：单一鉴权 / 校验 / 审计 / 降级入口；RLS 作纵深兜底；契约测试可断言；模型密钥只在服务端；不向前端暴露 PostgREST / Data API。
+- **推荐**：服务端与数据（D4-A）、客户端开发（D3-A）、测试与质量（同意 A）、产品经理（无异议）；负责人 FOMA-14 补充：认证改用 Supabase Auth，链路加 Next.js BFF。
+- **状态**：已定稿（FOMA-14 口径更新）
+- **定稿结论**：A + 认证口径更新（FOMA-14，以负责人确认口径为准）。认证唯一入口为 **Supabase Auth**：Supabase 签发 JWT access + refresh（非对称签名）；本机 Next.js BFF 用 `@supabase/ssr` / `supabase-js` 管理会话与刷新（客户端 publishable key，**secret key 仅服务端**；旧 `anon` / `service_role` key 不再使用）；BFF 转发业务请求时携带 Supabase JWT，NestJS 经 JWKS / getClaims 校验并解析 userId / workspaceId / 角色 claims，不信任客户端自报身份；渲染进程不直连任何 Supabase 服务（数据库、Storage、Auth、Realtime 均由 BFF 服务端或 NestJS 对接）；不向前端暴露 PostgREST / Data API；登录 / 刷新流程、workspace 成员 / 邀请留详细设计。
+- **取舍理由**：单一鉴权 / 校验 / 审计 / 降级入口；RLS 作纵深兜底；契约测试可断言；认证统一到 Supabase Auth 避免自研令牌方案。
 - **负责人**：服务端与数据、客户端开发
-- **关联**：Q-08、Q-21；技术图 `AUTH` / `CADP` / `SYNC-COORD`；DD-02、DD-19
+- **关联**：Q-08、Q-21、Q-30；技术图 `BFF` / `AUTH` / `API`；DD-02、DD-19
 
 ### Q-10 NestJS 部署形态
 
@@ -144,7 +144,7 @@
 - **依据**：项目硬约束「原始讲义默认不上传」；最小必要出域；服务端 `ExperimentModule` 执行固定长度基线切分（500/800/1000 字、重叠 100 字）与金标证据按原文位置映射要求云端可对正文重切，否则基线对比与 MRR 失真。
 - **推荐**：服务端与数据推荐 A；客户端开发、产品经理、测试与质量同意；RAG 与评测确认金标证据锚定原文位置而非片段编号。
 - **状态**：已定稿（更正定稿）
-- **定稿结论**：A。同步清单 = 讲义元数据 + 结构树 + 规范化正文段落序列（段落文本 + 页码/字符区间 + 所属结构节点，已去页眉页脚）+ 文本片段 + 评测集版本 / 评测题项 / 金标证据 / 标注与裁决记录 + 配置快照 + 评测批次 / 结果 / 校验记录 + 问答记录 + 同步记录。不上传：原始讲义文件本体、原始版面/坐标、解析临时文件、本地凭据与缓存。向量不由客户端上传。同步开关门控本地解析产物出域及依赖云端的能力；渲染进程 → NestJS 业务 API 属受鉴权业务通路、不属同步数据出域（见 Q-27）。
+- **定稿结论**：A。同步清单 = 讲义元数据 + 结构树 + 规范化正文段落序列（段落文本 + 页码/字符区间 + 所属结构节点，已去页眉页脚）+ 文本片段 + 评测集版本 / 评测题项 / 金标证据 / 标注与裁决记录 + 配置快照 + 评测批次 / 结果 / 校验记录 + 问答记录 + 同步记录。不上传：原始讲义文件本体、原始版面/坐标、解析临时文件、本地凭据与缓存。向量不由客户端上传。同步开关门控本地解析产物出域及依赖云端的能力；**本机 Next.js BFF → NestJS 业务 API（HTTPS REST API + Supabase JWT）** 属受鉴权业务通路、不属同步数据出域（见 Q-27；FOMA-14 口径：界面与主进程请求均经本机 BFF 转发）。
 - **取舍理由**：项目硬约束「原始讲义默认不上传」；最小必要出域；云端必须能重切以保基线对比与金标映射；原文件上传属范围扩张，列非目标。
 - **负责人**：服务端与数据、客户端开发、产品经理
 - **关联**：Q-27；技术图 §4.2；DD-21、DD-29
@@ -250,14 +250,14 @@
 
 ### Q-21 客户端承载与出网
 
-- **选项**：A Next.js 静态导出进 Electron 渲染进程 + 渲染进程 HTTPS 直连 NestJS；B 主进程拉起 Next.js standalone server（127.0.0.1）；C Next.js 独立部署 Web 端 + Electron 仅作壳。
-- **依据**：桌面端唯一入口；无本地 HTTP 攻击面；本地能力走受控 IPC；同步开关默认关闭、首次开启明示上传内容。
-- **推荐**：客户端开发（D1-A、D3-A）；产品经理无异议；测试与质量同意。
-- **状态**：已定稿
-- **定稿结论**：A。Next.js 静态导出进 Electron 渲染进程（sandbox、无 Node）；渲染进程 HTTPS 直连 NestJS（Bearer JWT），不直连 Supabase；主进程不持 Supabase 凭据；同步开关默认关闭、首次开启明示上传内容。
-- **取舍理由**：桌面端唯一入口；无本地 HTTP 攻击面；打包与离线语义最清晰；默认关闭符合「原始讲义默认不上传」。
+- **选项**：A Next.js（App Router，含 Route Handlers BFF）随 Electron 在本机运行（本地边界、不单独部署），界面渲染进程 sandbox、无 Node / 文件权限，界面与主进程请求统一经本机 BFF → HTTPS REST API → NestJS；B Next.js BFF 独立部署为云端服务，Electron 经网络访问；C Next.js 独立部署 Web 端 + Electron 仅作壳。
+- **依据**：桌面端唯一入口；与「原始讲义不出本机 / 不需要部署 / 不做 CD」一致；本地能力走受控 IPC；同步开关默认关闭、首次开启明示上传内容；认证统一 Supabase Auth。
+- **推荐**：客户端开发（FOMA-14 按负责人口径更新为 A）；产品经理无异议；测试与质量同意；负责人 Q1 / Q2 答复均 A。
+- **状态**：已定稿（FOMA-14 口径更新）
+- **定稿结论**：A。Next.js（含 Route Handlers BFF）随 Electron 在本机运行、归本地边界、不单独部署（本机 Node 运行时）；界面渲染进程 sandbox、无 Node / 文件权限，只加载本地 Next.js 界面并经本地同源请求调用 BFF；界面 + 主进程所有后端请求统一经本机 BFF → HTTPS REST API（携带 Supabase JWT）→ NestJS（一条链路）；认证为 Supabase Auth，渲染进程不直连任何 Supabase 服务；主进程不持 Supabase secret key；同步开关默认关闭、首次开启明示上传内容。
+- **取舍理由**：桌面端唯一入口；不新增需要单独部署的服务，与「不需要部署」一致；渲染进程保持 sandbox；同步默认关闭符合「原始讲义默认不上传」。
 - **负责人**：客户端开发
-- **关联**：Q-09；技术图 `RENDERER` / `PRELOAD` / `MAIN`；DD-02、DD-24
+- **关联**：Q-09、Q-30；技术图 `UI` / `BFF` / `IPC` / `MAIN`；DD-02、DD-23、DD-24
 
 ### Q-22 解析与切分归属
 
@@ -305,22 +305,22 @@
 
 ### Q-26 工程与交付层与共享确定性包（复核补充）
 
-- **选项**：A 技术图增「工程与交付」底栏 / 注记（Turborepo、`packages/contracts`、共享确定性包、electron-builder）并补 `DET-PKG` 离线能力与本地工作区缓存；B 只在正文提及，不画入图。
-- **依据**：验收要求技术栈图覆盖项目描述全部分层与关键选型；R3 离线定位校验与统计需在技术图有归属；Zod 契约单一事实来源。
-- **推荐**：架构师复核（二.1）；首领采纳。
-- **状态**：已定稿
-- **定稿结论**：A。工程与交付层（底栏 / 图注，不占主层）：全栈 TypeScript、Turborepo monorepo、`packages/contracts`（Zod schema 与类型单一事实来源：API 入参 / 模型结构化输出 / 数据集导入 / IPC 入出参 / 启动期配置共用）、共享确定性包 `DET-PKG`（结构感知切分 + 固定长度基线切分 + 定位校验 + 指标统计 / 错误归因等离线可用确定性能力）、electron-builder；桌面主进程执行本地部分，服务端确定性核心 / 评测链路复用同一实现；本地工作区增列「评测集 / 配置本地草稿、已同步问答 / 校验 / 评测记录的本地缓存」。
-- **取舍理由**：覆盖项目描述全部分层与关键选型；R3 离线能力在技术图有归属。
+- **选项**：A 技术图设「工程化与工具」层（图注 / 底栏，不占业务主链路）：Turborepo、`packages/contracts`、共享确定性包 `@handout/deterministic`、Electron Forge、Node 26、pnpm、oxc（oxlint + oxfmt）、Vitest + Playwright、GitHub Actions CI、Supabase CLI、Logs & Advisors，并补 `DET-PKG` 离线能力与本地工作区缓存；B 只在正文提及，不画入图。
+- **依据**：验收要求技术栈图覆盖项目描述全部分层与关键选型；R3 离线定位校验与统计需在技术图有归属；Zod 契约单一事实来源；负责人 FOMA-14 补充 Electron Forge、MikroORM、Node 26、oxlint + oxfmt、Vitest + Playwright、pnpm、Supabase CLI 等口径。
+- **推荐**：架构师复核（二.1）；首领采纳；负责人 FOMA-14 口径更新。
+- **状态**：已定稿（FOMA-14 口径更新）
+- **定稿结论**：A。工程化与工具层（贯穿各层，不占业务主链路）：全栈 TypeScript、Node.js 26（按 `.nvmrc`）、pnpm、Turborepo monorepo、`packages/contracts`（Zod schema 与类型单一事实来源：API 入参 / 模型结构化输出 / 数据集导入 / IPC 入出参 / 启动期配置共用）、共享确定性包 `packages/deterministic`（`@handout/deterministic`，DET-PKG：结构感知切分 + 固定长度基线切分 + 定位校验 + 指标统计 / 错误归因等离线可用确定性能力）、oxc（`oxlint` + `oxfmt`）、Vitest（单元 / 集成测试）+ Playwright（E2E）、GitHub Actions CI、Electron Forge 桌面打包、Supabase CLI（本地开发栈 / 迁移 / 类型生成，不做自动上线）、Supabase Logs & Advisors；桌面主进程执行本地部分，服务端确定性核心 / 评测链路复用同一实现；本地工作区增列「评测集 / 配置本地草稿、已同步问答 / 校验 / 评测记录的本地缓存」。
+- **取舍理由**：覆盖项目描述全部分层与关键选型；R3 离线能力在技术图有归属；打包与工具链按负责人确认口径（弃用 electron-builder / ESLint + Prettier）。
 - **负责人**：客户端开发、服务端与数据、运维
-- **关联**：Q-22；技术图 `ENG` / `DET-PKG` / `LWS`；DD-03、DD-07、DD-27
+- **关联**：Q-22；技术图 `ENG` / `BFF` / `LWS`；DD-03、DD-07、DD-27
 
 ### Q-27 同步开关语义限定与第二出域点（复核补充）
 
-- **选项**：A 将「同步开关 = 唯一出域通道」限定为门控本地解析产物出域及云端依赖能力，明确渲染进程 → NestJS 业务 API 为受鉴权约束的业务通路，第二出域点扩为「模型调用出域」；B 维持原表述、第二出域点仅片段文本。
-- **依据**：渲染进程 → NestJS 同样是网络出域，需与同步数据出域区分；模型服务会收到问题文本、提示词、检索候选、结论 / 引用原文；密钥归属需分清本地 / 云端。
-- **推荐**：架构师复核（二.2、二.6）；首领采纳。
+- **选项**：A 将「同步开关 = 唯一出域通道」限定为门控本地解析产物出域及云端依赖能力，明确界面 / 主进程经本机 BFF → NestJS 业务 API 为受鉴权约束的业务通路，第二出域点扩为「模型调用出域」；B 维持原表述、第二出域点仅片段文本。
+- **依据**：界面 / 主进程 → BFF → NestJS 同样是网络出域，需与同步数据出域区分；模型服务会收到问题文本、提示词、检索候选、结论 / 引用原文；密钥归属需分清本地 / 云端。
+- **推荐**：架构师复核（二.2、二.6）；首领采纳；FOMA-14 补充 BFF 链路。
 - **状态**：已定稿
-- **定稿结论**：A。同步开关门控本地解析产物（结构树、规范化正文段落序列、片段等）出域及依赖云端的能力；默认关闭、首次开启明示上传内容；同步关闭时评测集 / 配置可本地编辑草稿，云端提交与同步需开启同步；渲染进程 → NestJS 业务 API 属受鉴权约束的业务通路、不属同步数据出域。第二出域点 `EGRESS-MODEL` = 模型调用出域（问题文本、提示词、检索候选、片段与结论 / 引用原文）；DeepSeek 第三方 API 为确定出域点；BGE-M3 / 重排部署形态（信任域 B 自部署 vs 托管 API）留 DD，托管 API 同属第二出域点。密钥：系统凭据库仅存本地凭据；Supabase 服务凭据与模型 API Key 只存 Supabase Vault / 服务端运行时；不进渲染进程、日志、代码、本地工作区。Supabase 为信任域 B 内受管云数据服务；业务 trace 入 Supabase 受 RLS 约束，与运行日志分离。测试不变量精确为：本地解析 / 校正 / 切分 / 片段检查链路不触网；同步协调器在开关关闭时不发起任何同步请求；问答 / 评测入口禁用且不发请求。
+- **定稿结论**：A。同步开关门控本地解析产物（结构树、规范化正文段落序列、片段等）出域及依赖云端的能力；默认关闭、首次开启明示上传内容；同步关闭时评测集 / 配置可本地编辑草稿，云端提交与同步需开启同步；**界面 + 主进程请求经本机 Next.js BFF（Route Handlers 转发）→ HTTPS REST API（携带 Supabase JWT）→ NestJS** 属受鉴权约束的业务通路、不属同步数据出域。第二出域点 `EGRESS-MODEL` = 模型调用出域（问题文本、提示词、检索候选、片段与结论 / 引用原文）；DeepSeek 第三方 API 为确定出域点；BGE-M3 / 重排部署形态（信任域 B 自部署 vs 托管 API）留 DD，托管 API 同属第二出域点。密钥：Supabase Auth 使用 publishable key（BFF 客户端）/ secret key（仅服务端）；模型 API Key 与 Supabase secret key 只存 Supabase Vault / 服务端运行时，不进渲染进程、日志、代码、本地工作区；Auth 会话由 BFF 服务端经 `@supabase/ssr` 管理。Supabase 为信任域 B 内受管云服务；业务 trace 入 Supabase 受 RLS 约束，与运行日志分离。测试不变量精确为：本地解析 / 校正 / 切分 / 片段检查链路不触网；同步协调器在开关关闭时不发起任何同步请求；问答 / 评测入口禁用且不发请求。
 - **取舍理由**：把同步数据出域与业务 API 通路区分开，避免「唯一出域通道」被读成渲染进程不能联网；补全模型调用出域与密钥归属。
 - **负责人**：服务端与数据、客户端开发、测试与质量
 - **关联**：Q-11；技术图 §4.1、§6；DD-11、DD-20、DD-21
@@ -336,6 +336,28 @@
 - **负责人**：RAG 与评测、服务端与数据、测试与质量
 - **关联**：Q-14、Q-16；技术图 §2、§4.3；DD-06、DD-10、DD-12、DD-13
 
+### Q-29 Supabase 服务采用范围与边界（FOMA-14 新增）
+
+- **选项**：A 在 PostgreSQL + pgvector + 全文检索 + RLS + Auth + Vault 基础上扩展采用 Custom Access Token Hook、Postgres RPC / Database Functions、Storage、Realtime、Queues（pgmq）、Cron（pg_cron）、CLI、Logs / Advisors，不采用 Edge Functions、不向前端暴露 PostgREST / Data API；B 只用既有 6 项；C 把业务迁到 Edge Functions / PostgREST。
+- **依据**：负责人明确要求「Supabase 提供的服务尽量多用一些」；同时须守住硬约束（原始讲义默认不上传、不做部署 / CD、BFF 仍是 Next.js、确定性 / 模型分离、密钥不进前端 / 日志 / 代码）且不与 NestJS 主服务边界重叠。
+- **推荐**：架构师评估（12:29 / 12:30）、服务端与数据（12:30）、RAG 与评测（12:28）三方意见一致；首领 12:32 汇总形成本裁定。
+- **状态**：已定稿
+- **定稿结论**：A。采用并列入技术栈图「数据与云服务层」：PostgreSQL + RLS、pgvector（HNSW）、全文检索（tsvector + GIN）、Supabase Auth（唯一认证入口）+ Custom Access Token Hook（claims 来源限 `workspace_members` / `raw_app_meta_data`，不用 `user_metadata`）、Vault、Postgres RPC / Database Functions（仅候选召回与 sum / count 聚合，`SECURITY INVOKER` + 固定 `search_path`，RRF / 重排 / 指标 / 定位校验仍在 `@handout/deterministic` TS 包）、Storage（私有桶 + RLS + 短时签名 URL；只存报告导出产物与非敏感共享文件，含引文先脱敏，绝不上传原始讲义 / 版面坐标 / 解析临时文件 / 片段原文；同步关闭零上传）、Realtime（只推评测批次进度 / 同步状态，私有频道由 BFF 服务端订阅后转 SSE，不承载问答流式输出）、Queues（pgmq：评测批次 / 索引重建队列，NestJS 为唯一消费者，批次记录与入队同事务；在线问答与同步写入不走队列）、Cron（pg_cron：仅库内定时维护，不做业务评测调度、不调模型）、Logs / Advisors、Supabase CLI（开发工具，不做 `db push` 自动上线）。**不采用 Edge Functions 承载业务；不向前端暴露 PostgREST / Data API**；渲染进程不直连任何 Supabase 服务（Auth 会话与 Realtime 订阅由 BFF 服务端对接）。
+- **取舍理由**：在满足硬约束前提下有明确用途地多使用 Supabase 托管能力；避免第二个服务端入口与确定性逻辑双实现；Storage / Realtime 均设严格数据边界。
+- **负责人**：服务端与数据（数据层实现）、RAG 与评测（检索 / 评测用法）、架构师（边界把关）
+- **关联**：Q-08、Q-09、Q-27；技术图 §4.4、`AUTH` / `RPC` / `STORAGE` / `RT` / `QUEUE` / `VAULT` / `CLI` / `OBS`；DD-04、DD-20、DD-32
+
+### Q-30 可读版架构图与 FOMA-14 技术栈口径定稿（FOMA-14 新增）
+
+- **选项**：A 两张图重做为可读版（业务架构图 v0.1 + 技术栈架构图 v2 定稿）并同步正文口径；B 保留骨架版只做局部修补。
+- **依据**：负责人的反馈——旧图看不懂（术语 / 内部缩写过多、看不到全栈分层）；负责人补充更正：Electron ↔ 本机 Next.js BFF（Route Handlers）↔ HTTPS REST API → NestJS、认证 Supabase Auth、MikroORM、Electron Forge、Node 26、oxlint + oxfmt、Vitest + Playwright、Shadcn UI + Tailwind CSS、pnpm、Turborepo、不画部署；负责人对 Q1–Q3 答复（BFF 随 Electron 本地运行；界面 + 主进程请求统一经 BFF；业务图不加登录）及「按当前两版定稿推进」确认。
+- **推荐**：首领 FOMA-14 派发；产品经理（业务图 v0.1）、架构师（技术栈图 v2）；负责人确认。
+- **状态**：已定稿
+- **定稿结论**：A。业务架构图主图改为可读版 v0.1（中文动宾主标签、每步「做什么 + 产出什么」、核心闭环 + 评测闭环 + 支撑能力）；技术栈架构图主图改为可读版 v2 定稿（六层全栈 + Supabase 云服务清单，每层「负责什么 + 用什么技术」）。技术栈口径：认证 Supabase Auth（BFF 用 `@supabase/ssr` / `supabase-js` 管会话，NestJS 用 JWKS / getClaims 校验，publishable key 客户端 / secret key 仅服务端）；链路 Electron ↔ 本机 Next.js BFF（Route Handlers）↔ HTTPS REST API → NestJS，BFF 随 Electron 本地运行、不单独部署，界面 + 主进程请求统一经 BFF；后端 NestJS + Zod + MikroORM；桌面打包 Electron Forge；Node.js 26（按 `.nvmrc`）；oxlint + oxfmt；Vitest + Playwright；不画部署形态。旧正文口径（Next.js 静态导出、渲染进程直连 NestJS、自研 Bearer JWT / access token 仅内存 / refresh 仅主进程、electron-builder、`anon` / `service_role` key）同步更新；`docs/architecture/assets/` 旧 archify 渲染件移除。
+- **取舍理由**：负责人与评审者能一眼看懂两张图；分层、选型、边界与数据流完整；与负责人确认口径一致。
+- **负责人**：架构师（落库）、产品经理（业务图）、小花颜（首领，归档）
+- **关联**：Q-09、Q-21、Q-29；`business-architecture.md`、`tech-stack-architecture.md`、`glossary.md`、`deferred-design.md`、`README.md`；DD-19、DD-23、DD-27
+
 ## 三、修订记录
 
 | 日期 / 时间 | 修订人 | 内容 | 来源 |
@@ -345,3 +367,4 @@
 | 2027-01-01 11:30 | 小花颜（首领） | 采纳架构师复核意见：工程与交付层与共享确定性包（Q-26）、同步开关语义限定与第二出域点（Q-27）、在线门控确定性边界与检索排序分层（Q-28）；R1 / R2 / R3 措辞与本地工作区缓存 | FOMA-9 首领回复架构师复核 |
 | 2027-01-01 11:31 | 小花颜（首领） | 采纳 `glossary.md` 终稿与 README 论文对照表，并入 6 处最新裁定更正；确认 FOMA-8 / PR #1 关闭、FOMA-9 PR 为唯一权威 | FOMA-9 首领回复文档与论文 |
 | 2027-01-01 | 小花颜（首领） | 图源复核意见采纳：在线支持度口径选 A（在线不做支持度初判 / 忠实度，评测批次由 `EvaluationModule` 计算）；阶段/环节编号口径统一；校验记录粒度统一为回答 1—1；`CREDSTORE` 移回本地侧；`SYNC` 一义化；节点简称入 glossary 登记；PR #3 已合并，修正走后续 PR `foma-9-review-fix`（骨架结论不变） | FOMA-9 首领回复（复核意见采纳） |
+| 2027-01-01 | 小花颜（首领）；架构师（落库） | FOMA-14 可读版定稿：两张主图重做为可读版（业务 v0.1 + 技术栈 v2 定稿）；新增 Q-29（Supabase 服务采用范围与边界）、Q-30（可读版架构图与 FOMA-14 技术栈口径定稿）；同步 Q-08 / Q-09 / Q-21 / Q-26 旧口径（Supabase Auth、Next.js BFF、MikroORM、Electron Forge、Node 26、oxlint + oxfmt）；移除 `assets/` 旧渲染件 | FOMA-14；负责人技术栈口径、Supabase 服务要求、Q1–Q3 答复与「按当前两版定稿推进」确认 |
