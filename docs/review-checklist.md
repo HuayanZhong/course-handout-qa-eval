@@ -2,16 +2,18 @@
 
 > **用途**：项目专项审查规则，供代码审查机器人（`in_review` 终审）与人类审查者（Mika 兜底复审、项目负责人、领域负责人高风险复核）共同使用。审查结论与过程记录统一写入审查摘要，模板见 [`docs/review-summary-template.md`](review-summary-template.md)。
 >
-> **状态**：初稿 v0.1（2027-01-01，FOMA-13）——通用清单与流程规则已按定稿写入；栈分区章节（第 6 节）为占位，待各栈负责人在 FOMA-13 评论给出要点后由文档与论文整合。未定稿的占位内容**不具阻塞效力**。
+> **状态**：v0.2（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测的 FOMA-13 评论；`§6.8 CI / 工程配置` 待运维 FOMA-13 定稿后补充；四项命令与失败判据最终以运维定稿为准。
 >
-> **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 负责人已确认决定与分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`）。
+> **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`），以及 FOMA-13 各成员评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785`。
 >
-> **维护**：文档与论文（总稿、校对、模板）；各栈章节由对应负责人在 FOMA-13 提供要点并确认合稿；漏报回写与规则调整经 PR 修改本文件。仓库 `docs/` 为单一事实来源（SSOT），工作区文档只做索引、不复刻正文。
+> **维护**：文档与论文（总稿、校对、模板）；各栈章节由对应负责人提供要点并确认合稿；漏报回写与规则调整经 PR 修改本文件。仓库 `docs/` 为单一事实来源（SSOT），工作区文档只做索引、不复刻正文。
+>
+> **命名说明**：包名以架构师初始布局定稿为准——`apps/desktop`、`apps/web`、`apps/api`、`@handout/contracts`（`packages/contracts`）、`@handout/deterministic`（`packages/deterministic`，即 DET-PKG，FOMA-12 v2 中泛称 `packages/rag-*`）、`eval/`、`supabase/`。
 
 ## 1. 使用说明
 
 - **审查流程（FOMA-13 定稿，方案 B）**：issue 进入 `in_review` 后由**代码审查机器人**终审，固定路由 `next=done` / `back=in_progress`；**Mika 退为兜底复审 / 异常与争议处理**（机器人不可用、审查结果被反驳、争议裁决、试运行校准）。PR 合并仍由**项目负责人**手动执行，任何 agent（含机器人）不得自行合并。
-- **审查依据优先级**：issue 正文验收标准与已定稿的 OpenSpec / 设计文档（如 `docs/architecture/`）> 本清单与 `docs/conventions.md` / `docs/code-map.md` > PR 描述与评论讨论。**未定稿的评论讨论不作审查依据**。
+- **审查依据优先级**：issue 正文验收标准与已定稿的 OpenSpec / 设计文档（如 `docs/architecture/*`、`docs/conventions.md`、`docs/code-map.md`、`packages/contracts`）> 本清单 > PR 描述与评论讨论。**未定稿的评论讨论不作审查依据**。
 - **双落点**：GitHub PR 行内意见（review 评论，高置信度约 ≤10 条 + 1 条汇总）+ issue 评论「审查摘要」（固定字段，模板见 `review-summary-template.md`）。
 - **范围限定**：仅按本 PR diff 与关联 issue 的验收标准审查；与本次改动无关的历史问题不作阻塞项（可记 Nit 或另开 issue），不要求无关重构。
 - **权限边界**：机器人只读仓库、只提意见，不改业务代码、不自动修复、不 push、不合并 PR、不做 CD、不改 issue 范围与流程配置；唯一例外为首领明确分派小修时单独提交并留痕。机器人可提交 `COMMENT` / `APPROVE` / `REQUEST_CHANGES` 类 PR review 并可触发 CI 重跑（`gh run rerun`），具体动作以机器人 instructions 与 workflow step instructions 为准。
@@ -20,45 +22,67 @@
 
 | # | 前置条件 | 核对方式 | 不满足时 |
 |---|---|---|---|
-| 1 | **CI 全绿**：lint / format / typecheck / test（及 build、PR 标题检查）全部运行并通过 | PR Checks / `gh pr checks` / Actions run | 打回 `in_progress` 并写明失败项 / 原因，或写明「等待重跑 / 修复后复审」；**CI 失败或无结果不得放行** |
+| 1 | **CI 全绿**：lint / format / typecheck / test（及 build、PR 标题检查）全部运行并通过 | PR Checks / `gh pr checks` / Actions run（记录 job 名 + run URL + PR head SHA） | 打回 `in_progress` 并写明失败项 / 原因，或写明「等待重跑 / 修复后复审」；**CI 失败或无结果不得放行** |
 | 2 | PR 标题以 `FOMA-<编号>: ` 开头，或分支可追溯至 issue | PR 标题 / `check-title` | 阻塞项：按「PR 未关联 issue / 标题不规范」记录 |
 | 3 | PR 模板完整：对应 issue、改动说明、验证方式、影响范围（含是否触及隐私 / 数据迁移 / 配置边界）、自查清单 | PR 正文 | 阻塞项：列出缺失字段，退回补全 |
-| 4 | 作者自测证据：本地 `lint / format:check / typecheck / test` 执行命令与结果（或说明不适用原因） | PR「验证方式」 | 阻塞项：退回补全自测证据 |
+| 4 | 作者自测证据：本地 `lint / format:check / typecheck / test`（及 build）执行命令与结果（或说明不适用原因） | PR「验证方式」 | 阻塞项：退回补全自测证据 |
 
 - CI 由运维书面豁免特定检查的，须在审查摘要写明豁免项、原因与记录位置；无书面豁免的「跳过 / 未运行」不视为通过。
-- 脚手架就绪前（CI `detect` 判定根目录无 `package.json`）：`lint / typecheck / test / build` 等 job 为 `skipped`，属「未运行（脚手架未就绪）」，**不得写成「通过」**；仅文档 / 配置类 PR 可按此口径处理，代码类 PR 必须待脚手架就绪后四项全部运行且通过（该口径的最终表述以运维在 `CONTRIBUTING.md` / `docs/ci/README.md` 的定稿为准）。
+- **脚手架未就绪阶段**（无根 `package.json`，CI `detect` 输出 `ready=false`）：四项 job 为 `skipped`，**不视为通过**，不得写成「通过」；此类 PR 仅限文档 / CI / 配置类，须在审查摘要写明「未运行（不适用：脚手架未就绪，来源：CI skipped）」及运维书面豁免 + 原因；脚手架 PR 合并后立即转为硬门禁，同时把 `format` 加入分支保护必需检查（最终表述以运维定稿为准）。
 
 ## 3. 四项质量检查（lint / format / type-checks / tests）
 
-### 3.1 命令与失败判据
+### 3.1 命令
 
-命令名与失败判据由**运维牵头、客户端开发 / 服务端与数据 / RAG 与评测确认后定稿**，写入 `CONTRIBUTING.md`、`docs/ci/README.md`、根 `package.json` scripts 与 `turbo.json`，并由 CI、审查机器人本地复跑与作者自测共用。下表为暂按建议命令填写的版本，**最终以运维定稿为准**：
+命令名与失败判据由**运维牵头、客户端开发 / 服务端与数据 / RAG 与评测确认后定稿**，写入 `CONTRIBUTING.md`、`docs/ci/README.md`、根 `package.json` scripts 与 `turbo.json`，并由 CI、审查机器人本地复跑与作者自测共用。**根命令是唯一入口**；子包按需定义同名脚本供本地迭代（`pnpm --filter <pkg> <script>`），验收以根命令为准。下表为四栈已确认的建议版本，**最终以运维定稿为准**：
 
-| 检查项 | 约定命令（建议，待运维定稿） | 对应 CI 检查 | 失败判据 | 备注 |
-|---|---|---|---|---|
-| lint | `pnpm lint` | `lint` | 非零退出、根脚本缺失、存在 error 级诊断 | 不以大面积 `eslint-disable` 或改规则绕过；必要的抑制须说明理由 |
-| format | `pnpm format:check` | `format`（运维在 FOMA-13 补齐） | 非零退出、存在未格式化文件 | 检查命令只读不改写；作者本地先执行格式化再提交 |
-| type-checks | `pnpm typecheck` | `typecheck` | 非零退出、存在 TypeScript 类型错误 | 不以新增 `any`、`@ts-ignore`、关闭检查掩盖新错误；必要的抑制须说明理由 |
-| tests | `pnpm test` | `test` | 非零退出、存在失败用例、必要测试缺失 | 单元测试对模型与数据库调用做 mock / stub，不依赖真实密钥、网络、真实讲义或 Supabase 实例 |
-| （补充）build | `pnpm build` | `build` | 非零退出 | 属 CI 必需检查，失败或无结果同样不得放行 |
+| 检查项 | 约定命令（建议，待运维定稿） | 对应 CI 检查 | 备注 |
+|---|---|---|---|
+| lint | `pnpm lint`（建议 `turbo run lint`） | `lint` | ESLint 只管代码质量，纯格式规则关闭（`eslint-config-prettier` 放配置末尾），不与 Prettier 重复报 |
+| format | `pnpm format:check`（建议根级 `prettier --check .`；若走 turbo 需补 `format:check` task，`outputs: []`） | `format`（运维在 FOMA-13 补齐） | 检查只读不改写；作者本地用 `pnpm format`（`prettier --write .`）修复；`.sql` 无 Prettier 解析器暂排除，按迁移命名与缩进规范人工看 |
+| type-checks | `pnpm typecheck`（建议 `turbo run typecheck`，各包 `tsc --noEmit`） | `typecheck` | `packages/contracts` 通过 `^typecheck` 优先通过；客户端拆 main/preload 与 DOM 两套 tsconfig |
+| tests | `pnpm test`（建议 `turbo run test`） | `test` | 单测 mock Supabase client 与模型 provider，不依赖真实网络 / 密钥 / 数据库 / 本机讲义 |
+| （补充）build | `pnpm build`（`turbo run build`） | `build` | 属 CI 必需检查，失败或无结果同样不得放行 |
 
+### 3.2 失败判据与本地修复（四栈共识，供运维定稿）
+
+| 检查 | 失败判据（任一命中即该项失败） | 本地修复 / 说明 |
+|---|---|---|
+| `lint` | 退出码非 0；存在 ESLint error；配置解析失败；`Missing script: lint` 视为失败（不跳过）；CI 禁止 `--fix`；超时 | `pnpm lint` 按提示改；warning 默认不阻塞但摘要列数量；是否统一 `--max-warnings=0` 待运维定稿（若启用须基线清零后写入文档）；禁止无理由 `eslint-disable` 消音 |
+| `pnpm format:check` | 退出码非 0；输出未格式化文件清单即失败；文件解析错误；CI 禁止 `--write` | `pnpm format` 后重跑；`.prettierignore` 只忽略生成物 / 依赖 / 锁文件（`node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、electron-builder 产物、`pnpm-lock.yaml`、`.sql` 等），不得忽略业务源码、`docs/` 与 `eval/` 受版本化配置；建议 `.prettierrc` 设 `endOfLine: "lf"` 并加 `.gitattributes` 固定 LF（待运维 / 脚手架确认） |
+| `pnpm typecheck` | 退出码非 0；任一 TypeScript 诊断；tsconfig 解析失败 / project 缺失；`Missing script` 失败 | 修类型；不得靠扩大 `skipLibCheck` / 无说明的 `@ts-ignore` / `@ts-expect-error` 掩盖自身代码错误；不得用 `next build` 或 `pnpm test` 代替 typecheck |
+| `pnpm test` | 退出码非 0；任一用例失败 / 未捕获异常 / snapshot 不匹配；**「0 个测试用例」视为失败**（`passWithNoTests: false`）；依赖真实密钥 / 网络 / 真实 DB / 本机讲义；超时 | 不得用 `test.skip` 隐藏失败；不允许靠 retry 掩盖 flaky（重试通过须记录原因并另开 issue）；无 `test` 脚本的包被 Turbo 跳过，但改动业务逻辑的包须补脚本 + 测试或在 PR 说明豁免理由；测试框架（建议 Vitest）与是否启用覆盖率硬门禁待运维 / 架构师定稿（本期覆盖不足列 Should-fix） |
+| `pnpm build` | 退出码非 0 | 失败或无结果不放行 |
+
+- **共同判据**：四项任一退出码 ≠ 0 即失败；以 CI job 结果（job 名 + run URL + PR head SHA）为准，机器人本地复跑注明「本地复跑」。
 - **「无结果」判定**：job 未运行、被取消、超时、长时间 pending、或脚手架已就绪却仍为 `skipped` —— 一律不得视为通过。
-- 失败判据以命令退出码为准；同时核对输出中的失败用例 / 文件:行与错误摘要，写入审查摘要。
+- 脚手架落地后根命令缺失（`Missing script`）本身即失败，不能以「尚未接入」放行。
 - 四项结果必须是**实际运行结果**；作者在 PR 中的自述不能替代 CI / 本地复跑结果。
 
-### 3.2 结果来源与复跑路径
+### 3.3 结果来源与复跑路径
 
 审查摘要中每项质量检查都必须注明来源（`CI` / `本地复跑` / `触发重跑`）：
 
 | 情形 | 处理 | 来源写法 |
 |---|---|---|
 | CI 已运行且通过 | 以 CI 结果为准，不重复批量本地复跑 | `CI` |
-| CI 无结果（未触发 / 取消 / pending）或需核对 | 机器人在本地按约定命令**只读复跑**（`lint` / `format:check` / `typecheck` / `test`），不改工作树、不自动修复 | `本地复跑` |
-| CI 失败需重跑 | 机器人可按负责人授权的 `actions:write` 权限触发 `gh run rerun`；重跑仍失败或无法触发时记为失败并退回 / 写明「等待修复后复审」 | `触发重跑` |
+| CI 无结果（未触发 / 取消 / pending）或需核对 | 机器人在本地按约定命令**只读复跑**（`lint` / `format:check` / `typecheck` / `test`），不改工作树、不自动修复；`coverage/`、`.turbo/`、`*.tsbuildinfo` 等写入物须已在 `.gitignore` 中，保证不污染工作树 | `本地复跑` |
+| CI 失败需重跑 | 机器人可按负责人授权的 `actions:write` 权限触发 `gh run rerun`；默认也可由 PR 作者或运维触发；重跑仍失败或无法触发时记为失败并退回 / 写明「等待修复后复审」 | `触发重跑` |
 | 运维书面豁免 | 记录豁免项、原因与记录位置；被豁免项不计为通过，需在结论中说明 | `书面豁免` |
-| 脚手架未就绪（仅文档 / 配置类 PR） | 记「未运行（不适用：脚手架未就绪）」，不得写「通过」 | `CI（skipped）` |
+| 脚手架未就绪（仅文档 / CI / 配置类 PR） | 记「未运行（不适用：脚手架未就绪）」，不得写「通过」 | `CI（skipped）` |
 
-### 3.3 失败项记录要求
+### 3.4 CI 对齐要求（待运维在 FOMA-13 定稿）
+
+各栈共识、供运维落实（以运维定稿为准）：
+
+1. `ci.yml` 的 `detect` 必需根脚本清单由 `['lint','typecheck','test','build']` 扩为含 `format:check`；
+2. 新增独立 `format` job（`name: format`、`needs: detect`、`if: scaffold-ready`、`run: $PM run format:check`），与 `lint / typecheck / test / build` 并列；
+3. 分支保护必需检查补 `format`（与 `lint`、`typecheck`、`test`、`build`、`check-title` 并列；`build` 建议保留）；
+4. PR 模板自查项改为「本地已执行 lint / format / typecheck / test / build」；`CONTRIBUTING.md` 本地检查补 `pnpm format:check`；`docs/ci/README.md` 根脚本表与 `docs/ci/BRANCH_PROTECTION.md` 必需检查列表同步；
+5. **不加会让 `detect` 误判脚手架就绪的占位 `package.json`**，保持脚手架未就绪时自动跳过；
+6. CI 四项任务无 Secrets，沿用 `docs/ci/README.md` §4 约束；真实模型 / DB 集成与评测脚本走独立命令（如 `eval/scripts/*`、`pnpm test:integration`），不进 PR 的 `pnpm test` 门禁。
+
+### 3.5 失败项记录要求
 
 每条失败项须包含：执行的命令、失败用例或 `文件:行号`、错误摘要（脱敏后）、来源。**不得粘贴密钥、Token、完整讲义原文或原始日志全文**。示例格式见 `review-summary-template.md` 第 4 节。
 
@@ -72,15 +96,15 @@
 | **建议（Should-fix）** | 值得改进但不阻塞 | 可简化 / 复用、测试覆盖不足、命名与注释、小性能问题 | 否，记为遗留项 |
 | **提示（Nit）** | 风格类 | 格式细节、措辞、局部可读性 | 否，记为遗留项 |
 
-**Blocker 清单**（来自 FOMA-12 v2 §3.1）：
+**Blocker 清单**（通用，来自 FOMA-12 v2 §3.1；各栈具体 Blocker 见第 6 节）：
 
-1. 代码质量检查 lint / format / type-checks / tests（及 build）任一项失败，或 CI 失败 / 无结果；
+1. 代码质量检查 lint / format / type-checks / tests（及 build）任一项失败，或 CI 失败 / 无结果（无运维书面豁免并写明原因）；
 2. 正确性 bug（含解析失败、检索为空、引用校验不通过、模型超时等降级路径缺失或错误）；
 3. 安全 / 隐私硬约束被破坏：密钥进代码或日志、原始讲义上传云端、绕过受控 IPC 或 RLS、日志打印敏感文本；
 4. 破坏确定性环节 / 模型环节分离；
 5. 提示词 / 配置未版本化或硬编码关键参数；
 6. 评测不可复现或评测集污染；
-7. 指标口径错误（与 OpenSpec evaluation spec 不一致）；
+7. 指标口径错误（与定稿口径 / OpenSpec evaluation spec 不一致）；
 8. 缺必要测试，或实现与 issue 验收标准不符；
 9. 超出 issue 范围的无关改动；
 10. PR 未关联 issue / 标题不规范 / PR 模板缺失关键项。
@@ -93,9 +117,10 @@
 
 - 0 个未解决阻塞项；
 - CI 绿；
-- 审查摘要含 **lint / format / type-checks / tests 四项结果且全部通过**（或运维书面豁免并写明原因；脚手架就绪前的文档 / 配置类 PR 按 §3.2 口径记为未运行）；
+- 审查摘要含 **lint / format / type-checks / tests 四项结果且全部通过**（或运维书面豁免并写明原因；脚手架未就绪的文档 / CI / 配置类 PR 按 §2 / §3.3 口径记为未运行）；
 - issue 验收标准逐条有证据；
-- PR 模板完整。
+- PR 模板完整；
+- 如触及高风险路径（§4.4），已完成人工复核签字。
 
 仅 Should-fix / Nit 遗留时不阻塞，记录为遗留项。通过后：在 issue 写入审查摘要（结论：通过），PR 侧按机器人 instructions 提交 review，workflow 路由 `next=done`；**PR 未合并时提醒发起人 / 项目负责人合并（机器人不合并）**。
 
@@ -115,10 +140,11 @@
 
 | 路径 / 变动 | 需人工复核（签字） |
 |---|---|
-| `supabase/migrations/`、RLS 策略、鉴权、密钥 / 环境变量 | 服务端与数据（架构师会签，必要时） |
-| `packages/contracts` 契约、包依赖图、包边界 / 新增包 | 架构师 |
-| RAG 提示词 / 配置结构、切分 / 检索参数默认值 | RAG 与评测 + 架构师 |
-| 依赖版本升级、打包配置（electron-builder）、CI / 分支保护配置 | 运维 + 架构师 |
+| `supabase/migrations/**`、RLS 策略 / 校验 SQL、鉴权守卫 / JWT、密钥 / 环境变量 | 服务端与数据（跨模块时架构师会签） |
+| `packages/contracts`（`@handout/contracts`）契约、表结构、包依赖图（`package.json` / workspace / `turbo.json` 依赖边）、新增包 / 包边界 | 架构师（契约/数据时服务端与数据会签） |
+| 模型适配层、RAG 提示词模板 / 版本、配置快照结构、切分算法、指标口径 | 架构师 + RAG 与评测（涉及服务端实现时 + 服务端与数据）；指标口径或切分算法变更还须附「同评测集同配置」对比，或写明不可比原因 |
+| 依赖版本升级、打包配置（electron-builder）、`next.config.*` 静态导出 / CSP、CI / 分支保护配置 | 运维 + 架构师 |
+| 涉密或跨模块契约 | 再升级首领 / 项目负责人 |
 
 ### 4.5 误报 / 漏报 / 返工
 
@@ -132,92 +158,245 @@
 ### 5.1 流程与 PR 规范
 
 - [ ] PR 关联 issue，标题以 `FOMA-<编号>: ` 开头或分支可追溯至 issue；一个 issue 通常对应一个 PR，拆分时说明依赖关系。
-- [ ] PR 模板完整：对应 issue、改动说明、验证方式（实际执行过的命令与结果）、影响范围（模块、破坏性变更、数据库 / Supabase 变更、配置 / 环境变量变更只列变量名）、自查清单逐条勾选。
-- [ ] 改动聚焦，不夹带无关重构或依赖升级（依赖升级单独开 PR）。
-- [ ] issue 验收标准逐条有对应实现或证据（测试、截图、命令输出、记录文件）。
+- [ ] PR 模板完整：对应 issue、改动说明、验证方式（实际执行过的命令与结果）、影响范围（模块、破坏性变更、数据库 / Supabase 变更含回滚或前向修复方式、配置 / 环境变量变更只列变量名）、自查清单逐条勾选。
+- [ ] 改动聚焦，不夹带无关重构、纯格式化噪音或依赖升级（依赖升级单独 PR）。
+- [ ] issue 验收标准逐条有对应实现或证据（测试、截图、录屏、可复现命令、记录文件）；界面改动附截图 / 录屏或可复现命令，本机无法运行时写明原因交测试与质量补验（**不作为退回理由本身**）。
 - [ ] 新增 / 修改逻辑有对应测试，覆盖边界与降级路径；修复缺陷时有回归测试。
-- [ ] 接口、使用方式、配置或流程变更已同步更新 `README.md`、`CONTRIBUTING.md`、`docs/` 或 OpenSpec 计划。
+- [ ] 全栈 TypeScript：新增业务代码为 TypeScript，类型清晰；不用无理由 `any` / `@ts-ignore` / 类型断言绕过运行时校验。
+- [ ] 保持项目范围边界（非目标）：不做扫描版 PDF OCR、手写批注、图片公式识别；不做学生端和移动端；不做 CD / 部署；不接 MCP；RAG 不接入 LangSmith、Tavily 等项目配置之外的外部服务（详见 §6.2、§6.5）。
+- [ ] 接口 / 使用方式 / 配置 / 流程变更已同步更新 `README.md`、`CONTRIBUTING.md`、`docs/` 或 OpenSpec 计划；OpenSpec change 的 `design.md` 含「代码落位与依赖影响」。
 - [ ] 可简化 / 重复实现点已检查（`simplify` 建议仅作 Should-fix / Nit）。
 
-### 5.2 项目硬约束（任一违反 = Blocker）
+### 5.2 架构与依赖方向（架构师提供，A1–A5）
 
-| # | 约束 | 检查要点 | 常见违规信号 |
-|---|---|---|---|
-| 1 | 全栈 TypeScript | 新增业务代码为 TypeScript；类型定义清晰 | 新写 JS 业务文件；无理由 `any` / `@ts-ignore` |
-| 2 | 确定性环节与模型环节分离 | 解析、切分、编号、定位、统计不依赖模型输出；模型调用（查询改写、生成、支持度初判）有独立边界与可替换实现 | 确定性逻辑内直接调模型；模型输出直接决定片段编号 / 页码 / 指标统计 |
-| 3 | 密钥不进代码与日志 | 仅 `.env.example` 保留变量名与占位值；日志、报错、测试夹具、截图不出现密钥或 Token | 硬编码 key、日志打印请求头 / 配置对象、示例中填真实值 |
-| 4 | 原始讲义默认不上云 | 原始讲义与解析中间结果保存在本地工作区；同步 Supabase 可关闭；测试样例为合成或脱敏小样本 | 默认上传原始讲义；提交真实讲义、学生数据或版权受限材料 |
-| 5 | Supabase RLS + 请求级身份校验 | 服务端只认 JWT 并按请求身份校验；新表启用 RLS 且策略不放大权限；服务角色 key 只在服务端使用 | 信任客户端传入的用户 ID；RLS 策略过宽或缺失；绕过鉴权 |
-| 6 | 同评测集、同配置下结果可重复 | 评测报告含样本量、均值、置信区间与失败案例；不悄悄改变默认参数或随机性来源 | 改默认参数未说明版本；结果依赖未固定的模型版本 / 温度 |
-| 7 | 不跨章节合并 | 切分以叶节点内段落 / 句子边界为界，同章节内自底向上合并至 600–800 字预算；固定长度基线（500/800/1000 字，重叠 100 字）独立实现作对照 | 跨章节拼接片段；基线切分复用结构切分逻辑导致对照失效 |
-| 8 | 片段编号 / 页码 / 字符区间可追溯 | 稳定片段编号、页码、字符区间、父节点与前后片段指针；引用定位校验（引用编号 + 引用原文 + 页码） | 编号随重跑变化；页码 / 区间缺失；引用校验只查编号不查原文 / 页码 |
-| 9 | 提示词 / 配置版本化 | 模型、检索、切分参数与提示词版本固化，可复制为基线；不在业务代码中硬编码关键参数 | 提示词散落字符串；默认值硬编码且无版本记录 |
-| 10 | 评测集不污染 | 评测集与标注版本化（金标证据、标准答案、问题类型），导入 / 标注 / 裁决记录可追溯；调参结果如实记录 | 用评测集调参后不记录；测试用例写入评测集文件；修改金标无裁决记录 |
-| 11 | 指标口径以 OpenSpec evaluation spec 为唯一出处 | 引用精确率、引用召回率、引用 F1、支持率、无依据引用率、检索命中率、MRR、回答忠实度等定义与实现一致；不一致时提 issue，不自行改口径 | 实现与 spec 定义不同却未记录；论文 / 报告口径与实现不一致 |
-| 12 | 范围边界（非目标） | 不做扫描版 PDF OCR、手写批注、图片公式识别；不做学生端和移动端；不做 CD / 部署；不接 MCP | 引入 OCR、移动端、部署流水线或 MCP 依赖 |
-| 13 | 降级与错误路径 | 引用校验不通过重生成一次，仍不通过则删除引用并提示「讲义未覆盖」；解析失败、检索为空、模型超时等有明确降级出口 | 校验失败直接返回未校验引用；异常未处理导致 500 |
-| 14 | 桌面端安全边界 | 渲染进程不经受控 IPC 不直接访问本地文件系统或解析能力（细节见 §6.2） | 渲染进程直接调用 Node / fs / 解析库 |
+> 审查基准：issue 验收标准 + 已定稿 `docs/architecture/*` + `packages/contracts` + `docs/conventions.md` / `docs/code-map.md`，不以未定稿评论为准。`【阻塞】` = Blocker，`【建议】` = Should-fix / Nit。
 
-### 5.3 架构与契约
+- **A1【阻塞】依赖方向**：`apps/* → packages/*` 单向；`packages/deterministic → packages/contracts`；`@handout/contracts` 仅依赖 zod；无 `packages → apps`、无 apps 间源码 import、无循环依赖。证据：依赖图 / 边界 lint 通过。
+- **A2【阻塞】渲染进程边界**：`apps/web` 不直接使用 `ipcRenderer` / `fs` / Node / Electron 原生模块，本地能力只经 preload `window.desktopAPI` 白名单方法 + Zod 契约；不直连 Supabase、不持密钥；不 import `@handout/deterministic` 在渲染端重算切分 / 定位 / 指标。
+- **A3【阻塞】主进程与服务端边界**：原始文件解析只在 `apps/desktop` 主进程（服务端不解析原始文件）；主进程不直连 Supabase、不持 Supabase / 模型密钥；渲染进程云端读写只走 HTTPS → NestJS；同步只由主进程同步协调器在开关开启时发起。
+- **A4【阻塞】NestJS 模块边界**：`SyncModule` 只接收与落库（`pendingIndex`），`IndexModule` 是索引唯一写入方（确定性预分词 tsvector + BGE-M3 向量 → `ready`）；`Course` / `Dataset` / `Config` / `Retrieval` / `Qa` / `Evaluation` / `Experiment` / `Report` 不越界、不互相复制 SQL 或业务逻辑；模型调用只在模型适配层。
+- **A5【建议】包与目录治理**：新包 / 新依赖边已写入 `docs/code-map.md` 并同步边界 lint 白名单；无 `shared` / `utils` 杂项包；无 `../../packages/...` 深层引用；新目录未违反 `docs/conventions.md`。
 
-见 §6.7（架构师提供要点后细化）。暂按以下通用原则核验：依赖方向 `apps/* → packages/*` 单向、不循环；不复制粘贴公共代码，符合公共代码下沉规则；`packages/contracts` 是 Zod schema 与类型的单一事实来源，接口 / IPC / 模型结构化输出 / 数据集导入等契约变更须同步该包并触发高风险人工复核。
+### 5.3 契约、数据模型与编号 / 定位规则（架构师提供，B1–B5）
+
+- **B1【阻塞】契约单一事实来源**：schema / 类型 / 错误码 / `outcome` 枚举只在 `@handout/contracts` 定义；API 入参、模型结构化输出、数据集导入、启动期配置、IPC 入出参五处均以共享 Zod schema 校验；三端不复制或手写同义类型；错误响应统一结构，错误码与枚举一致（含 `HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY` 等）。
+- **B2【阻塞】片段编号与定位可追溯**：片段保留稳定 `chunkId`（同输入同配置可复现）、`handoutVersionId`、所属结构节点、页码、字符区间、前后片段指针 / 顺序；同步 / 定位校验 / 引用卡片 / 评测口径一致；金标证据锚定原文位置（页码 + 字符区间）而非片段编号；在线与离线定位校验使用同一实现。
+- **B3【阻塞】切分硬约束**：叶节点内按段落与句子边界切分；同章节内自底向上合并到 600～800 字；不跨章节合并；固定长度基线（500/800/1000 字、重叠 100 字）独立实现且参数配置化并进配置快照；不把固定长度基线与「配置基线」混用。
+- **B4【阻塞】术语与字段命名**：遵循 `glossary.md`——文本片段用 Chunk（禁 Segment / 文本块）、评测批次（禁评测运行）、配置快照 vs 配置基线、人工校正 / 人工校正记录、结论—引用对、金标证据、`outcome` 四值（`answered` / `no_retrieval` / `citation_check_failed` / `model_judged_not_covered`）；接口、表、代码标识不得另造同义词。
+- **B5【建议】迁移与接口变更**：`supabase/migrations/` 按时间戳命名、一次变更一文件、只前进不回改；表结构 + RLS 策略 + 索引同 PR；接口变更同步更新 `@handout/contracts`；`.env` / 凭证不入库；依赖升级单独 PR。
+
+### 5.4 项目硬约束（架构师提供，C1–C7；对应 FOMA-12 v2 硬约束逐条落到可检查项）
+
+- **C1【阻塞】确定性环节与模型环节分离**：解析、切分、编号、定位校验、RRF、综合排序（相似度 + 章节邻近性）、指标统计、错误归因为确定性代码（`@handout/deterministic` 或服务端确定性编排），不调用模型、不依赖系统时钟 / 随机 / 环境变量（需显式注入）；模型调用只在服务端模型适配层五处——查询改写（可选）、embedding、重排（可选）、生成、评测批次支持度初判 / 忠实度；LangChain.js 仅做调用与结构化输出解析，不承担状态机 / RRF / 重排打分 / 定位校验 / 统计。
+- **C2【阻塞】在线门控只走确定性**：在线问答（`QaModule`）门控 = 结构化输出 Zod 校验 + 定位校验；在线不做支持度初判 / 忠实度；支持度初判 / 忠实度只在评测批次 `EvaluationModule` 执行并写入评测批次校验记录；在线校验记录只含定位校验结果 + `outcome`（含重生成记录）。
+- **C3【阻塞】密钥与日志**：密钥只存系统凭据库（本地 refresh 等）/ Supabase Vault / 服务端运行时；不进代码、渲染进程、日志、仓库（`.env.example` 仅变量名 + 占位）与本地工作区；运行日志仅脱敏元数据（`requestId` / `userId` / `route` / `status` / `latency` / `errorCode`），不打印 Authorization、API Key、连接串、讲义正文、模型原始响应全文；业务 trace 入 Supabase（受 RLS 约束）并与运行日志分离；健康检查不触发真实模型调用、不泄露密钥 / 连接串 / 模型供应商配置。
+- **C4【阻塞】原始讲义默认不上云**：同步载荷仅限 Q-11 清单（讲义元数据 + 结构树 + 规范化正文段落序列 + 文本片段 + 评测集 / 配置快照 / 评测记录 / 问答记录 / 同步记录），不含原始讲义文件本体、原始版面坐标、解析临时文件、本地凭据与缓存；向量只由服务端 `IndexModule` 生成，客户端不上传；同步开关默认关闭，关闭时不发起同步请求、问答 / 评测入口禁用；仓库、测试 fixture 不含真实讲义、学生数据与未脱敏样本。
+- **C5【阻塞】RLS 与请求级身份校验**：服务端只认 Bearer JWT，不信任客户端自报 `userId` / `workspaceId`；每张租户表 ENABLE RLS；每请求事务内 `SET LOCAL role authenticated` + `request.jwt.claims`，应用层同时显式 workspace 过滤；无 claims 查不到任何行、跨 workspace 读 0 行；标注 / 裁决硬规则在服务层（`annotator_id ≠ arbitrator_id`、同题项 ≥2 个独立标注身份）；access token 短时、仅内存，refresh 凭据只存主进程系统凭据库，401 经 IPC 刷新后重试一次。
+- **C6【阻塞】可复现与配置 / 提示词版本化**：同评测集 + 同配置快照可复现（无隐式随机 / 时间 / 网络依赖；模型与外部资源可 mock / 录制回放）；配置快照不可变、append-only，含生成 / embedding / 重排模型版本、检索参数、切分参数、提示词版本、分词器 / 词典版本；配置基线复制为新版本行、不改旧行；评测批次绑定 `datasetVersion + configSnapshotId`；关键参数与提示词版本不得硬编码在业务代码里而不进快照。
+- **C7【阻塞】评测集不污染**：评测集版本化、不可变；导入经 Zod 校验；标注与裁决记录留痕；评测 / 实验不写回污染原版本；同一实验一次只改一个变量；指标名与口径按 `glossary.md` 与 DD-14（支持率与无依据引用率分别报告）；报告含样本量、均值、置信区间、失败案例。
+
+### 5.5 失败路径、可验证性与记录（架构师提供，D1–D5）
+
+- **D1【阻塞】问答状态机与降级路径（R1–R4）**：无召回不调用答案生成模型（`outcome=no_retrieval`）；校验不通过重生成最多 1 次，仍不通过逐条删除不通过引用，删后无任何通过项则整答降级为「讲义未覆盖」响应（`outcome=citation_check_failed`，不返回无依据断言与无引用正文）；模型不可用 / 超时 / 限流返回统一错误码、不产生无依据引用、不落库半成品；同步关闭 / 未同步 / 索引未 ready 不静默跳过（`HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY`）；本地无原件按 R4 降级展示、不得显示为已核对；扫描版 PDF / 损坏文件明确报错、不做 OCR。
+- **D2【阻塞】测试与可验证不变量**：新增 / 变更逻辑有对应单测；覆盖与本次 diff 相关的 FOMA-12 v2 可验证不变量（同输入同配置可复现、无召回生成调用次数为 0、重生成 ≤1、同步关闭不触网、模型故障不落半成品、日志脱敏、RLS 越权 0 行、批次绑定版本）；测试不依赖真实密钥 / 真实模型 / 真实数据库。
+- **D3【阻塞】高风险路径升级**：涉及 `supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、`@handout/contracts` 契约、RAG 提示词 / 配置结构、包依赖图（`package.json` / workspace / `turbo.json` 依赖边）的 PR，须标红并要求架构师 / 服务端与数据人工复核签字，审查机器人不得自行判定通过（详见 §4.4）。
+- **D4【阻塞】记录与文档同步**：PR 模板完整、关联 issue、验收标准逐条有证据；接口 / 字段 / 编号 / 流程变化同步更新 `docs/architecture/`、`@handout/contracts`、`docs/code-map.md`、`docs/conventions.md`；OpenSpec change 的 `design.md` 含「代码落位与依赖影响」；新包 / 新目录 / 新公共模块已登记。
+- **D5【建议】范围控制**：PR 聚焦本 issue；无关重构、纯格式化噪音、顺手依赖升级不混入。
 
 ## 6. 栈分区审查清单
 
-> **占位说明**：以下各栈章节由对应负责人在 FOMA-13 评论给出「审阅重点 / 常见阻塞项 / 对应 FOMA-12 v2 硬约束」要点，由文档与论文整合后替换占位内容；整合前各小节**不具阻塞效力**。标注「（待补充）」的条目仅为从项目描述和 FOMA-12 v2 通用规则中摘出的基线提示，最终以各栈负责人提供的内容为准。
+> 各栈章节由对应负责人提供并经合稿；栈章节与 §5 通用清单叠加适用（不重复 §5 内容）。
 
-### 6.1 `apps/web`（Next.js + Shadcn UI + ECharts）—— 负责：客户端开发｜状态：待补充（等 FOMA-13 评论整合）
+### 6.1 `apps/web`（Next.js 静态导出 + Shadcn UI + ECharts，Electron 渲染进程）—— 负责：客户端开发
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+**适用范围**：`apps/web/**`（含 `packages/ui` 若后续拆分）。
 
-### 6.2 `apps/desktop`（Electron 主进程 / 预加载 / 渲染进程、受控 IPC、本地解析与缓存）—— 负责：客户端开发｜状态：待补充（等 FOMA-13 评论整合）
+**审阅重点**
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+1. **运行形态（Q-21、DD-23）**：Next.js 静态导出（`output: 'export'`）进 Electron 渲染进程；不使用 server-only 能力（route handlers、server actions、middleware、`next/image` 服务端优化等）；`NEXT_PUBLIC_*` 会内联进渲染端产物，只能放非敏感配置（CI 构建只用占位值）；不得引入 `electron`、Node 内置模块、`child_process`、`pdfjs-dist` / `mammoth` / `officeparser` 等只在主进程可用的依赖。
+2. **网络边界与适配层（Q-09、Q-21、Q-27）**：渲染端只经受客户端适配层 HTTPS 调 NestJS（Bearer JWT）；不直连 Supabase、不持 anon / service key、不调模型 API；桌面适配器（`window.desktopAPI`）与云端适配器分离，不在页面组件内散落裸 `fetch` / IPC 调用。
+3. **鉴权状态（Q-09）**：access token 只在内存，不写 `localStorage` / `sessionStorage` / IndexedDB / cookie；刷新走 IPC；登出或切换 workspace 时清理内存态与本地缓存。
+4. **契约与类型（DD-03）**：API / IPC 入出参、错误码、outcome、引用 / 片段 / 配置字段复用 `packages/contracts` 的 Zod schema 与推导类型；不手写重复 interface，不用 `any` / 类型断言绕过运行时校验；校验失败走统一错误展示。
+5. **降级与提示（Q-01、Q-25、DD-22）**：同步关闭时问答 / 评测入口禁用并提示「需开启同步并联网」，不静默发请求；`HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY` 明确提示，不静默跳过；无本地原件的引用只读展示引用原文与定位元数据，并标注「未在本地原件中定位（降级展示）」，不得显示为已核对。
+6. **引用与编号展示**：片段编号、页码、字符区间、前后片段指针按服务端 / 共享包输出原样展示，不在前端重排、重编或自行推算页码映射；定位点击使用记录中的页码 / 字符区间，不做模糊匹配。
+7. **图表层（Q-03、DD-24）**：ECharts 只做渲染、下钻与导出，指标口径与聚合来自服务端 / 共享确定性包，不在前端重算或另立口径；实例在卸载 / 切换时 `dispose()`，resize 用 `ResizeObserver` 且防抖，避免每次 render 重建；支持按需引入控制体积；PNG / CSV 客户端导出，PDF 经主进程 `printToPDF` 另存。
+8. **数据集与配置面板（阶段 4，预告）**：导入走 `packages/contracts` 的 Zod 校验并展示数据集版本；配置 / 提示词版本由接口提供，不在 UI 硬编码默认提示词或关键参数（切分预算、top-k、重排开关等）。
+9. **隐私与日志**：`console` / 埋点 / 错误上报不打印 token、讲义正文、问题全文、用户信息；错误边界只展示错误码与友好文案；不把本地绝对路径或用户名带到界面或服务端。
+10. **界面验证**：对照 issue 验收标准逐条有证据；受影响页面附截图 / 录屏或可复现命令；本机无法运行时写明原因交测试与质量补验（**不作为退回理由本身**）；术语与状态枚举沿用 `docs/architecture/glossary.md`（建议项）。
 
-### 6.3 `apps/api`（NestJS + Zod）—— 负责：服务端与数据｜状态：待补充（等 FOMA-13 评论整合）
+**常见阻塞项（Blocker）**
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+- 渲染端直连 Supabase 或模型 API，或出现 Supabase key / 模型 Key 硬编码、`NEXT_PUBLIC_*` 注入敏感值。
+- `apps/web` / `packages/ui` 引入 Node 内置模块、`electron`、解析库或服务端框架代码，破坏静态导出或越过受控 IPC。
+- token 写入浏览器持久存储或日志；敏感数据进入 `console` / 错误上报。
+- 前端自行实现切分、评测或指标计算并用于结论展示，与服务端 / 共享包口径不一致。
+- 降级 / 未同步 / 未覆盖状态被吞掉或误标为「已回答 / 已核对」；无证据仍渲染为已定位。
+- API / IPC 字段与 `packages/contracts` 脱节，或用类型断言跳过 Zod 校验导致契约漂移。
+- 页面 / 图表改动无任何验证证据（截图、可复现命令或测试）且未说明原因。
+- 引入破坏静态导出的配置改动（运行时服务端特性、依赖缺失）未说明。
+- 触及高风险路径（契约、鉴权、依赖升级、`next.config.*` 静态导出 / CSP、包依赖图）未转人工复核。
 
-### 6.4 数据与 Supabase（`supabase/migrations/`、RLS、pgvector、全文检索）—— 负责：服务端与数据｜状态：待补充（等 FOMA-13 评论整合）
+**非阻塞项（Should-fix / Nit）**：组件拆分与复用、重复逻辑下沉 `packages/ui` / `utils`、无障碍与键盘操作、文案与术语一致性、图表按需加载与 bundle 体积优化、命名与注释。
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+### 6.2 `apps/desktop`（Electron 主进程 / preload / 本地工作区 / 解析工作单元）—— 负责：客户端开发
 
-### 6.5 `packages/rag-*`（LangChain.js 检索与问答、提示词与配置）—— 负责：RAG 与评测｜状态：待补充（等 FOMA-13 评论整合）
+**适用范围**：`apps/desktop/**`。
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+**审阅重点**
 
-### 6.6 `eval/`（引用评估、评测集、配置版本）—— 负责：RAG 与评测｜状态：待补充（等 FOMA-13 评论整合）
+1. **Electron 安全基线（electron-best-practices）**：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`，不得 `webSecurity: false` 或启用 `remote`；拦截 `will-navigate` / `setWindowOpenHandler`（只允许内部静态资源与受控外链）；只加载打包内静态资源或自定义协议，不加载远程页面；配置 CSP。
+2. **受控 IPC（Q-21、DD-02）**：preload 只经 `contextBridge` 暴露领域级白名单方法，不暴露 raw `ipcRenderer` / 通用 `fs` / 任意路径；主进程注册处校验来源（仅主窗口）并用 `packages/contracts` 的 Zod schema 校验入出参，统一结果封装与错误码透传；新增通道同步更新白名单清单与契约测试。
+3. **本地工作区（Q-01、DD-07）**：主进程独占；所有路径基于工作区根解析并做越界校验（防路径穿越）；文件类型 / 大小校验（PDF / PPTX / DOCX；扫描版或损坏文件显式报错，不做 OCR）；原始讲义与解析中间结果只落本地工作区，不写入仓库目录、不进日志；内容哈希 / 版本与缓存失效可追溯。
+4. **解析与确定性边界（Q-22、Q-26、DD-23）**：解析只在主进程解析工作单元（`PARSE-WORKER`），服务端不解析原始文件；结构建模、结构感知切分、固定长度基线切分、编号、定位校验、指标统计复用共享确定性包（`@handout/deterministic`，桌面本地部分与服务端同一实现），不在 `apps/desktop` 另写一份；客户端不得出现任何模型调用。
+5. **同步与出域（Q-01、Q-11、Q-27、DD-21）**：同步开关默认关闭、状态以本地 IPC 为准；仅主进程同步协调器在开关开启时发起同步；开关关闭时不发起任何同步请求；首次开启明示上传内容；同步载荷严格按 Q-11 清单（不含原始讲义本体、原始版面 / 坐标、解析临时文件、本地凭据与缓存；向量不由客户端上传）；幂等键（讲义版本 + Chunk / 结构节点 ID）、重试、回执与状态回写可追溯；复用同一会话凭据，不新增长期 API Key。
+6. **凭据与鉴权（Q-09、DD-19 / 20）**：access token 短时、仅内存；refresh 凭据只经凭据适配器存系统凭据库；401 经 IPC 刷新后重试一次；主进程不持 Supabase 服务凭据；渲染进程不接触任何密钥。
+7. **日志与错误**：运行日志仅脱敏元数据；禁止打印 `Authorization`、API Key、连接串、讲义正文 / 问题原文全文、模型原始响应全文；错误码统一来自 `packages/contracts`，异常不得把本机绝对路径 / 栈信息透传给渲染进程。
+8. **打包与配置（DD-27）**：`electron-builder` 配置、入口与静态资源路径同 Next.js 静态导出产物一致；配置中不写密钥、不写本机绝对路径；不新增发布 / 签名 / 部署流水线（不做 CD）。
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+**常见阻塞项（Blocker）**
 
-### 6.7 架构 / 契约 / 依赖方向（`packages/*`、`packages/contracts`）—— 负责：架构师｜状态：待补充（等 FOMA-13 评论整合）
+- 渲染进程或共享包可直接触达 Node / 文件系统 / Electron 原生能力（`nodeIntegration`、暴露 raw `ipcRenderer`、通用 `fs`、任意路径入口、IPC 未校验来源）。
+- IPC 入出参未经共享 Zod 契约校验，或客户端另写一份与服务端漂移的字段定义。
+- 密钥、token、Supabase 凭据、模型 Key 出现在渲染进程 / preload / 代码 / 日志 / 本地工作区明文 / 仓库。
+- 同步开关关闭时仍上传数据，或同步载荷超出 Q-11 清单（含原始讲义本体、版面坐标、解析临时文件、向量）。
+- 原始讲义、未脱敏样本、学生数据进入仓库或测试 fixture。
+- 确定性算法（切分 / 编号 / 定位 / 统计）在客户端另写一份与共享包不一致；客户端直调模型 API。
+- 扫描版 / 损坏讲义静默失败或尝试 OCR（超出项目边界）。
+- 引用定位在无本地原件时仍展示为「已核对」（违反 R4 降级口径「未在本地原件中定位（降级展示）」）。
+- 触及高风险路径（`packages/contracts`、鉴权 / IPC 白名单、密钥 / 环境变量、依赖升级、`electron-builder` 等打包配置、包依赖图）未按 v2 转架构师 / 服务端与数据人工复核。
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+**非阻塞项（Should-fix / Nit）**：preload 方法命名与分组、窗口状态与快捷入口、解析进度 / 取消的体验细节、日志字段收敛建议、注释与 README 补充。
 
-### 6.8 CI / 工程配置 / 依赖与安全（`.github/`、`turbo.json`、根配置、依赖升级）—— 负责：运维｜状态：待补充（等 FOMA-13 评论整合）
+**客户端补充（评审 / 验证口径）**：不在 PR CI 跑 Electron E2E / Playwright（需显示服务或 xvfb），另立工作流，不作为 PR 阻塞项，也不要求附 Electron 安装包或打包截图（不做 CD）；当前工作区为 Windows 11，客户端页面验证以本地 dev + 截图 / 可复现命令为准，无法运行时写明原因交测试与质量补验。包名 / 目录若按架构师定稿改名，需同步替换路径与 ESLint 边界规则。
 
-- （待补充）审阅重点：
-- （待补充）常见阻塞项：
-- （待补充）硬约束映射：
+### 6.3 `apps/api`（NestJS 服务端）—— 负责：服务端与数据
 
-### 6.9 文档与论文沉淀（`docs/`、OpenSpec、图表与数据引用）—— 负责：文档与论文｜状态：初稿
+**适用范围**：`apps/api/**`（接入层 `src/access/`、业务模块 `src/modules/<course|dataset|config|sync|index|retrieval|qa|evaluation|experiment|report>/`、模型适配层 `src/model-adapters/`（或 `src/model/`，唯一允许引入模型 SDK / 供应商 HTTP 的目录）、`src/config/`、`test/`）。`packages/contracts/**`、`supabase/**` 与共享确定性包见 §6.4。
+
+**审阅重点**
+
+1. **鉴权与请求级身份**：业务路由默认受 Bearer JWT 守卫保护；健康检查按白名单放行且只返回组件名 + ok/degraded（不触发真实模型调用、不泄露密钥 / 连接串 / 供应商配置）；服务端只认已验签 JWT，**不信任**客户端自报的 `userId` / `workspaceId`（来自 body / query 的一律忽略或拒绝）；workspace 隔离由令牌 claims 推导；CORS 仅桌面端应用源、仅 HTTPS，不用通配；`service_role` 只出现在服务端运行时环境变量 / Supabase Vault，不进前端、不进 `packages/contracts`、不进日志与错误响应；租户表请求链路走请求事务内 `SET LOCAL role authenticated` + `request.jwt.claims`（RLS 兜底），**应用层同时显式带 workspace 过滤**；不得用 `service_role` 直连绕过 RLS 读写用户数据（Q-08 选项 C / Q-09）。
+2. **确定性与模型环节分离 / 可复现**：在线问答（`QaModule`）门控只用确定性项——结构化输出 Zod 校验 + 定位校验；**在线不调用模型做支持度初判 / 忠实度**（支持度 / 忠实度只在评测批次 `EvaluationModule`）；重生成最多 1 次；仍不通过逐条删引用；删后无通过项则整答降级为「讲义未覆盖」，**不返回无引用正文**；`IndexModule` 是索引列唯一写入方（预分词 `tsvector` + 向量，记录 embedding 模型版本与分词器版本）；`SyncModule` 只落文本与元数据（`pendingIndex`）；Index 与 Retrieval 共用同一确定性分词器及锁定版本；模型 SDK / 供应商 HTTP 调用只允许出现在模型适配层，其余模块不得直接引用；模型适配层为可替换 provider（测试可 mock / 录制回放）；配置快照不可变、append-only，模型 / 提示词 / 检索 / 切分 / embedding / 重排 / 分词器版本全部来自快照，不硬编码关键参数；基线复制生成新版本行不改旧行；评测批次绑定 `dataset_version` + 配置快照 id + 批次号；批次创建前校验所需讲义版本已同步且索引 ready，否则拒绝并返回缺失清单（`HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY`），不静默跳过；同步关闭只停新出域，不删除云端已同步数据；指标公式按定稿口径实现（引用精确率 / 召回率 / F1、支持率、无依据引用率、检索命中率、MRR、忠实度），有固定样例的统计单测；报告给出样本量、均值、置信区间与失败案例；评测集版本不可变、不被测试 / seed 污染。
+3. **NestJS 工程与测试**：模块边界符合技术架构：接入层横切（JWT 守卫、Zod 校验管道、日志脱敏拦截器、统一错误 / 降级过滤器、健康检查、业务 trace）+ 业务模块 + 确定性核心 + 模型适配层；控制器薄、DI 规范；多表写入用事务；`SyncModule` 幂等（重试 / 重复推送不产生重复片段）；查询避免 `select('*')`、缺失分页上限、N+1；单测对 Supabase client、模型 provider 做 mock，**不依赖真实网络 / 真实密钥 / 真实数据库**；契约 schema 单测（合法 / 非法样例）；四条问答路径（正常、重生成通过、删引用、整答降级）与定位校验、指标公式有单测；全栈 TS 边界：`apps/*` → `packages/*` 单向依赖、无循环；`packages/contracts` 不反向依赖 `apps/*`；新依赖有理由、lockfile 同 PR 更新、不与无关重构 / 依赖升级混提。
+4. **密钥、隐私与日志脱敏**：代码、测试、fixture、`.env.example`（仅变量名 + 占位值）、日志、错误响应中均无真实密钥；真实密钥只来自 Supabase Vault / 服务端运行时环境变量（DD-20）；运行日志只记脱敏元数据（requestId、userId、route、status、latency、错误码）；禁止 Authorization、apikey、`service_role` key、连接串、讲义原文、模型原始响应全文；上游 DB / 模型原始错误不透传给客户端（统一错误过滤器转成 `contracts` 错误码）；业务 trace 入 Supabase（受 RLS 约束）并与运行日志分离，不写入日志文件。
+
+**常见阻塞项（Blocker；每条须带 `文件:行号` + 证据 + 建议改法）**
+
+| # | 判据 | 对应约束 |
+|---|---|---|
+| B1 | lint / format / type-checks / tests 任一项失败，或 CI 失败 / 无结果仍放行（无运维书面豁免并写明原因） | FOMA-12 v2 §3.1 前置条件 / 通过规则 |
+| B2 | 契约未进 `packages/contracts`、控制器内重复手写 schema、破坏性契约变更未同步共享包且未写改前 / 改后 + 影响方 | 契约唯一来源；项目协作约定 |
+| B3 | 迁移缺 RLS、缺策略或缺校验 SQL；策略 `USING (true)` / 未校验 workspace / 支路过宽；跨 workspace 可读；无 claims 能查到行；视图 / `SECURITY DEFINER` 绕过 RLS | Q-08；DD-04 |
+| B4 | 密钥（含 `service_role`、API Key、连接串）进代码 / fixture / 日志 / 错误响应 / 前端可导入包 | 密钥边界；DD-20 |
+| B5 | 日志或错误响应含 Authorization / apikey / 讲义原文 / 模型原始响应 / 上游 DB 原始错误 | 日志脱敏；DD-20 |
+| B6 | 业务路由缺 JWT 守卫、信任客户端自报 `userId` / `workspaceId`、CORS 通配、请求链路用 `service_role` 绕过 RLS | Q-08；Q-09 |
+| B7 | 在线问答调用模型做支持度初判 / 忠实度；重生成超 1 次；删引用后无通过项仍返回无引用正文；在线校验记录混入支持度结果 | Q-14；Q-16；Q-28 |
+| B8 | 索引列不只由 `IndexModule` 写、接受客户端上传向量、Index / Retrieval 分词器版本不一致、未记录 embedding / 分词器版本 | Q-04；Q-05；Q-13；DD-29 |
+| B9 | 硬编码模型 / 提示词 / 关键参数；批次未绑定数据集版本 + 配置快照 id；快照可变或旧行被改；未同步 / 未 ready 仍创建批次；同步关闭仍发起出域；同步载荷含原始讲义文件 / 版面坐标 | Q-01；Q-07；Q-11；Q-25；DD-16 |
+| B10 | 同步写入不幂等导致重复片段；评测集版本被原地修改；测试 / seed 污染评测集；指标口径与定稿不一致 | Q-11；DD-29；项目约束 |
+| B11 | 缺失必要测试（门控 / 定位校验 / 指标 / RLS 校验），或测试依赖真实网络 / 密钥 / 生产库 | FOMA-12 v2 Blocker 清单；DD-26 |
+| B12 | 超范围无关改动 / 夹带依赖升级 / PR 未关联 issue 或标题不规范 | FOMA-12 v2 Blocker 清单 |
+
+**Should-fix（不阻塞）**：缺外键 / 状态列索引、查询缺分页、控制器过厚、错误码复用不当、日志级别误用、边界用例覆盖不足、TODO 未关联 issue、可合并的重复校验。
+**Nit（不阻塞）**：命名、注释、导入顺序、未用代码、魔法数字未抽常量（关键参数硬编码仍按 B9 阻塞）。
+**高风险升级**：见 §4.4（`supabase/migrations/**`、RLS 策略 / 校验 SQL、鉴权 / JWT、密钥与环境变量、依赖版本升级、`packages/contracts` 契约、模型适配层 / 提示词与配置结构、包依赖图 → 架构师 / 服务端与数据人工复核签字；涉密或跨模块契约再升级首领 / 负责人）。
+**PR 模板 / 审查摘要补充要求（服务端侧）**：PR 必须如实勾选「是否涉及数据库 / Supabase 变更（含回滚或前向修复方式）」「是否涉及配置 / 环境变量变更（只列变量名）」「契约变更改前 / 改后与影响方」；审查摘要的质量检查字段与阻塞项清单含 `文件:行号`、失败命令与失败用例 / 错误摘要、需人工复核的签字项。
+
+### 6.4 数据与契约（`packages/contracts/**`、`supabase/**`、共享确定性包共审）—— 负责：服务端与数据（`packages/contracts` 牵头；共享确定性包与 RAG 与评测 + 客户端开发共审）
+
+**适用范围**：`packages/contracts/**`（Zod schema 与类型唯一来源；服务端与数据牵头、客户端开发 / RAG 与评测共建）、`supabase/**`（`migrations/*.sql`、`tests/rls_*.sql` RLS 与约束校验 SQL、`seed.sql`）、共享确定性包（`packages/deterministic`，定位校验 / 指标统计等，与服务端确定性核心共用实现）、根 `package.json` / `turbo.json` / `.env.example` 中与服务端相关的部分。
+
+**审阅重点**
+
+1. **契约与 Zod（唯一事实来源）**：接口入参 / 响应、模型结构化输出、数据集导入、启动期配置（以及复用给 IPC 的）schema 集中在 `packages/contracts`；控制器 / 服务里无重复手写 schema 或平行 interface；类型用 `z.infer` 派生；契约变更同 PR 更新共享包，并在 issue 写清「改前 / 改后 + 影响方（客户端 / RAG）」；破坏性变更先经架构师 / 首领确认；边界处一律 Zod 校验（`safeParse` → 统一错误响应）；不透传未知字段（对象 schema 默认 strict 或显式声明）；错误码与 outcome 枚举来自 `contracts`，不散落字符串字面量；`packages/contracts` 保持环境无关：不依赖 NestJS / DB / Electron / Node 专有 API，可同时被渲染进程、preload、主进程、NestJS 引用；不得导出任何密钥或 `service_role` 相关类型 / 常量。
+2. **迁移、表结构与 RLS（高风险）**：表 / 索引 / 策略变更全部以 `supabase/migrations/<时间戳>_<snake_case>.sql` 入库，不直接改云端；不修改已合入的迁移文件（前向修复）；破坏性变更写明回滚 / 前向修复方式；**每张新表默认 `ENABLE ROW LEVEL SECURITY` + 策略**，确不需要的须在 PR 写明原因；策略按 workspace 粒度，覆盖 SELECT / INSERT / UPDATE / DELETE（注意 `USING` 与 `WITH CHECK` 均需正确）；同一 PR 附 **RLS 校验 SQL**（建议放 `supabase/tests/`）：无 claims 连接查不到任何行、跨 workspace 读取 0 行、本 workspace 可读写；无真实 Supabase 连接时 PR 必须写明「待执行」及执行步骤，**不得声称已验证**，由服务端与数据人工复核签字；常见策略陷阱逐项查：`USING (true)` / 只校验 `auth.uid()` 不校验 workspace、视图未设 `security_invoker`（绕过 RLS）、`SECURITY DEFINER` 函数未固定 `search_path` 且未 `REVOKE EXECUTE FROM PUBLIC/anon`、Supabase 默认给 `anon` / `authenticated` 的过宽 GRANT 未回收、租户表对 `anon` 可读。
+3. **索引与数据模型**：`pgvector` 列维度 = 1024（BGE-M3），HNSW 索引（算子类 / `m` / `ef_construction` 写明）；全文检索 `tsvector` + GIN，分词器 / 词典版本随索引元数据记录；外键与状态列（`pendingIndex` / `ready`）必要索引；幂等键（讲义版本 + Chunk ID / 结构节点 ID）有唯一约束；标注 / 裁决硬规则（标注人 ≠ 裁决人、同题项 ≥2 独立标注身份）在服务层校验，不进 RLS。
+4. **同步落库数据边界**：同步落库只收 Q-11 允许的字段：讲义元数据、结构树、规范化正文段落序列、片段文本与定位信息；**不收原始讲义文件本体、原始版面 / 坐标、解析临时文件、本地凭据**；**不接受客户端上传的向量**（向量只由 `IndexModule` 生成）；不存敏感凭据列；测试 seed / fixture 只用合成或脱敏小样本。
+5. **配置命令与变量名**：根 `package.json` / `turbo.json` 中与服务端相关的脚本、变量名以运维定稿为准；`.env.example` 仅变量名 + 占位值（如 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`DEEPSEEK_API_KEY`、`PORT`，最终名以 DD 为准）。
+
+**常见阻塞项**：适用 §6.3 的 Blocker 表（B2–B5、B9–B10 为本节重点）；另：契约包含密钥字段、`packages/contracts` 依赖 Node / DB / Electron / NestJS 等环境专有 API 或反向依赖业务包、迁移文件被回改、同步载荷含原始讲义或客户端上传向量、`.env` 或真实密钥入库。
+
+**待定 / 遗留（交运维与架构师拍板，服务端与数据提出）**：① lint warnings 是否统一 `--max-warnings=0`（倾向阻塞，避免规则漂移）；② `format:check` 采用根级 Prettier 还是 Turbo 子包任务（倾向根级，`.sql` 暂排除；若引入 SQL formatter 再改为子包任务并同步文档）；③ `build` 是否继续作为分支保护必需检查（建议保留，另加 `format`）；④ 测试覆盖率是否设门禁（本期建议不设硬门禁，只在 checklist 列为 Should-fix；待 DD-26 定稿）；⑤ `supabase/tests/rls_*.sql` 的执行环境（本地 Supabase CLI 还是开发项目）无凭据时以「待执行 + 执行步骤 + 人工签字」交付，需运维在 `docs/ci/README.md` 写明本仓库不跑真实 DB 的边界。
+
+### 6.5 共享确定性核心与 RAG 行为（`packages/deterministic` / DET-PKG、`apps/api` 的 `IndexModule` / `RetrievalModule` / `QaModule` / `EvaluationModule` / `ExperimentModule`）—— 负责：RAG 与评测
+
+**适用范围**：`packages/deterministic/`（共享确定性核心，对应架构图 `DET-PKG`；FOMA-12 v2 中泛称 `packages/rag-*`，按架构师 Q-26 / DD-08 定稿为 `packages/deterministic`）、`packages/contracts/` 中 RAG / 评测相关 schema（契约归架构师 / 服务端，此处只给审阅要点）、`apps/api` 的 `IndexModule` / `RetrievalModule` / `QaModule` / `EvaluationModule` / `ExperimentModule` 的 RAG 行为（模块归服务端与数据）、`eval/`（见 §6.6）。
+
+**审阅重点**
+
+1. **确定性 / 模型环节分离**：解析、结构建模、结构感知切分、固定长度基线切分、稳定编号、定位校验、RRF 融合、综合排序、指标统计、错误归因必须是**纯确定性函数**：不 import LangChain / 模型 SDK，不做网络 / DB / 文件 IO，不读环境变量，不依赖 `Date.now()` / `Math.random()` / 未排序集合迭代等非确定输入；相同输入输出逐字节一致（顺序确定）；LangChain.js 只允许出现在服务端模型适配层（`apps/api` 的模型适配模块），只承担模型调用与结构化输出解析，**不得**承担切分 / RRF / 重排打分 / 定位校验 / 统计；在线 `QaModule` 只做确定性门控（结构化输出 Zod 校验 + 定位校验），**不做支持度初判 / 忠实度**；支持度初判 / 忠实度只在评测批次 `EvaluationModule` 计算并写入评测批次校验记录（Q-14 定稿）。
+2. **结构建模与切分**：结构树保留父节点、页码 / 字符区间；人工校正记录（校正人、类型、前后版本）可追溯；页眉页脚删除后不进入正文段落序列；结构感知切分：叶节点内按段落 / 句子边界切，同章节内自底向上合并到 **600～800 字**预算，**不跨章节合并**；片段编号稳定可复现；页码 / 字符区间与前后片段指针完整正确；固定长度基线（**500 / 800 / 1000 字、重叠 100 字**）独立实现、与结构感知切分共用接口，不得用结构感知切分结果「伪装」基线；边界用例：超长单段 / 无标点长文本、超预算叶节点、空叶 / 空节、超短节、重复标题、页眉页脚、Unicode / 全角 / 换行归一化；字符区间与页码的 0-based / 1-based 约定写清并测试，防 off-by-one。
+3. **检索与问答（Q-04 / Q-11 / Q-13 / Q-15 / Q-16）**：pgvector HNSW 向量召回 ∥ tsvector + GIN 全文召回；`IndexModule` 与 `RetrievalModule` 共用同一确定性分词器及锁定版本，入库侧与查询侧必须同分词、同版本；分词器 / 词典版本进配置快照；RRF 融合、综合排序（相似度 + 章节邻近性）确定性、参数可配置进快照；模型重排（`bge-reranker-v2-m3`）是独立可选阶段、开关可配置；最终 top 5～8 由配置固定；重排分与召回 / 融合分不混用；结果顺序确定、去重；无召回（含可选查询改写后仍无召回）→ 不调用答案生成模型，`outcome=no_retrieval`；同步关闭 / 离线 / 讲义未同步 / 索引未 ready 返回 `HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY`，不静默降级（Q-01 / Q-15）；问答状态机：结构化输出 Zod 校验 + 定位校验（引用编号 ∈ 候选片段、引用原文逐字定位、页码一致）不通过 → 带反馈重生成**仅一次** → 仍不通过 → 按引用条目逐条删除不通过项 → 仍有通过项返回 `answered`（记录已删项），删后无任何通过项整答降级「讲义未覆盖」`outcome=citation_check_failed`；用户侧统一「讲义未覆盖」，数据侧以 `outcome` / 错误类型区分来源；提示词约束：只依据片段回答并标注片段编号，结构化输出含答案 / 引用编号 / 引用原文 / 依据说明；引用原文必须逐字来自片段，不允许模型改写、拼接或编造；提示词版本化进配置快照；模型调用范围：只走项目配置的 DeepSeek 兼容接口与内部 BGE-M3 / bge-reranker；**不接入** LangSmith、Tavily 等外部服务；不把讲义 / 片段 / 提示词发往上述之外的第三方；模型超时 / 限流 / 不可用映射统一错误码，不落库半成品答案、不产生无依据引用。
+4. **引用评估与指标（Q-14 / Q-15 / Q-16）**：指标口径必须写清公式与分子分母：引用精确率、引用召回率、引用 F1、支持率、无依据引用率、检索命中率（Hit@k）、MRR、回答忠实度；明确微 / 宏平均、多引用 / 多结论、部分支持如何计分、未覆盖题与拒答题如何计分；指标函数为确定性纯函数，并有手算样例单测；指标口径以 OpenSpec evaluation spec 为唯一出处，发现实现、spec 与论文不一致时提 issue，不自行改口径；定位校验三要素（编号 / 原文 / 页码）为确定性；支持度（完全 / 部分 / 不支持）为评测批次模型初判 + 人工复核 / 裁决，记录来源（模型初判 / 人工复核 / 裁决），不得把模型初判当金标；标注与裁决：每人题项两人以上标注并保留裁决记录（标注人、裁决人、翻案 / 分歧记录）；数据集 schema 与导入校验（Zod）覆盖必填字段与计数约束；错误类型归因必须区分：未检索到证据、检索到但未引用、引用页码错误、引用片段不支持结论、回答遗漏证据；金标证据锚定**原文位置**（`handoutId` + 内容哈希 + 页码 + 字符区间 / 原文引文），不锚定片段编号，保证切分变更后仍可映射（Q-11）。
+5. **评测与实验**：数据集版本化、不可变；题项含课程 / 讲义版本、问题、问题类型（事实查询 / 概念定义 / 过程解释 / 对比分析 / 跨章节综合 / 讲义未覆盖）、金标证据、标准答案或要点、标注与裁决记录；**150 题、3 门课（数据结构 / 计算机网络 / 数据库原理）、12～18 份讲义**的结构约束可脚本校验，不硬编码进业务代码；实验可复现：固定评测集版本 + 配置快照 + commit / 模型版本 / 提示词版本 / 分词器版本；报告给出样本量 n、均值、置信区间（方法与置信水平写清，如 bootstrap / t 区间）、脱敏失败案例；同一评测集与配置下结果可重复；基线对比（固定长度 500 / 800 / 1000 字、重叠 100 字 vs 结构感知切分）与消融（切分预算、重排开关、引用提示）每次只变一个变量，其余配置固化；评测批次绑定评测集版本 + 配置快照、批量回放同一在线问答链路（Q-07），创建前校验所需讲义已同步且索引 ready，缺失返回清单；评测、实验与真实模型 / DB 集成脚本走独立命令（如 `eval/scripts/*`、`pnpm test:integration`），不进 PR 的 `pnpm test` 门禁；`eval/` 与测试样例只放合成 / 脱敏样本。
+
+**常见阻塞项（Blocker 判定参考，对应 FOMA-12 v2 §3.1 分级）**
+
+- 确定性包 / 函数中混入模型调用、网络 / DB / 文件 IO、环境变量、时间 / 随机数或非确定顺序，导致同输入不同输出。
+- LangChain.js 越过模型适配层，用于切分 / RRF / 重排打分 / 定位校验 / 指标统计。
+- 在线问答加入支持度模型初判 / 忠实度作为门控（违反 Q-14）；重生成超过 1 次；无召回仍调用生成模型；删引用规则与 Q-16 不符（未逐条删、删后仍有通过项却整答丢弃、无通过项仍返回无引用断言）。
+- 切分跨章节合并；片段越出 600～800 字预算且无配置说明；稳定编号依赖随机 / 时间 / 数组顺序；页码或字符区间 off-by-one；前后片段指针缺失或错链。
+- 引用定位只查编号不查原文与页码；引用原文非逐字来自片段仍放行；页码不一致被忽略。
+- 指标分子分母 / 口径不清，改动未同步文档与手算样例单测；把「未覆盖」题误算为答对（或反之）；支持率与无依据引用率口径混用。
+- 金标证据以片段编号锚定而非原文位置；评测集 / 失败案例含真实讲义原文、密钥、个人信息或日志原文未脱敏；真实讲义或学生数据进入仓库。
+- 关键参数（切分预算、top-k、重排开关、提示词版本、模型 / embedding / reranker 版本、分词器版本）硬编码、不可配置、未进配置快照，或默认值被悄悄改变；提示词未版本化或原地改旧版本。
+- 评测批次未绑定评测集版本 + 配置快照、未复用线上问答入口、绕过同步 / 索引 ready 校验；基线或消融同时改变多个变量。
+- 模型密钥出现在客户端（渲染进程 / 主进程）、进代码 / 日志 / 仓库；把讲义 / 片段 / 提示词发往 DeepSeek 兼容接口与内部 BGE / 重排服务之外的服务，或接入 LangSmith / Tavily 等外部服务；运行日志打印问题原文 / 片段原文 / 答案原文（违反日志脱敏）。
+- 缺必要单测（纯函数边界、问答状态机三分支、指标手算样例），或测试依赖真实模型 / DB / 网络 / 密钥；用跳过 / 禁用测试、降低断言过 CI。
+- 跨范围改动夹带：RAG PR 中改 `supabase/migrations/`、RLS、鉴权、`contracts` 契约、依赖版本、打包配置或包依赖图而未升级人工复核。
+
+**高风险升级**：涉及 RAG 提示词模板 / 版本、配置快照结构、切分算法、指标口径、`packages/contracts` 中 RAG 相关 schema，以及 `supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、包依赖图的 PR，机器人标红并要求架构师 + 服务端与数据（相关时）人工复核签字，不自行判定通过；指标口径或切分算法变更还须附「同评测集同配置」对比，或写明不可比原因（见 §4.4）。
+
+### 6.6 `eval/`（引用评估、评测集、基线 / 消融配置与实验脚本）—— 负责：RAG 与评测
+
+**适用范围**：`eval/**`（非 workspace 包；通过 HTTP 调用 `apps/api`，可 import `@handout/contracts` / `@handout/deterministic` 做校验与离线统计）。
+
+**审阅重点**
+
+1. **目录与版本化**：`eval/datasets/<version>/manifest.json` 为评测集版本（不可变；合成 / 脱敏样例；manifest 记 `datasetVersion`、`schemaVersion`、按课程 / 题型计数、文件 sha256）；`configs/` 放实验配置快照（固定长度基线 / 结构感知 / 消融）；`scripts/` 放评测批次、基线对比、消融脚本（独立命令）；`fixtures/` 放单测 / 脚本用小样本；`results/` 默认 `.gitignore`，仅脱敏汇总 / 失败案例按 issue 附件或固定路径归档；`README.md` / `taxonomy.md` 说明运行与复现步骤、问题类型、错误类型、指标口径定义。
+2. **题项字段**：`id`、`course`、`handoutId` / 版本哈希、`question`、`questionType`（事实查询 / 概念定义 / 过程解释 / 对比分析 / 跨章节综合 / 讲义未覆盖）、`goldEvidence[]`（原文锚点 + 引文）、`goldAnswer` / 要点、`annotations[]`（标注人 ≥ 2）与裁决记录；`outcome` 枚举：`answered` / `no_retrieval` / `citation_check_failed` / `model_judged_not_covered`。
+3. **配置与提示词版本**：配置类型与校验 schema 放 `packages/contracts`；默认值与版本常量放共享确定性包配置目录；关键参数不能硬编码在业务逻辑中，必须由配置快照传入；提示词模板文本一旦用于已报告的实验 / 批次即冻结，任何修改新建版本号、不原地改旧版本，快照记录版本号与内容哈希，旧版本保留；默认值变更视为行为变更，须新版本号 + 更新单测 + PR 说明（是否影响既有实验可比性）；配置快照至少覆盖 split（`mode` / `budget` 600～800 / `fixedLength` 500·800·1000 重叠 100）、retrieval（`topK` 5～8、`vectorTopK`、`ftsTopK`、`rrfK`、章节邻近性权重 / 窗口、`rerank`）、model（生成 / embedding `bge-m3` 1024 维 / reranker 版本）、prompt（`qa` / `regenerate` / `queryRewrite` / `supportJudge` / `faithfulness` 版本号 + 内容哈希）、tokenizer（名称 + 版本）、qa（`maxRegenerate: 1`）、evaluation（`ciMethod` bootstrap / t、`confidenceLevel` 0.95、`seed`、`resamples`）。
+4. **可复现记录**：每次实验 / 批次输出 `commit SHA + configVersion + prompt 版本 + 模型 / embedding / reranker 版本 + 分词器版本 + datasetVersion`；指标汇总含样本量 n、均值、置信区间（方法与置信水平）与脱敏失败案例；输入与配置相同则结果可重复（不含时间戳等非确定输入）；基线 / 消融每次只变一个变量。
+5. **边界**：`eval/` 不复制确定性实现或指标公式；不存原始讲义、学生数据、真实密钥；不直连生产数据库；真实 150 题评测集经数据集版本化接口或受控路径管理，仓库只放 schema、合成样例与脱敏子集；`eval/` 中的 `test` 只校验合成 fixture 与 schema，不访问真实模型 / DB / 网络。
+
+**常见阻塞项**：见 §6.5 中与评测集、配置快照、指标口径、金标锚定、脱敏相关的 Blocker；另：基线 / 消融同时改变多个变量、`results/` 含未脱敏原文或密钥、真实讲义入库、`eval/` 复制确定性实现或指标公式。
+
+### 6.7 架构 / 包边界 / 骨架 PR 检查点 —— 负责：架构师
+
+**包边界（初始布局定稿，详见架构师 FOMA-13 交付第一节，将由代码库管理员并入 `docs/conventions.md` / `docs/code-map.md`）**
+
+| 单元 | 职责 | 允许依赖 | 禁止 / 不承载 |
+|---|---|---|---|
+| `apps/desktop` | `MAIN` + `PRELOAD`：受控 IPC、导入与文件服务、解析工作单元（pdfjs-dist / mammoth / officeparser）、结构建模与人工校正编排、本地工作区、同步协调器、凭据适配器（系统凭据库） | `@handout/contracts`、`@handout/deterministic` | 不 import `apps/web` / `apps/api` 源码；主进程不直连 Supabase、不持 Supabase 凭据与模型密钥；不放服务端 / 评测业务 |
+| `apps/web` | `RENDERER`：界面层、图表层（ECharts 渲染 / 下钻 / PNG/CSV 导出）、客户端适配层（桌面适配器 `window.desktopAPI` + 云端适配器 HTTPS → NestJS）；PDF 导出经受控 IPC 由主进程 `printToPDF` | 仅 `@handout/contracts` | 不 import `@handout/deterministic`；不 import Node / Electron 原生模块、`fs`、`ipcRenderer`；不直连 Supabase；不持任何密钥；不 import `apps/desktop` / `apps/api` |
+| `apps/api` | `ACCESS` + `BIZ` + `DET-CORE` 编排 + `MODEL-ADAPTER`：接入层、业务模块、确定性核心编排（调用 deterministic 包）、模型适配层（唯一模型调用处，LangChain.js 仅调用与结构化输出解析） | `@handout/contracts`、`@handout/deterministic` | 不依赖 `apps/*`；不读本地工作区 / 系统凭据库；不在模块内重写 deterministic 算法；模型调用不散落到模型适配层之外 |
+| `packages/contracts`（`@handout/contracts`） | 契约单一事实来源：API 入参 / 出参、模型结构化输出、数据集导入、IPC 入出参、启动期配置 schema、实体 / 编号 / 定位字段、错误 / 降级码枚举与 `outcome` 四值 | 仅 `zod`（与 TS 工具） | 不依赖任何 workspace 包；不 import Node / Electron / DOM / DB / 模型 SDK / Nest / Next；不放业务逻辑、I/O、密钥、提示词正文 |
+| `packages/deterministic`（`@handout/deterministic`） | `DET-PKG`：结构建模、结构感知切分、固定长度基线切分、稳定编号、定位校验、RRF 融合 + 综合排序、指标统计、错误归因、配置快照比对；纯函数、确定性、离线可复现 | `@handout/contracts` | 不依赖 `apps/*`；不 import Nest / Electron / React / Supabase / LangChain / 模型 SDK；不做网络 / 文件 / 数据库 I/O；不读环境变量 / 系统时钟 / 未注入随机源；不放提示词或模型调用 |
+| `eval/` | 评测数据集样例（合成 / 脱敏）、基线 / 消融配置、实验与对比脚本（非 workspace 包） | 通过 HTTP 调用 `apps/api`；可 import `@handout/contracts` / `@handout/deterministic` | 不复制确定性实现或指标公式；不存原始讲义、学生数据、真实密钥；不直连生产数据库 |
+
+**依赖方向（允许边）与禁止边**：`apps/desktop → contracts`、`apps/desktop → deterministic`、`apps/web → contracts`、`apps/api → contracts`、`apps/api → deterministic`、`deterministic → contracts`。禁止边（CI 边界检查应拦截）：`packages/* → apps/*`；apps 间源码 import（`web ↔ desktop`、`web ↔ api`、`desktop ↔ api`）；`apps/web → @handout/deterministic`；`apps/web → Node / Electron 原生模块 / Supabase / 模型 SDK`；`packages/contracts → @handout/deterministic` 或任何业务包；任何循环依赖（含包内模块循环）。`apps/desktop` 打包消费 `apps/web` 的静态导出产物属构建产物边（如 `web#build`），不得在 TS 源码中 import。
+
+**公共代码下沉规则**：① 两处复用即下沉（跨 app 或 app + `eval` 脚本），单一消费方留在 app 内；② 按性质定落位——schema / 类型 / 枚举 / 错误码 / DTO → `packages/contracts`，纯确定性算法 → `packages/deterministic`，模型调用 / 提示词 / 框架集成 / I/O / 业务编排不下沉；③ 禁止重复实现，已有实现不得复制、改写或手写同义类型；④ 不建 `shared` / `common` / `utils` 杂项包，UI 组件当前先留 `apps/web/src/components/`；⑤ 新增包 / 新依赖边须先在 issue 或 OpenSpec `design.md`「代码落位与依赖影响」写明消费方与边界 → 架构师确认 → 更新 `docs/code-map.md` + 边界 lint 允许清单 → 搬迁 PR 只搬不改行为；⑥ 每个包以 `src/index.ts` 为唯一公共出口，子路径用 `package.json#exports` 显式声明，禁止 `../../packages/...` 深层相对引用，workspace 依赖写 `workspace:*`。
+
+**首个骨架 PR 最小落地检查点（评审时直接核对）**
+
+- 根 `package.json`、`pnpm-workspace.yaml`（或 workspaces）、`turbo.json` 任务（`lint` / `format` / `format:check` / `typecheck` / `test` / `build`）与 `docs/ci/README.md` 契约一致（命令名以运维定稿为准）；
+- `apps/desktop`、`apps/web`、`apps/api`、`packages/contracts`、`packages/deterministic` 五个单元就位，包名与上表一致；
+- 依赖边检查（eslint import 边界 / dependency-cruiser）至少拦截 6 类禁止边并进 CI；
+- `.env.example` 仅变量名与占位值；无真实密钥、无原始讲义 / 真实样本入库；
+- 边界 lint 规则、`docs/code-map.md` 与骨架目录同步提交（或同 PR）。
+
+**遗留（架构师）**：① `packages/deterministic` 内部是否进一步拆分子包（如 `retrieval` / `metrics`）留到首次出现跨包消费或体量需要时评估；② 字段级命名（`chunkId`、页码 / 字符区间等具体键名）在阶段 3 详细设计与 `packages/contracts` 首个 PR 定稿；③ `eval/` 的具体配置格式由 RAG 与评测定稿。
+
+### 6.8 CI / 工程配置 / 依赖与安全（`.github/`、`turbo.json`、根配置、依赖升级）—— 负责：运维｜状态：待补充（等运维 FOMA-13 评论整合）
+
+- （待补充）审阅重点、常见阻塞项、硬约束映射，由运维在 FOMA-13 评论提供。
+- 过渡期可用参考：§3.4 CI 对齐要求（四栈共识）；高风险路径 `package.json` / workspace / `turbo.json` 依赖边、CI / 分支保护配置、依赖版本升级、打包配置为人工复核项（§4.4）；`apps/web` 的 `next.config.*` 静态导出 / CSP 变更按 §6.1 处理。
+
+### 6.9 文档与论文沉淀（`docs/`、OpenSpec、图表与数据引用）—— 负责：文档与论文
 
 - **归属**：仓库 `docs/` 为 SSOT；工作区文档仅作索引不复刻正文；论文引用结论与统计而非仓库正文。
-- **术语**：遵循 [`docs/architecture/glossary.md`](architecture/glossary.md)（术语唯一来源，所有权文档与论文）；新增 / 变更术语同步登记。
+- **术语**：遵循 [`docs/architecture/glossary.md`](architecture/glossary.md)（术语唯一来源，所有权文档与论文）；新增 / 变更术语同步登记（与 §5.3 B4 一致）。
 - **数据与引用可追溯**：论文与报告中的每个指标 / 数字标注来源（issue 编号 + 评测批次 + 样本量 + 置信区间 + 结果文件路径），拿不到标注「未获取」；不编造结果。指标口径以 OpenSpec evaluation spec 为唯一出处。
 - **图表**：标题注明数据来源与评测配置版本；图 / 表编号与交叉引用规则统一。
 - **同步**：流程、接口、配置、CI 变更同步更新 `README.md` / `CONTRIBUTING.md` / `docs/ci/` / `docs/architecture/`；文档类 PR 同样走审查与 CI 标题检查。
@@ -228,16 +407,20 @@
 - 典型漏报（CI / 测试与质量 / Mika 兜底发现的）回写本清单对应章节，并说明来源 issue 与场景。
 - 同类误报 ≥2 次：由智能体优化师评估调整机器人 instructions，必要时修订本清单条目（删除、限定条件或降低级别）。
 - 本清单的每次修改走 PR（标题 `FOMA-<编号>: ...`），在下方变更记录登记；涉及阻塞规则变化时同步智能体优化师更新机器人 instructions 与 workflow step instructions。
+- 栈章节的维护 owner 与 §6 各节标题一致；跨栈内容改动需对应 owner 确认。
 
-## 8. 待整合 / 待确认事项（v0.1）
+## 8. 待整合 / 待确认事项
 
-1. 栈分区章节 §6.1–§6.8：待客户端开发、服务端与数据、RAG 与评测、架构师、运维在 FOMA-13 评论提供要点后整合。
-2. 四项命令与失败判据：本稿暂按建议命令（`pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test`）书写，最终以运维定稿的 `CONTRIBUTING.md`、`docs/ci/README.md` 与 `.github/workflows/ci.yml`（含新增 `format` 检查）为准。
-3. 脚手架就绪前 `skipped` 口径（§2、§3.2）：待运维在 `CONTRIBUTING.md` / `docs/ci/README.md` 定稿确认。
-4. PR 侧 review 动作（`COMMENT` / `APPROVE` / `REQUEST_CHANGES`）与 `gh run rerun` 触发细节：以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准。
+1. **§6.8 CI / 工程配置**：待运维在 FOMA-13 评论提供审阅要点后整合。
+2. **四项命令与失败判据**：本稿按四栈已确认的建议命令（`pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test` / `pnpm build`）书写；最终以运维定稿的 `CONTRIBUTING.md`、`docs/ci/README.md` 与 `.github/workflows/ci.yml`（含新增 `format` 检查）为准。
+3. **待定项（交运维 / 架构师）**：lint warnings 是否统一 `--max-warnings=0`；`format:check` 根级 Prettier 还是 Turbo 子包任务（及 `.sql` / `.gitattributes` LF 处理）；`build` 是否继续作为分支保护必需检查；测试覆盖率是否设硬门禁；`supabase/tests/rls_*.sql` 无凭据时的执行与签字口径；测试运行器（Vitest / Jest）与 `next typegen` 由脚手架 PR 实测确认。
+4. **脚手架未就绪时 `skipped` 口径**（§2、§3.2、§3.3）：待运维在 `CONTRIBUTING.md` / `docs/ci/README.md` 定稿确认。
+5. **PR 侧 review 动作**（`COMMENT` / `APPROVE` / `REQUEST_CHANGES`）与 `gh run rerun` 触发细节：以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准。
+6. **交接代码库管理员**：架构师初始布局、公共代码下沉规则与 RAG 与评测的 `eval/` 目录 / 配置约定并入 `docs/conventions.md` / `docs/code-map.md`（不在本 PR 范围）。
 
 ## 9. 变更记录
 
 | 版本 | 日期 | 变更 | 依据 |
 |---|---|---|---|
 | v0.1 | 2027-01-01 | 初稿：审查流程（方案 B）、前置条件、四项质量检查与复跑路径、意见分级与通过 / 退回、通用硬约束清单、栈章节占位、维护规则；配套 `docs/review-summary-template.md` | FOMA-13；FOMA-12 v2 §3.1 / §3.4；FOMA-12 §3.2 / §3.3 |
+| v0.2 | 2027-01-01 | 整合各栈评论：§3.2 失败判据与本地修复（四栈共识）、§3.4 CI 对齐要求；§4.4 高风险升级签字表；§5 通用清单升级为架构师 A1–A5 / B1–B5 / C1–C7 / D1–D5；§6.1–§6.7 填入客户端、服务端与数据、RAG 与评测、架构师章节；§6.8 保留待运维补充 | FOMA-13 评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785` |
