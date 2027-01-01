@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | 1 | `main` 分支保护 | **未启用**（`GET branches/main/protection` 返回 404；rulesets 为空） | 启用 Ruleset `protect-main`（路径 A，推荐）或经典规则（路径 B） | Settings → Rules → Rulesets |
 | 2 | 禁止直接推送 | 无 | 开启 Require a pull request before merging | Ruleset / Branch protection |
-| 3 | 必需审批数 | 无 | `1`（审查者为代码审查机器人；见 0.2 关于 bot Approve 的实测项） | Ruleset → Required approvals |
+| 3 | 必需审批数 | 无 | `1`（审查者为代码审查机器人；**bot Approve 实测不计入**，见 0.2；合并前由项目负责人以本人 GitHub 账号 Approve） | Ruleset → Required approvals |
 | 4 | 必需状态检查 | 无 | `lint`、`format`、`typecheck`、`test`、`build`、`check-title`（**较旧版文档新增 `format`**） | Ruleset → Require status checks |
 | 5 | 新提交撤销旧审批 | 无 | 开启 Dismiss stale pull request approvals | Ruleset |
 | 6 | 处理完所有对话 | 无 | 开启 Require conversation resolution before merging | Ruleset |
@@ -32,15 +32,19 @@
 | 12 | Allow auto-merge | 关闭（默认） | 保持关闭（合并由项目负责人手动执行） | 同上 |
 | 13 | 合并后自动删除源分支 | 关闭（默认） | **开启** Automatically delete head branches | 同上 |
 | 14 | 必需检查 `format` 可被搜到 | — | 先让任意 PR 触发一次新版 `CI` 工作流（出现 `format` job 运行记录），再在规则集中添加 | Ruleset → Add checks |
-| 15 | bot Approve 是否计入必需审批 | 未验证 | 首个机器人审查的 PR 上实测（见 0.2）；不计入时保持 `Required approvals: 1` 并由项目负责人在合并前以本人账号 Approve | 首个 PR 验证 |
+| 15 | bot Approve 是否计入必需审批 | **不计入（2027-01-01 实测）**：机器人以同一 `multica-ai` 身份对 PR #9 提交 `APPROVE` 被 GitHub 拒绝（`Review Can not approve your own pull request`），改以 `COMMENT` review 记录结论（见 0.2） | 保持 `Required approvals: 1`；采用「不计入」口径：由项目负责人在合并前以本人账号 Approve（机器人独立身份方案待负责人决定） | 已在首个 PR（FOMA-15 / PR #9）验证 |
 
 ### 0.2 关于「代码审查机器人 Approve 是否满足必需审批」的实测项
 
 - 负责人已授予代码审查机器人 GitHub `APPROVE` / `REQUEST_CHANGES` / `COMMENT` 权限，方案 B 下由机器人作为 `in_review` 审查者。
-- **注意**：GitHub 分支保护 / Rulesets 的 `Required approvals` 通常只计入拥有写权限的用户账号审批；GitHub App / bot 身份提交的 Approve 是否计入需实测。建议在首个由机器人审查的 PR 上确认：
-  - 若计入：直接采用 `Required approvals: 1`，机器人通过即满足审批（项目负责人仍需手动点合并）。
-  - 若不计入：保持 `Required approvals: 1`，由**项目负责人在合并前以本人 GitHub 账号提交 Approve 并手动合并**（与「合并由项目负责人决定」一致；Mika 兜底复审同样需可计入的审批账号）；如项目负责人明确接受 GitHub 层不做人工审批、仅靠 CI + 工作流审查摘要把关，再由管理员把 `Required approvals` 调整为 `0`（**默认不推荐**）。
-- 该实测结果确定后，请负责人 / Mika 在本文件更新结论。
+- **实测结论（2027-01-01，FOMA-15 / PR #9——首个由代码审查机器人审查的 PR）：bot 无法以同一身份提交 `APPROVE`，按「不计入」处理。**
+  - 记录位置：issue FOMA-15；PR #9 https://github.com/HuayanZhong/course-handout-qa-eval/pull/9（review `6583425788`，2027-01-01T12:52:47Z，`COMMENTED`；PR 于 2027-01-01T12:56:46Z 由项目负责人 Squash merge）；FOMA-15 审查摘要评论 `01a2d14e-ba00-779d-b8cd-4573561be47c`。
+  - 现象与原因：机器人对 PR #9 提交 `APPROVE` 被 GitHub 拒绝，报错 `Review Can not approve your own pull request`——该 PR 与审查均由同一 `multica-ai` GitHub 身份提交，同一身份不能自审自批；机器人改以 `COMMENT` review 记录通过结论（PR #9 现存 3 条 review 均为 `COMMENTED`，无 `APPROVE`）。
+  - 采用口径（「不计入」预案）：保持 `Required approvals: 1`，由**项目负责人在合并前以本人 GitHub 账号提交 Approve 并手动合并**（与「合并由项目负责人决定」一致；Mika 兜底复审同样需可计入的审批账号）。机器人审查结论以 GitHub `COMMENT` review（行内意见 + 通过 / 退回结论）+ issue「审查摘要」双落点为准，不以 GitHub `APPROVE` 为通过前提。
+  - 独立身份方案（待定）：若希望审查机器人可直接提交 `APPROVE`，需为其配置独立于 PR 作者的 GitHub 身份（GitHub App / 账号），由项目负责人 / 仓库管理员决定；决定后另派落地并回写本节。
+  - 备选（默认不推荐）：如项目负责人明确接受 GitHub 层不做人工审批、仅靠 CI + 工作流审查摘要把关，再由管理员把 `Required approvals` 调整为 `0`。
+  - 记录一致性说明：机器人 2027-01-01T12:52:07Z 在 FOMA-15 的审查摘要中写「已提交 GitHub APPROVE review」，与 PR 实际状态不符；以 PR 侧 `COMMENT` review（12:52:47Z，正文含原因说明）及本条为准。
+  - PR #9 合并时点：本单（FOMA-18）执行期间 PR #9 于 2027-01-01T12:56:46Z 由项目负责人合并，未及在合并前修改正文；PR 正文「影响范围与边界声明」中「是否涉及高风险路径…：否」已由 FOMA-18 勘误为「是（`.github/workflows/ci.yml` CI 配置：`detect` 的 Node 缺省回退值 22 → 26，已由架构师 2027-01-01T12:50:58Z 复核签字）」（合并后编辑生效；是否保留以项目负责人决定为准）。
 
 ## 一、推荐规则清单
 
@@ -48,7 +52,7 @@
 |---|---|---|
 | 目标分支 | `main`（默认分支） | 只保护主分支；开发分支不设限 |
 | 禁止直接推送 | 开启（Require a pull request before merging） | 所有改动经 PR 进入 `main` |
-| 必需审批数 | 1 | 默认审查者为代码审查机器人（`in_review` handler），Mika 兜底；作者不能批准自己的 PR（GitHub 默认行为）；bot 审批计入问题见 0.2 |
+| 必需审批数 | 1 | 默认审查者为代码审查机器人（`in_review` handler），Mika 兜底；作者不能批准自己的 PR（GitHub 默认行为）；bot 无法以同一 `multica-ai` 身份 Approve（实测不计入，见 0.2），合并前由项目负责人本人 GitHub 账号提交 Approve |
 | 新提交后撤销旧审批 | 开启（Dismiss stale pull request approvals when new commits are pushed） | 修改后需重新审查 |
 | 处理完所有对话 | 开启（Require conversation resolution before merging） | 审查意见需逐条解决 |
 | 必需状态检查（Status checks） | `lint`、`format`、`typecheck`、`test`、`build`、`check-title` | 来自 `CI` 与 `PR Title` 工作流；`detect` 无需设为必需 |
@@ -59,7 +63,7 @@
 | 绕过名单（Bypass list） | 建议留空 | 留空即管理员也受规则约束；如确需紧急绕过，可仅加入仓库所有者 |
 | 审查者代码所有者 | 可选（Require review from Code Owners） | 需要先入库 `.github/CODEOWNERS`（见第五节） |
 
-> 正常审查流程（双落点）：review bot 在 GitHub PR 提交行内意见与 Approve / Request changes，同时在 issue 评论输出「审查摘要」（固定字段含「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」）；工作流路由：通过 → `done`，退回 → `in_progress`（交回小队由首领重派）。
+> 正常审查流程（双落点）：review bot 在 GitHub PR 提交行内意见并以 `COMMENT` review 记录通过 / 退回结论（因与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`，见 0.2；审批由项目负责人在合并前以本人 GitHub 账号补齐），同时在 issue 评论输出「审查摘要」（固定字段含「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」）；工作流路由：通过 → `done`，退回 → `in_progress`（交回小队由首领重派）。
 
 ## 二、操作路径 A：Rulesets（推荐，GitHub 当前主推方式）
 
@@ -158,4 +162,13 @@
 3. 尝试在本地对 `main` 执行 `git push --force`（或直接推送提交），应被远端拒绝。
 4. 新增一个提交后确认旧审批被撤销、需重新审查。
 5. 在 PR 中留下一条未解决的审查对话，确认「Merge」被禁用。
-6. 在首个由代码审查机器人审查的 PR 上验证 0.2 的「bot Approve 是否计入必需审批」，并把结论回写到本节与 0.2。
+6. 已在首个由代码审查机器人审查的 PR（FOMA-15 / PR #9）上完成 0.2 的「bot Approve 是否计入必需审批」实测：**不计入**（同一 `multica-ai` 身份被 GitHub 拒绝 `APPROVE`），结论与采用口径已回写 §0.1 第 15 行与 §0.2（FOMA-18，2027-01-01）。
+
+## 八、变更记录
+
+> FOMA-18 要求「在 §9 变更记录登记」；本文件原无变更记录节（正文至 §七），故新增本节作为本文件的变更记录，后续修改均在此登记（`docs/review-checklist.md` §9 变更记录属文档与论文维护，不在本文件范围）。
+
+| 版本 | 日期 | 变更 | 依据 |
+|---|---|---|---|
+| v1.0 | 2027-01-01 | 初版：流程与定稿结论、负责人 / Mika 操作清单（§0.1）、bot Approve 实测项（§0.2）、Rulesets / 经典规则路径、合并方式、CODEOWNERS、套餐说明、验证步骤 | FOMA-13 / FOMA-10 |
+| v1.1 | 2027-01-01 | 回写 bot Approve 实测结论：PR #9 上机器人以同一 `multica-ai` 身份提交 `APPROVE` 被拒（`Review Can not approve your own pull request`），结论「不计入」；更新 §0.1 第 3、15 行，§0.2 实测结论 / 记录位置 / 采用口径（项目负责人本人账号 Approve、独立身份方案待定）/ 记录一致性说明 / PR #9 合并时点，§一 审批说明，§七 第 6 项；评审口径同步到 `CONTRIBUTING.md` §1 与 `docs/ci/README.md` | FOMA-18；FOMA-15；PR #9 review `6583425788`（2027-01-01T12:52:47Z）；PR #9 合并 `6009f62`（2027-01-01T12:56:46Z） |
