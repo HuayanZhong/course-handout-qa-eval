@@ -33,8 +33,8 @@
 
 | 检查 | 根目录命令 | 推荐实现 | CI job / 必需检查名 | 失败判据（任一即失败） |
 |---|---|---|---|---|
-| lint | `pnpm lint` | `turbo run lint` | `lint` | 退出码非 0：任一包 ESLint error 级诊断、配置 / 解析错误、脚本缺失或执行异常 |
-| format | `pnpm format:check`（修复：`pnpm format`） | `prettier --check .`（修复：`prettier --write .`） | `format` | 退出码非 0：任一未被 `.prettierignore` 忽略的文件格式不符合 Prettier、配置错误或脚本缺失 |
+| lint | `pnpm lint` | `turbo run lint` | `lint` | 退出码非 0：任一包 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常 |
+| format | `pnpm format:check`（修复：`pnpm format`） | `oxfmt --check .`（修复：`oxfmt --write .`） | `format` | 退出码非 0：任一未被 `.oxfmtrc.json` 的 `ignorePatterns` 等忽略规则忽略的文件格式不符合 oxfmt、配置错误或脚本缺失 |
 | typecheck | `pnpm typecheck` | `turbo run typecheck` | `typecheck` | 退出码非 0：任一包 TypeScript 诊断错误、tsconfig 错误或脚本缺失 |
 | test | `pnpm test` | `turbo run test` | `test` | 退出码非 0：用例失败 / 断言或快照失败；定义了 `test` 的包未收集到用例（禁止 `--passWithNoTests` 绕过）；存在 `.only`；测试依赖真实网络 / 密钥 / 讲义或非确定性因素 |
 | build | `pnpm build` | `turbo run build` | `build` | 退出码非 0：任一可构建包构建失败、依赖真实密钥 / 外部网络或脚本缺失 |
@@ -43,7 +43,7 @@
 口径要点：
 
 - **四项质量检查 = lint / format / type-checks / tests**（`build` 为 FOMA-10 CI 基线保留的附加必需检查）；审查摘要必须写入四项结果（通过 / 失败及失败项，注明来源：CI / 本地复跑 / 触发重跑）。
-- 格式检查由**根目录 Prettier 全仓执行**（覆盖根文档、`docs/` 与所有包）；仓库根目录需提交 `.prettierignore`，至少忽略 `node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、lockfile、`docs/architecture/assets/**` 等生成物；**不得忽略手写源码、测试、配置与文档**。
+- 格式检查由**根目录 oxfmt 全仓执行**（覆盖根文档、`docs/` 与所有包）；仓库根目录需提交 `.oxfmtrc.json`，在 `ignorePatterns`（`.gitignore` 语法）中至少忽略 `node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、lockfile、`docs/architecture/assets/**` 等生成物（oxfmt 同时遵循 `.gitignore`，并默认忽略 lockfile 与 `.git` 等）；**不得忽略手写源码、测试、配置与文档**。
 - 不得以放宽规则、扩大 ignore、`--passWithNoTests`、`|| true`、跳过/注释检查等方式「做绿」；确需单处豁免必须带理由注释并在 PR 说明。
 - 脚手架未就绪时上述 5 个 job 自动 skipped 且工作流绿色；脚手架就绪后自动生效。**不要加占位 `package.json`**。
 - 运维书面豁免（仅限基础设施故障等）：须在 PR 与 issue 写明豁免项、原因与补跑计划，并写入审查摘要；豁免不替代最终通过。
@@ -55,19 +55,19 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 ### 1. 仓库形态
 
 - Turborepo monorepo；根目录有 `package.json`，声明 `workspaces`（npm）或配套 `pnpm-workspace.yaml`（pnpm）。
-- `package.json` 含 `packageManager` 字段（如 `"packageManager": "pnpm@10.x.x"`），供 Corepack 固定版本。
+- `package.json` 含 `packageManager` 字段（如 `"packageManager": "pnpm@12.x.x"`），供 Corepack 固定版本。
 - **只提交一个 lockfile**：脚手架定稿使用 **pnpm**，提交 `pnpm-lock.yaml`（根 `packageManager` 固定 pnpm 版本，CI 通过 Corepack 启用）。工作流为兼容保留了 `npm`（`package-lock.json`）的自动探测，但脚手架 PR 应按 pnpm 提交，以保证本地与 CI 命令均为 `pnpm lint` / `pnpm format:check` / `pnpm typecheck` / `pnpm test` / `pnpm build`；若改用 yarn，需要同步更新 `.github/actions/setup-node-deps/action.yml` 与 `ci.yml` 的 `detect` 步骤，并在本文档说明。
 - 根目录 `turbo` 作为 devDependency 固定到 2.x，schema 与根目录 `turbo.json` 对齐（`tasks` 字段）。
-- 根目录 `prettier` 作为 devDependency 固定版本，并提交 `.prettierignore`（见上节）。
-- `.nvmrc` 当前为 `22`（Node.js 22 LTS）；升级 Node 版本只改 `.nvmrc`，CI 自动读取。
+- 根目录 `oxlint` 与 `oxfmt` 作为 devDependency 固定版本，并提交根 `.oxlintrc.json`（规则与 `ignorePatterns`）与 `.oxfmtrc.json`（含 `ignorePatterns`，见上节）。
+- `.nvmrc` 当前为 `26`（Node.js 26）；升级 Node 版本只改 `.nvmrc`，CI 自动读取（`ci.yml` 的缺省回退值同为 `26`）。
 
 ### 2. 根 `package.json` 脚本（必需）
 
 | 根脚本 | 推荐实现 | CI 检查名 |
 |---|---|---|
 | `lint` | `turbo run lint` | `lint` |
-| `format:check` | `prettier --check .` | `format` |
-| `format` | `prettier --write .` | —（本地修复用） |
+| `format:check` | `oxfmt --check .` | `format` |
+| `format` | `oxfmt --write .` | —（本地修复用） |
 | `typecheck` | `turbo run typecheck` | `typecheck` |
 | `test` | `turbo run test` | `test` |
 | `build` | `turbo run build` | `build` |
@@ -75,7 +75,7 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 - 每个子包（`apps/*`、`packages/*`）按需定义同名脚本；缺失某个任务的子包可不定义，Turbo 只调度存在的任务。其中：
   - `lint`、`typecheck`：含 TS / JS 源码的包必须定义；
   - `test`：有测试的包必须定义（非 watch 模式，实际运行用例）；无测试的包不定义，**不得写恒返回 0 的占位 `test`**；
-  - `format:check` / `format`：由根目录 Prettier 统一执行，包内可选定义便于局部运行，不强制；
+  - `format:check` / `format`：由根目录 oxfmt 统一执行，包内可选定义便于局部运行，不强制；
   - `build`：`apps/*` 与可构建 / 可发布包定义。
 - 根脚本是本地与 CI 的唯一入口，避免「本地能跑、CI 命令不同」。
 - 若骨架阶段个别脚本暂缺，对应 CI job 会失败并提示 `Missing script: <task>`；补齐脚本即可，不要用跳过检查绕过。
@@ -90,7 +90,7 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 - `typecheck`：`dependsOn: ["^typecheck"]`，缓存 `**/*.tsbuildinfo`。
 - `test`：`dependsOn: ["^build"]`，缓存 `coverage/**`。
 - `dev`：`cache: false`、`persistent: true`；`clean`：`cache: false`。
-- 格式检查不进 Turborepo 任务管线：`format:check` / `format` 在根目录直接调用 Prettier（覆盖根文档、`docs/` 与所有包），无需为每个包重复配置；如后续需要按包过滤 / 缓存再评估新增任务，但根命令语义不变。
+- 格式检查不进 Turborepo 任务管线：`format:check` / `format` 在根目录直接调用 oxfmt（覆盖根文档、`docs/` 与所有包），无需为每个包重复配置；如后续需要按包过滤 / 缓存再评估新增任务，但根命令语义不变。
 
 脚手架落地后按实际包名 / 产物目录微调 `outputs` 与 `env`；`ci.yml` 会把 `.turbo/cache` 通过 `actions/cache` 在 job 间复用（key 含 lockfile 与 `turbo.json` 哈希）。若后续启用 Turborepo Remote Cache，属于可选演进，需要在仓库 Secrets 配置 `TURBO_TOKEN` / `TURBO_TEAM`，并注意 fork PR 拿不到 Secrets，不影响当前离线缓存方案。
 
@@ -105,7 +105,7 @@ CI 直接调用根目录脚本，**不在工作流里猜子包命令**。脚手�
 
 ### 5. 脚手架就绪后的接入步骤
 
-1. 脚手架 PR 合并后，确认根目录存在 `package.json`、lockfile、根脚本（`lint`、`format:check`、`format`、`typecheck`、`test`、`build`）、`.prettierignore` 与 `turbo` 依赖。
+1. 脚手架 PR 合并后，确认根目录存在 `package.json`、lockfile、根脚本（`lint`、`format:check`、`format`、`typecheck`、`test`、`build`）、根 `.oxlintrc.json` / `.oxfmtrc.json` 与 `turbo`、`oxlint`、`oxfmt` 依赖。
 2. 在任意 PR 的 Actions 页面确认 `CI / detect` Summary 显示 `Root package.json: present`、包管理器、Node 版本、`Missing root scripts: none`，且 `lint / format / typecheck / test / build` 五项均实际运行并通过。
 3. 按 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) 由仓库管理员在 GitHub 网页上配置分支保护，把 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 加为必需检查；同时按定稿设置仅允许 Squash merge，由项目负责人手动合并。
 4. 如果脚手架使用了不同的根脚本名或需要额外构建步骤，同步修改 `.github/workflows/ci.yml`、`CONTRIBUTING.md` 与本文档（保持单一入口），并同步 `docs/ci/BRANCH_PROTECTION.md` 的必需检查名。

@@ -80,36 +80,36 @@ Refs: FOMA-10
 
 ## 5. 四项质量检查命令与失败判据（脚手架就绪后以根脚本为准）
 
-**根目录脚本是本地自测、CI 与审查机器人复跑的唯一入口**——避免「本地能跑、CI 命令不同」。统一使用 pnpm（版本由根 `packageManager` 字段固定），Node 版本见 `.nvmrc`（22）。
+**根目录脚本是本地自测、CI 与审查机器人复跑的唯一入口**——避免「本地能跑、CI 命令不同」。统一使用 pnpm（版本由根 `packageManager` 字段固定），Node 版本见 `.nvmrc`（26）。
 
 ### 5.1 根目录命令（唯一入口）
 
 | 检查 | 根目录命令 | 推荐实现（脚手架就绪时） | CI job / 必需检查名 | 说明 |
 |---|---|---|---|---|
-| lint | `pnpm lint` | `turbo run lint` | `lint` | ESLint 静态检查 |
-| format | `pnpm format:check`（修复：`pnpm format`） | `prettier --check .`（修复：`prettier --write .`） | `format` | Prettier 格式检查（根目录全仓执行，覆盖根文档、`docs/` 与所有包） |
+| lint | `pnpm lint` | `turbo run lint` | `lint` | oxlint 静态检查 |
+| format | `pnpm format:check`（修复：`pnpm format`） | `oxfmt --check .`（修复：`oxfmt --write .`） | `format` | oxfmt 格式检查（根目录全仓执行，覆盖根文档、`docs/` 与所有包） |
 | typecheck | `pnpm typecheck` | `turbo run typecheck` | `typecheck` | TypeScript 类型检查 |
 | test | `pnpm test` | `turbo run test` | `test` | 单元测试（非 watch 模式） |
 | build（基线附加） | `pnpm build` | `turbo run build` | `build` | 构建检查（不含安装包发布） |
 | PR 标题 | — | `.github/workflows/pr-title.yml` | `check-title` | 标题 `FOMA-<编号>: 摘要` 或分支名含 `FOMA-<编号>` |
 
-> 脚手架 PR 需在根 `package.json` 提供 `lint`、`format:check`、`format`、`typecheck`、`test`、`build` 脚本，并提交唯一 lockfile（`pnpm-lock.yaml`）与根 `.prettierignore`。补 `format:check` 之前不得以占位 `package.json` 让 CI 误判脚手架就绪。
+> 脚手架 PR 需在根 `package.json` 提供 `lint`、`format:check`、`format`、`typecheck`、`test`、`build` 脚本，并提交唯一 lockfile（`pnpm-lock.yaml`）、根 `.oxlintrc.json` 与根 `.oxfmtrc.json`（含 `ignorePatterns`，见 5.4）。补 `format:check` 之前不得以占位 `package.json` 让 CI 误判脚手架就绪。
 
 ### 5.2 各包（`apps/*`、`packages/*`）脚本约定
 
 - 包内脚本与根同名，根命令通过 Turbo 调度全仓；包内命令用于局部开发与调试。
-- `lint`：含 TS / JS 源码的包**必须**定义（如 `eslint .`）。
+- `lint`：含 TS / JS 源码的包**必须**定义（调用 oxlint，如 `oxlint .`；规则配置以根 `.oxlintrc.json` 为准）。
 - `typecheck`：每个 TS 包**必须**定义（`tsc --noEmit` 或 project references 的 `tsc -b`）。
 - `test`：有测试的包**必须**定义（运行器务必非 watch，如 `vitest run` / `jest --ci`）；没有测试的包**不定义** `test`（Turbo 会跳过），**不得定义恒返回 0 的占位 `test`**。
-- `format:check` / `format`：由根目录 Prettier 全仓执行；包内可选定义同名脚本（`prettier --check .` / `prettier --write .`）便于局部运行，不强制，CI 不单独调用。如需过滤 / 缓存再评估是否加 Turbo 任务，但根命令语义不变。
+- `format:check` / `format`：由根目录 oxfmt 全仓执行；包内可选定义同名脚本（`oxfmt --check .` / `oxfmt --write .`）便于局部运行，不强制，CI 不单独调用。如需过滤 / 缓存再评估是否加 Turbo 任务，但根命令语义不变。
 - `build`：`apps/*` 与可构建 / 可发布包定义；纯源码共享包不强求独立构建。
 
 ### 5.3 失败判据
 
 | 检查 | 失败判据（任一即失败） | 通过判据 |
 |---|---|---|
-| lint | `pnpm lint` 退出码非 0：任一包存在 ESLint error 级诊断、ESLint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明 |
-| format | `pnpm format:check` 退出码非 0：任一未纳入 `.prettierignore` 的文件不符合 Prettier 格式、Prettier 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交 |
+| lint | `pnpm lint` 退出码非 0：任一包存在 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明 |
+| format | `pnpm format:check` 退出码非 0：任一未被维护在 `.oxfmtrc.json` 的 `ignorePatterns`（及 `.gitignore` 等忽略规则）中的文件不符合 oxfmt 格式、oxfmt 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交 |
 | typecheck | `pnpm typecheck` 退出码非 0：任一包出现 TypeScript 诊断错误、tsconfig 错误或脚本缺失 | 全部包退出码 0，无 TS 诊断错误 |
 | test | `pnpm test` 退出码非 0：任一用例失败 / 断言或快照失败；定义了 `test` 的包未收集到任何用例（不得用 `--passWithNoTests` 等方式绕过）；存在 `.only`；测试依赖真实网络、真实密钥、真实讲义或非确定性因素（超时 / 随机 / 当前时间未固定） | 全部包退出码 0 且确有测试执行；单元测试对模型、数据库与网络调用做 mock / stub；临时 `.skip` 须在 PR 说明并开 issue 跟踪 |
 | build | `pnpm build` 退出码非 0：任一可构建包构建失败、构建依赖真实密钥 / 外部网络或脚本缺失 | 全部可构建包退出码 0；如需环境变量，在 CI 中使用无敏感信息的占位值 |
@@ -117,8 +117,8 @@ Refs: FOMA-10
 
 ### 5.4 口径与禁止事项
 
-- 不得通过放宽规则、扩大 ignore、加 `--passWithNoTests`、`|| true`、注释掉检查等方式「做绿」；确需单处豁免（如 `eslint-disable-next-line`、`@ts-expect-error`）必须带理由注释并在 PR 说明，由审查者判断是否可接受。
-- `.prettierignore` 仅放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产，至少包含：`node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、lockfile（`pnpm-lock.yaml` 等）、`docs/architecture/assets/**`（由架构图工具生成）；**不得忽略手写源码、测试、配置与文档**；其变更按高风险路径审查。
+- 不得通过放宽规则、扩大 ignore、加 `--passWithNoTests`、`|| true`、注释掉检查等方式「做绿」；确需单处豁免（如 `// oxlint-disable-next-line <rule>`、`@ts-expect-error`）必须带理由注释并在 PR 说明，由审查者判断是否可接受。
+- `.oxfmtrc.json` 的 `ignorePatterns`（`.gitignore` 语法；oxfmt 同时遵循 `.gitignore` 且默认忽略 lockfile 与 `.git` 等）仅放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产，至少包含：`node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、lockfile（`pnpm-lock.yaml` 等）、`docs/architecture/assets/**`（由架构图工具生成）；**不得忽略手写源码、测试、配置与文档**；其变更按高风险路径审查。
 - 格式基线：UTF-8、LF 行尾、2 空格缩进、文件末尾换行、去除行尾空白（Markdown 行尾空白按 `.editorconfig` 保留），与 `.editorconfig` 一致。
 - 脚手架未就绪（根 `package.json` 不存在）时，CI 的 `lint / format / typecheck / test / build` 自动跳过并保持绿色；脚手架就绪后自动生效。根脚本缺失时对应 job 失败（`Missing script`），提示补齐。
 - **运维书面豁免**：特定检查因基础设施故障等确需临时豁免时，由运维在 PR 与 issue 写明豁免项、原因与补跑计划；豁免不替代最终通过，补跑通过后方可合并。

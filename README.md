@@ -6,13 +6,14 @@
 
 ## 技术栈
 
-- **语言 / 仓库**：全栈 TypeScript，Turborepo monorepo
+- **语言 / 仓库**：全栈 TypeScript，Node.js 26（见 `.nvmrc`），pnpm + Turborepo monorepo
 - **桌面端**：Electron（主进程负责本地文件选择、解析与缓存，原始讲义不出本机；渲染进程经受控 IPC 调用）
 - **前端**：Next.js + Shadcn UI + ECharts
 - **后端**：NestJS + Zod
 - **数据库与向量检索**：Supabase PostgreSQL + pgvector（HNSW 索引 + 全文检索）
 - **RAG**：LangChain.js；默认调用 DeepSeek 的 OpenAI 兼容接口；BGE-M3 向量（1024 维）；可选 bge-reranker-v2-m3 重排
-- **解析 / 打包**：pdfjs-dist、mammoth、officeparser；electron-builder
+- **解析 / 打包**：pdfjs-dist、mammoth、officeparser；Electron Forge
+- **质量工具**：oxlint（Lint）+ oxfmt（格式化）
 
 ## 仓库结构（规划）
 
@@ -36,7 +37,7 @@ course-handout-qa-eval/
 > 脚手架（根 `package.json`、Turborepo 工作区、各 `apps/*`）尚未入库。
 > 脚手架就绪后，本节替换为实际安装与启动命令，并保证与 CI 使用的根脚本一致。
 
-脚手架就绪后的预期流程（以 pnpm 为例，npm 同理；Node 版本见 `.nvmrc`）：
+脚手架就绪后的预期流程（以 pnpm 为例，npm 同理；Node 版本见 `.nvmrc`，当前为 26）：
 
 ```bash
 corepack enable
@@ -50,8 +51,8 @@ pnpm build
 
 | 根脚本 | 作用 |
 |---|---|
-| `lint` | 全仓 ESLint 检查（`turbo run lint`） |
-| `format:check` | 全仓 Prettier 格式检查（`prettier --check .`，修复用 `pnpm format` / `prettier --write .`） |
+| `lint` | 全仓 oxlint 检查（`turbo run lint`） |
+| `format:check` | 全仓 oxfmt 格式检查（`oxfmt --check .`，修复用 `pnpm format` / `oxfmt --write .`） |
 | `typecheck` | 全仓 TypeScript 类型检查（`turbo run typecheck`） |
 | `test` | 单元测试（`turbo run test`） |
 | `build` | 构建检查（`turbo run build`，不含安装包发布） |
