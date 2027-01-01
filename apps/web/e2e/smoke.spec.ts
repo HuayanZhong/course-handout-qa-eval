@@ -141,7 +141,9 @@ test.describe("测试基建 smoke：mock desktopAPI 注入与同源约束（FOMA
     });
   });
 
-  test("sync 默认关闭且可切换；export.printToPdf 仅返回展示名并校验入参", async ({ page }) => {
+  test("sync 默认关闭且可切换；course:create 与 export.printToPdf 校验/展示名", async ({
+    page,
+  }) => {
     await installMockDesktopApi(page);
     await page.goto("/");
 
@@ -153,6 +155,27 @@ test.describe("测试基建 smoke：mock desktopAPI 注入与同源约束（FOMA
 
     const enabled = await invokeDesktopApi(page, "sync.setEnabled", { enabled: true });
     expect(enabled).toMatchObject({ ok: true, data: { switch: "on" } });
+
+    const invalidCourse = await invokeDesktopApi(page, "course.create", { name: "   " });
+    expect(invalidCourse).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR", detail: { field: "name" } },
+    });
+    const duplicatedCourse = await invokeDesktopApi(page, "course.create", {
+      name: "数据结构（合成样例）",
+    });
+    expect(duplicatedCourse).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const createdCourse = await invokeDesktopApi(page, "course.create", {
+      name: "计算机网络（合成样例）",
+    });
+    expect(createdCourse).toMatchObject({
+      ok: true,
+      data: { course: { name: "计算机网络（合成样例）" } },
+    });
+    const createdCourseId = createdCourse.data?.course as { courseId?: string } | undefined;
+    expect(createdCourseId?.courseId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
 
     const exported = await invokeDesktopApi(page, "export.printToPdf", {
       batchId: FIXTURES.batchId,
@@ -166,7 +189,7 @@ test.describe("测试基建 smoke：mock desktopAPI 注入与同源约束（FOMA
     const invalid = await invokeDesktopApi(page, "export.printToPdf", { batchId: "" });
     expect(invalid).toMatchObject({
       ok: false,
-      error: { code: "BAD_REQUEST", detail: { field: "batchId" } },
+      error: { code: "VALIDATION_ERROR", detail: { field: "batchId" } },
     });
   });
 

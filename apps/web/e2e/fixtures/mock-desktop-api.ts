@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 
 /**
- * E2E 用 `window.desktopAPI` mock（经 `page.addInitScript` 注入；FOMA-33 计划 v2 §3.5.2 / §3.8）。
+ * E2E 用 `window.desktopAPI` mock（经 `page.addInitScript` 注入；FOMA-33 计划 v2 + v2.1 §3.5.2 / §3.8）。
  *
  * 约束：
- * - 只含合成 / 脱敏小样本与合成 ID，不含真实讲义正文、密钥、token 或个人凭据；
- * - 所有通道返回 `IpcResult<T>` 信封（`{ ok: true; data }` | `{ ok: false; error }`）；
+ * - 只含合成 / 脱敏小样本与合成 UUID，不含真实讲义正文、密钥、token 或个人凭据；
+ * - 所有通道返回 `IpcResult<T>` 信封（`{ ok: true; data }` | `{ ok: false; error }`），错误码按 v2.1
+ *   （入参校验 `VALIDATION_ERROR` + `detail.field`、重名 `CONFLICT`、领域 `*_NOT_FOUND`）；
  * - 预期降级用 `ok: true` 结果状态表达（`source:locate` 的 `source_missing` / `located_degraded` / `locate_failed`），
  *   界面按 R4「未在本地原件中定位（降级展示）」呈现，不当成错误；
  * - 仅覆盖 FOMA-33 新增通道（`course:*`、`handout.list`、`handout.getVersion`、`sync:*`、`source:locate`、
@@ -16,13 +17,14 @@ import type { Page } from "@playwright/test";
  */
 
 export const E2E_DESKTOP_API_FIXTURES = {
-  courseId: "e2e-course-ds-001",
-  handoutId: "e2e-handout-ds-001",
-  pdfVersionId: "e2e-hv-ds-pdf-001",
-  pptxVersionId: "e2e-hv-cn-pptx-002",
-  docxVersionId: "e2e-hv-db-docx-003",
-  missingSourceVersionId: "e2e-hv-db-docx-004",
-  batchId: "e2e-batch-001",
+  // 合法 UUID（计划 v2.1：夹具 ID 用有效 UUID，与契约 schema 对齐）；全部为合成 ID。
+  courseId: "0b8f3c1e-2a4d-4e6f-8a01-000000000001",
+  handoutId: "0b8f3c1e-2a4d-4e6f-8a01-000000000002",
+  pdfVersionId: "0b8f3c1e-2a4d-4e6f-8a01-000000000101",
+  pptxVersionId: "0b8f3c1e-2a4d-4e6f-8a01-000000000102",
+  docxVersionId: "0b8f3c1e-2a4d-4e6f-8a01-000000000103",
+  missingSourceVersionId: "0b8f3c1e-2a4d-4e6f-8a01-000000000104",
+  batchId: "0b8f3c1e-2a4d-4e6f-8a01-000000000201",
   createdAt: "2027-01-01T00:00:00.000Z",
   updatedAt: "2027-01-01T00:05:00.000Z",
 } as const;
@@ -160,14 +162,15 @@ function injectMockDesktopApi(rawState: unknown): void {
         const name = typeof input.name === "string" ? input.name.trim() : "";
         if (name.length === 0) {
           return Promise.resolve(
-            fail("BAD_REQUEST", "课程名称不能为空", { detail: { field: "name" } }),
+            fail("VALIDATION_ERROR", "课程名称不能为空", { detail: { field: "name" } }),
           );
         }
         if (state.courses.some((course) => course.name === name)) {
           return Promise.resolve(fail("CONFLICT", "课程名称已存在"));
         }
         const course = {
-          courseId: `e2e-course-${state.courses.length + 1}`,
+          // 合法的合成 UUID（计划 v2.1：夹具 ID 用有效 UUID）。
+          courseId: `0b8f3c1e-2a4d-4e6f-8a01-${String(state.courses.length + 1).padStart(12, "0")}`,
           name,
           createdAt: "2027-01-01T00:00:00.000Z",
         };
@@ -272,7 +275,7 @@ function injectMockDesktopApi(rawState: unknown): void {
       ) => {
         if (typeof input.batchId !== "string" || input.batchId.trim().length === 0) {
           return Promise.resolve(
-            fail("BAD_REQUEST", "缺少 batchId", { detail: { field: "batchId" } }),
+            fail("VALIDATION_ERROR", "缺少 batchId", { detail: { field: "batchId" } }),
           );
         }
         const rawName =

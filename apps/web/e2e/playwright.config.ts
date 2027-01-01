@@ -14,7 +14,11 @@ import { defineConfig, devices } from "@playwright/test";
 // Playwright 以 CommonJS 方式加载 TS 配置，故使用 __dirname（不用 import.meta）。
 const e2eDir = __dirname;
 const appDir = path.resolve(e2eDir, "..");
-const port = Number(process.env.MULTICA_PORT ?? process.env.E2E_PORT ?? "3100");
+// 空字符串 / 非数字 / 越界端口一律回退默认值（避免 Number("") === 0 导致 port 0 与 baseURL 失配）。
+const rawPort = process.env.MULTICA_PORT || process.env.E2E_PORT || "3100";
+const parsedPort = Number(rawPort);
+const port =
+  Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort < 65_536 ? parsedPort : 3100;
 const externalBaseUrl = process.env.E2E_BASE_URL;
 const baseURL = externalBaseUrl ?? `http://127.0.0.1:${port}`;
 const isCI = Boolean(process.env.CI);
