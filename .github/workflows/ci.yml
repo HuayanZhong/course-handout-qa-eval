@@ -73,7 +73,7 @@ jobs:
             fi
           fi
 
-          node_version="22"
+          node_version="26"
           if [ -f .nvmrc ]; then
             node_version="$(tr -d '[:space:]' < .nvmrc)"
           fi

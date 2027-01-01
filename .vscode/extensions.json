@@ -1,8 +1,7 @@
 {
   "recommendations": [
     "EditorConfig.EditorConfig",
-    "dbaeumer.vscode-eslint",
-    "esbenp.prettier-vscode",
+    "oxc.oxc-vscode",
     "bradlc.vscode-tailwindcss",
     "GitHub.vscode-pull-request-github",
     "GitHub.vscode-github-actions"
