@@ -38,13 +38,13 @@
 
 - 负责人已授予代码审查机器人 GitHub `APPROVE` / `REQUEST_CHANGES` / `COMMENT` 权限，方案 B 下由机器人作为 `in_review` 审查者。
 - **实测结论（2027-01-01，FOMA-15 / PR #9——首个由代码审查机器人审查的 PR）：bot 无法以同一身份提交 `APPROVE`，按「不计入」处理。**
-  - 记录位置：issue FOMA-15；PR #9 https://github.com/HuayanZhong/course-handout-qa-eval/pull/9（review `6583425788`，2027-01-01T12:52:47Z，`COMMENTED`；PR 于 2027-01-01T12:56:46Z 由项目负责人 Squash merge）；FOMA-15 审查摘要评论 `01a2d14e-ba00-779d-b8cd-4573561be47c`。
+  - 记录位置：issue FOMA-15；PR #9 https://github.com/HuayanZhong/course-handout-qa-eval/pull/9（review `6583425788`，2027-01-01T12:52:47Z，`COMMENTED`；PR 于 2027-01-01T12:56:46Z 由项目负责人以 **Merge commit** 合并（`6009f62`，父提交 `51a6cbb` + `972620d`，非定稿的 Squash merge），见下条）；FOMA-15 审查摘要评论 `01a2d14e-ba00-779d-b8cd-4573561be47c`。
   - 现象与原因：机器人对 PR #9 提交 `APPROVE` 被 GitHub 拒绝，报错 `Review Can not approve your own pull request`——该 PR 与审查均由同一 `multica-ai` GitHub 身份提交，同一身份不能自审自批；机器人改以 `COMMENT` review 记录通过结论（PR #9 现存 3 条 review 均为 `COMMENTED`，无 `APPROVE`）。
   - 采用口径（「不计入」预案）：保持 `Required approvals: 1`，由**项目负责人在合并前以本人 GitHub 账号提交 Approve 并手动合并**（与「合并由项目负责人决定」一致；Mika 兜底复审同样需可计入的审批账号）。机器人审查结论以 GitHub `COMMENT` review（行内意见 + 通过 / 退回结论）+ issue「审查摘要」双落点为准，不以 GitHub `APPROVE` 为通过前提。
   - 独立身份方案（待定）：若希望审查机器人可直接提交 `APPROVE`，需为其配置独立于 PR 作者的 GitHub 身份（GitHub App / 账号），由项目负责人 / 仓库管理员决定；决定后另派落地并回写本节。
   - 备选（默认不推荐）：如项目负责人明确接受 GitHub 层不做人工审批、仅靠 CI + 工作流审查摘要把关，再由管理员把 `Required approvals` 调整为 `0`。
   - 记录一致性说明：机器人 2027-01-01T12:52:07Z 在 FOMA-15 的审查摘要中写「已提交 GitHub APPROVE review」，与 PR 实际状态不符；以 PR 侧 `COMMENT` review（12:52:47Z，正文含原因说明）及本条为准。
-  - PR #9 合并时点：本单（FOMA-18）执行期间 PR #9 于 2027-01-01T12:56:46Z 由项目负责人合并，未及在合并前修改正文；PR 正文「影响范围与边界声明」中「是否涉及高风险路径…：否」已由 FOMA-18 勘误为「是（`.github/workflows/ci.yml` CI 配置：`detect` 的 Node 缺省回退值 22 → 26，已由架构师 2027-01-01T12:50:58Z 复核签字）」（合并后编辑生效；是否保留以项目负责人决定为准）。
+  - PR #9 合并时点与方式：本单（FOMA-18）执行期间 PR #9 于 2027-01-01T12:56:46Z 由项目负责人合并，**实际为 Merge commit**（`6009f62` 有 `51a6cbb`、`972620d` 两个父提交，提交信息 `Merge pull request #9 from HuayanZhong/docs/FOMA-15-tech-stack-sync`），**不符合 §0「合并方式统一为 Squash merge（线性历史）」的定稿口径**；原因之一是仓库当前未强制 Squash-only（`main` 分支保护 / Rulesets 未配置，merge commit / rebase / squash 均允许）。建议按 §0.1 第 7、9、10、11 项开启 Require linear history、关闭 Merge commit 与 Rebase、仅保留 Squash merge（由项目负责人 / 仓库管理员落实；本 PR 不改仓库设置）。未及在合并前修改 PR #9 正文；PR 正文「影响范围与边界声明」中「是否涉及高风险路径…：否」已由 FOMA-18 勘误为「是（`.github/workflows/ci.yml` CI 配置：`detect` 的 Node 缺省回退值 22 → 26，已由架构师 2027-01-01T12:50:58Z 复核签字）」（合并后编辑生效；是否保留由项目负责人决定）。
 
 ## 一、推荐规则清单
 
@@ -172,3 +172,4 @@
 |---|---|---|---|
 | v1.0 | 2027-01-01 | 初版：流程与定稿结论、负责人 / Mika 操作清单（§0.1）、bot Approve 实测项（§0.2）、Rulesets / 经典规则路径、合并方式、CODEOWNERS、套餐说明、验证步骤 | FOMA-13 / FOMA-10 |
 | v1.1 | 2027-01-01 | 回写 bot Approve 实测结论：PR #9 上机器人以同一 `multica-ai` 身份提交 `APPROVE` 被拒（`Review Can not approve your own pull request`），结论「不计入」；更新 §0.1 第 3、15 行，§0.2 实测结论 / 记录位置 / 采用口径（项目负责人本人账号 Approve、独立身份方案待定）/ 记录一致性说明 / PR #9 合并时点，§一 审批说明，§七 第 6 项；评审口径同步到 `CONTRIBUTING.md` §1 与 `docs/ci/README.md` | FOMA-18；FOMA-15；PR #9 review `6583425788`（2027-01-01T12:52:47Z）；PR #9 合并 `6009f62`（2027-01-01T12:56:46Z） |
+| v1.2 | 2027-01-01 | 按审查阻塞项 1 更正：PR #9 合并提交 `6009f62` 实为 **Merge commit**（父提交 `51a6cbb`、`972620d`，提交信息 `Merge pull request #9 from HuayanZhong/docs/FOMA-15-tech-stack-sync`），非 Squash merge，与 §0 定稿口径不符；§0.2「记录位置」与「PR #9 合并时点与方式」如实改写，补充当前未强制 Squash-only 的说明与按 §0.1 第 7、9、10、11 项落实的建议；v1.1 变更记录同步；同时修正 PR #10 正文中的相关表述 | FOMA-18 审查摘要评论 `01a2d18c-2461-7c25-b775-c26f44ca6e27`（2027-01-01T13:57:16Z）；PR #10 review `6583744916`；PR #9 `6009f62` |
