@@ -17,7 +17,7 @@
 | `glossary.md` | 中英文术语表（中文主名 / 英文名 / 稳定简称或代码标识 / 定义 / 易混与禁用词 / 来源）、枚举值、§3.1 节点简称登记（图内 Mermaid id 与显示简称）、T1–T10 术语裁决记录 | 术语与节点简称唯一来源（所有权：文档与论文） |
 | `decisions.md` | 记录口径、各视角意见摘要、Q 表（Q-01～Q-28，含选项 / 依据 / 推荐 / 状态 / 定稿结论与取舍理由 / 负责人 / 关联）、修订记录 | 关键设计决策与取舍 |
 | `deferred-design.md` | 骨架级 vs 留待详细设计边界、DD 表（DD-01～DD-31）、后续详细设计 change 建议 | 详细设计输入清单 |
-| `assets/` | 可选：archify 等导出的 HTML/SVG 附件；**权威源仍是各 md 内的 Mermaid 源码** | 附件 |
+| `assets/` | archify（Claude Code 内置技能）按 v1.1 图源渲染的骨架图附件：`business-architecture.html` / `business-architecture.svg`（业务架构图）、`tech-stack-architecture.html` / `tech-stack-architecture.svg`（技术栈架构图）；`.html` 为交互版，`.svg` 为静态图；**权威源仍是各 md 内的 Mermaid 源码** | 附件 |
 
 ## 图例与命名约定
 
