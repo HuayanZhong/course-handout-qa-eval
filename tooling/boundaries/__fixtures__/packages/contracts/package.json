@@ -1,0 +1,25 @@
+{
+  "name": "@handout/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./ipc": {
+      "types": "./src/ipc/index.ts",
+      "default": "./dist/ipc/index.js"
+    }
+  },
+  "dependencies": {
+    "zod": "0.0.0"
+  },
+  "devDependencies": {
+    "lodash": "0.0.0",
+    "vitest": "0.0.0"
+  }
+}

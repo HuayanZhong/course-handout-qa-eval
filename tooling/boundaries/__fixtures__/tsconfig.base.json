@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "@handout/contracts": ["./packages/contracts/src/index.ts"],
+      "@handout/contracts/ipc": ["./packages/contracts/src/ipc/index.ts"],
+      "@handout/deterministic": ["./packages/deterministic/src/index.ts"],
+      "@handout/future": ["./packages/future/src/index.ts"],
+      "@/*": ["./apps/web/src/*"]
+    }
+  }
+}

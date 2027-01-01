@@ -173,3 +173,7 @@ Desktop.ini
 
 # Evaluation outputs (eval/results/)
 eval/results/
+
+# 边界检查 fixture 的 dist 占位（验证 @handout/* 解析落到 src 而非 dist）
+!tooling/boundaries/__fixtures__/packages/*/dist/
+!tooling/boundaries/__fixtures__/packages/*/dist/**
