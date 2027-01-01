@@ -2,7 +2,7 @@
 
 > **用途**：项目专项审查规则，供代码审查机器人（`in_review` 终审）与人类审查者（Mika 兜底复审、项目负责人、领域负责人高风险复核）共同使用。审查结论与过程记录统一写入审查摘要，模板见 [`docs/review-summary-template.md`](review-summary-template.md)。
 >
-> **状态**：v0.3（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测、运维的 FOMA-13 评论；四项命令与失败判据按运维定稿（PR #7，待合并）对齐。后续以运维合并后的 `CONTRIBUTING.md` 第 5 节与 `docs/ci/README.md` 为准。
+> **状态**：v0.4（2027-01-01，FOMA-19）——合并口径同步为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；v0.3（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测、运维的 FOMA-13 评论；四项命令与失败判据按运维定稿（PR #7，待合并）对齐。后续以运维合并后的 `CONTRIBUTING.md` 第 5 节与 `docs/ci/README.md` 为准。
 >
 > **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`），以及 FOMA-13 各成员评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785`、运维 `01a2d12b-46a8-705e-9ae2-4c38d5e7bcee`（PR #7）。
 >
@@ -12,11 +12,11 @@
 
 ## 1. 使用说明
 
-- **审查流程（FOMA-13 定稿，方案 B）**：issue 进入 `in_review` 后由**代码审查机器人**终审，固定路由 `next=done` / `back=in_progress`；**Mika 退为兜底复审 / 异常与争议处理**（机器人不可用、审查结果被反驳、争议裁决、试运行校准）。PR 合并仍由**项目负责人**手动执行，任何 agent（含机器人）不得自行合并。
+- **审查流程（FOMA-13 定稿，方案 B）**：issue 进入 `in_review` 后由**代码审查机器人**终审，固定路由 `next=done` / `back=in_progress`；**Mika 退为兜底复审 / 异常与争议处理**（机器人不可用、审查结果被反驳、争议裁决、试运行校准）。审查通过且必需检查全绿、对话已解决后，由**代码审查机器人**自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）；实现者不得自行合并 PR，项目负责人保留最终干预权。
 - **审查依据优先级**：issue 正文验收标准与已定稿的 OpenSpec / 设计文档（如 `docs/architecture/*`、`docs/conventions.md`、`docs/code-map.md`、`packages/contracts`）> 本清单 > PR 描述与评论讨论。**未定稿的评论讨论不作审查依据**。
 - **双落点**：GitHub PR 行内意见（review 评论，高置信度约 ≤10 条 + 1 条汇总）+ issue 评论「审查摘要」（固定字段，模板见 `review-summary-template.md`）。
 - **范围限定**：仅按本 PR diff 与关联 issue 的验收标准审查；与本次改动无关的历史问题不作阻塞项（可记 Nit 或另开 issue），不要求无关重构。
-- **权限边界**：机器人只读仓库、只提意见，不改业务代码、不自动修复、不 push、不合并 PR、不做 CD、不改 issue 范围与流程配置；唯一例外为首领明确分派小修时单独提交并留痕。机器人可提交 `COMMENT` / `APPROVE` / `REQUEST_CHANGES` 类 PR review 并可触发 CI 重跑（`gh run rerun`），具体动作以机器人 instructions 与 workflow step instructions 为准。
+- **权限边界**：机器人只读仓库、只提意见，不改业务代码、不自动修复、不 push、不做 CD、不改 issue 范围与流程配置；唯一例外为首领明确分派小修时单独提交并留痕，以及审查通过且必需检查全绿、对话已解决后自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并。机器人可提交 `COMMENT` / `APPROVE` / `REQUEST_CHANGES` 类 PR review 并可触发 CI 重跑（`gh run rerun`），具体动作以机器人 instructions 与 workflow step instructions 为准。
 
 ## 2. 进入审查前置条件（缺一不受理 / 退回）
 
@@ -86,7 +86,7 @@
 3. PR 模板新增四项质量检查与 `build` 的本地结果表 / 勾选项、关联 issue 验收标准逐条自查、隐私 / 数据迁移 / 配置边界与高风险路径声明；`CONTRIBUTING.md` 本地检查补 `pnpm format:check`；
 4. **不加会让 `detect` 误判脚手架就绪的占位 `package.json` / lockfile**，保持脚手架未就绪时 5 个 job skipped 且工作流绿色（已在 PR #7 实测）；
 5. CI 任务无 Secrets、`permissions: contents: read`，沿用 `docs/ci/README.md` §4 约束；真实模型 / DB 集成与评测脚本走独立命令（如 `eval/scripts/*`、`pnpm test:integration`），不进 PR 的 `pnpm test` 门禁；
-6. 合并方式定稿：**仅 Squash merge**（Squash commit 默认标题取 PR title），由项目负责人手动合并；合并后自动删除源分支；合并提交 / Rebase 合并关闭（需管理员在 GitHub 设置，见 `BRANCH_PROTECTION.md` §0.1）；
+6. 合并方式定稿：**仅 Squash merge**（Squash commit 默认标题取 PR title），审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）；合并后自动删除源分支；合并提交 / Rebase 合并关闭（需管理员在 GitHub 设置，见 `BRANCH_PROTECTION.md` §0.1）；
 7. 根 `package.json` 脚本、根 `prettier` devDependency 与 `.prettierignore` 随脚手架 PR 落位（本 issue 不加占位文件）。
 
 ### 3.5 失败项记录要求
@@ -129,7 +129,7 @@
 - PR 模板完整；
 - 如触及高风险路径（§4.4），已完成人工复核签字。
 
-仅 Should-fix / Nit 遗留时不阻塞，记录为遗留项。通过后：在 issue 写入审查摘要（结论：通过），PR 侧按机器人 instructions 提交 review，workflow 路由 `next=done`；**PR 未合并时提醒发起人 / 项目负责人合并（机器人不合并）**。PR 合入条件（FOMA-12 v2 / `CONTRIBUTING.md`）：CI 绿 + 审查摘要含四项结果且全部通过（或运维书面豁免并写明原因）+ 无阻塞意见 / 对话已解决 + 测试与质量验收记录 + issue 验收标准逐条勾选 + 高风险路径人工复核；合并由项目负责人执行，仅 Squash merge。
+仅 Should-fix / Nit 遗留时不阻塞，记录为遗留项。通过后：在 issue 写入审查摘要（结论：通过），PR 侧按机器人 instructions 提交 review，workflow 路由 `next=done`；**审查通过后已由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）**。PR 合入条件（FOMA-12 v2 / `CONTRIBUTING.md`）：CI 绿 + 审查摘要含四项结果且全部通过（或运维书面豁免并写明原因）+ 无阻塞意见 / 对话已解决 + 测试与质量验收记录 + issue 验收标准逐条勾选 + 高风险路径人工复核；仅 Squash merge。
 
 ### 4.3 退回（→ `in_progress`）
 
@@ -407,7 +407,7 @@
 4. **边界与门禁**：架构师禁止边（§6.7：`packages → apps`、apps 间互引、`apps/web → deterministic` / Node / Electron / Supabase / 模型 SDK、循环依赖）的依赖检查进 CI；命令、失败判据、分支保护名在 `CONTRIBUTING.md`、`docs/ci/README.md`、`docs/ci/BRANCH_PROTECTION.md`、PR 模板、`README.md` 之间一致。
 5. **格式与忽略规则**：`.prettierignore` 只放行生成物 / 构建产物 / lockfile / 生成资产（含 `docs/architecture/assets/**`），不忽略手写源码、测试、配置与文档；其变更按高风险路径审查；格式基线与 `.editorconfig` 一致。
 6. **依赖与安全**：依赖升级单独 PR 并说明动机、破坏性与验证；新增依赖有理由并同步 lockfile；不在工作流或脚本中使用 `curl | bash` 类不可校验安装方式；Gitleaks 等敏感信息 / 大文件误入库兜底若引入，单独 PR 说明。
-7. **PR 模板与流程文档**：模板包含四项质量检查结果、验收标准逐条自查、隐私 / 数据迁移 / 配置边界、高风险路径声明；审查流程表述为「代码审查机器人（`in_review`）默认审查 + Mika 兜底复审 / 异常与争议」「PR 由项目负责人手动合并（仅 Squash merge）」。
+7. **PR 模板与流程文档**：模板包含四项质量检查结果、验收标准逐条自查、隐私 / 数据迁移 / 配置边界、高风险路径声明；审查流程表述为「代码审查机器人（`in_review`）默认审查 + Mika 兜底复审 / 异常与争议」「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过），仅 Squash merge」。
 8. **分支保护与合并方式（管理员操作项）**：`BRANCH_PROTECTION.md` 写明改前 / 改后与回滚；必需检查含 `lint`、`format`、`typecheck`、`test`、`build`、`check-title`；仅允许 Squash merge、合并后自动删源分支、Bypass list 留空；需仓库管理员在 GitHub 网页执行的项不混入代码 PR。
 
 **常见阻塞项（Blocker）**
@@ -456,3 +456,4 @@
 | v0.1 | 2027-01-01 | 初稿：审查流程（方案 B）、前置条件、四项质量检查与复跑路径、意见分级与通过 / 退回、通用硬约束清单、栈章节占位、维护规则；配套 `docs/review-summary-template.md` | FOMA-13；FOMA-12 v2 §3.1 / §3.4；FOMA-12 §3.2 / §3.3 |
 | v0.2 | 2027-01-01 | 整合各栈评论：§3.2 失败判据与本地修复（四栈共识）、§3.4 CI 对齐要求；§4.4 高风险升级签字表；§5 通用清单升级为架构师 A1–A5 / B1–B5 / C1–C7 / D1–D5；§6.1–§6.7 填入客户端、服务端与数据、RAG 与评测、架构师章节；§6.8 保留待运维补充 | FOMA-13 评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785` |
 | v0.3 | 2027-01-01 | 对齐运维定稿：§3.1–§3.4 四项命令、失败判据、书面豁免与 CI 对齐落实情况更新；§4.2 补 PR 合入条件与仅 Squash merge；§6.8 填入 CI / 工程配置章节；§6.4、§8 更新待定项；移除 README 改动以避免与运维 PR #7 同文件冲突 | 运维 FOMA-13 评论 `01a2d12b-46a8-705e-9ae2-4c38d5e7bcee`（PR #7） |
+| v0.4 | 2027-01-01 | 同步自动合并口径：§1 审查流程与权限边界、§3.4 第 6 条、§4.2 通过规则、§6.8 第 7 条中「由项目负责人手动合并 / 提醒负责人决定合并 / 机器人不合并 PR」统一改为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；其余规则与字段不变 | FOMA-19 分派（首领 `01a2d19e-98f3-73f9-a1cb-ab27b67e4459`）；FOMA-19 项目描述（`protect-main`：`Required approvals: 0` + auto-merge 已开启）；运维侧 `docs/ci/BRANCH_PROTECTION.md` / `CONTRIBUTING.md` / `docs/ci/README.md` 同步口径以运维 FOMA-19 PR 为准 |
