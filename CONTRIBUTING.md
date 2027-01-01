@@ -34,6 +34,7 @@
    - `simplify`：审查改动代码的复用 / 简化 / 效率 / 层次问题并直接应用修复（只做质量清理，不找 bug）；
    - `code-review`：审查 current diff 的正确性 bug 与简化 / 复用 / 效率问题，可用 `--fix` 应用修复；
    - 涉及鉴权 / 密钥 / RLS / 日志 / 依赖等安全面时跑 `security-review`。
+   - 无代码 diff 的纯文档 / 配置类 PR 可不运行上述 skills，改为人工核对本次 diff，并在交付评论写明「无代码 diff，未运行（skill 名），已人工核对」，同样视为已留痕。
    - 作者自查完成后把 issue 移到「测试验收」（`testing`，handler=测试与质量），通过后自动移交「待验收」（`to_verify`，handler=首领小花颜），待验收通过后由首领移到 `in_review`。
 6. 审查：**代码审查机器人**是 `in_review` 环节的默认审查者——核对 CI 与四项质量检查结果（lint / format / type-checks / tests）、PR 模板完整性、正确性 / 安全 / 简化检查，并对照 issue 验收标准、项目硬约束与代码组织约定；`in_review` 是进入审查后的独立审查（`code-review --comment` 行内意见 + 审查摘要），与作者自查不冲突。审查结论以「审查摘要」写入 issue 评论，并在 GitHub PR 留行内意见。机器人在 GitHub 以 `COMMENT` review 记录意见与结论（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`；ruleset `protect-main` 已采用 `Required approvals: 0`，不影响自动合并，见 `docs/ci/BRANCH_PROTECTION.md` §0.2）。
    - 通过 → issue 进入 `done`；代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前提是必需检查全部通过且所有审查对话已解决），完成 Squash 合并；不再需要项目负责人手动 Approve / 合并。
@@ -45,7 +46,7 @@
 ### PR 合入条件（全部满足才可合并 / 自动合并）
 
 - 关联 issue 已通过测试验收（`testing`）与待验收（`to_verify`），由首领移交 `in_review`；
-- 作者已完成自查（提交 PR 后、移到「测试验收」前）并在交付评论留痕（`simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`）；
+- 作者已完成自查（提交 PR 后、移到「测试验收」前；无代码 diff 的纯文档 / 配置类 PR 可改为人工核对并在交付评论写明「无代码 diff，未运行（skill 名），已人工核对」）并在交付评论留痕（`simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`）；
 - CI 全绿：必需检查 `lint`、`format`、`typecheck`、`test`、`build`、`check-title` 全部通过；
 - 审查摘要包含固定字段「代码质量检查：lint / format / type-checks / tests —— 通过 / 失败及失败项（来源）」，且四项结果全部通过（或运维书面豁免并写明豁免原因）；
 - 审查者（默认代码审查机器人；兜底为 Mika）无未解决阻塞意见，PR 中所有审查对话已解决；
@@ -104,7 +105,7 @@ Refs: FOMA-10
   - 影响范围，以及破坏性变更、数据库 / Supabase 变更、隐私与敏感数据处理变更、配置 / 环境变量变更（只列变量名，不写值）、高风险路径声明。
 - 保持 PR 聚焦：不夹带无关重构或依赖升级；依赖升级单独开 PR。
 - 草稿：未完成时可用 Draft PR 提前获得反馈，就绪后再标记 Ready for review。
-- 作者自查：提交 PR 后、把 issue 移到「测试验收」前，按第 1 节第 5 步对本次 diff 跑 Claude Code 内置 `simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`，处理发现并推送到同一 PR 分支，在交付评论写明自查结果（skill 与处理的问题，或无发现）；`in_review` 的独立审查与此不冲突。
+- 作者自查：提交 PR 后、把 issue 移到「测试验收」前，按第 1 节第 5 步对本次 diff 跑 Claude Code 内置 `simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review`，处理发现并推送到同一 PR 分支，在交付评论写明自查结果（skill 与处理的问题，或无发现；无代码 diff 的纯文档 / 配置类 PR 改为人工核对并写明「无代码 diff，未运行（skill 名），已人工核对」）；`in_review` 的独立审查与此不冲突。
 - 高风险路径（机器人标红并要求架构师 / 服务端与数据人工复核，不得由机器人单独判定通过）：`supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、`contracts` 契约、RAG 提示词 / 配置结构、包依赖图。
 - 审查：回应每条行内评论；修改后推送新提交会重新触发 CI，旧审批按分支保护设置作废，审查结论以最新 head SHA 为准；同一 PR 默认 1 次初审 + 1 次修复后复审（按 head SHA 去重）。作者对误报可在 PR 行内给出理由，由 Mika / 领域负责人裁决。
 - 合并：审查通过后，由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前须满足第 1 节合入条件：必需检查全绿、审查对话已解决）；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。

@@ -67,7 +67,7 @@ PR 标题必须以 issue 编号开头，格式：FOMA-<编号>: <一句话摘要
 - [ ] 确定性环节（解析 / 切分 / 编号 / 定位 / 统计）与模型环节的边界未被破坏
 - [ ] 涉及切分参数、检索配置、提示词等变更时已说明版本与默认值
 - [ ] 相关文档 / OpenSpec 计划已同步更新（如需要）
-- [ ] 作者自查已完成并留痕：提交 PR 后、把 issue 移到「测试验收」前已用 Claude Code 内置 `simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review` 对本次 diff 自查，修复已推送到本分支，并在交付评论写明自查结果（用了哪些 skill、处理了哪些问题 / 无发现）
+- [ ] 作者自查已完成并留痕：提交 PR 后、把 issue 移到「测试验收」前已用 Claude Code 内置 `simplify` / `code-review`（可 `--fix`）/ 必要时 `security-review` 对本次 diff 自查，修复已推送到本分支，并在交付评论写明自查结果（用了哪些 skill、处理了哪些问题 / 无发现）；无代码 diff 的纯文档 / 配置类 PR 可不运行上述 skills，改为人工核对本次 diff，并在交付评论写明「无代码 diff，未运行（skill 名），已人工核对」
 - [ ] 已对照 `docs/review-checklist.md` 自查（该文件随 FOMA-13 入库；如尚未入库，先按项目约束与架构约定自查）
 
 ## 给审查者的说明
