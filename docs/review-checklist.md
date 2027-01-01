@@ -2,9 +2,9 @@
 
 > **用途**：项目专项审查规则，供代码审查机器人（`in_review` 终审）与人类审查者（Mika 兜底复审、项目负责人、领域负责人高风险复核）共同使用。审查结论与过程记录统一写入审查摘要，模板见 [`docs/review-summary-template.md`](review-summary-template.md)。
 >
-> **状态**：v0.6（2027-01-01，FOMA-22）——处理 PR #11 审查遗留 Should-fix / Nit：§4.2 明示「脚手架未就绪的文档 / CI / 配置类 PR 按 §2 未运行口径放行」并消除与「必需检查全绿」的读法冲突；§1 / §8 区分机器人 review「通过 → `COMMENT`、退回 → `REQUEST_CHANGES`（不可用时回退 `COMMENT`）」；§8 第 4 项恢复「`gh run rerun` 触发细节同样以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准」；各节合并结果统一为「已执行 `gh pr merge <PR号> --squash --auto`：已合并 / 已启用 auto-merge 等待必需检查通过」；v0.5（2027-01-01，FOMA-19）——补充「合并前须先 resolve 未解决 review 对话线程」（ruleset `protect-main` 开启 Require conversation resolution，否则 `gh pr merge` 被 `base branch policy prohibits the merge` 拦住）并对齐 APPROVE / `Required approvals: 0` 口径；v0.4（2027-01-01，FOMA-19）——合并口径同步为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；v0.3（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测、运维的 FOMA-13 评论；四项命令与失败判据按运维定稿（PR #7，待合并）对齐。后续以运维合并后的 `CONTRIBUTING.md` 第 5 节与 `docs/ci/README.md` 为准。
+> **状态**：v0.7（2027-01-01，FOMA-17）——技术栈口径同步：按 FOMA-14 定稿后的 `docs/architecture/**`、`CONTRIBUTING.md` / `docs/ci/README.md` 与现行项目描述，将本清单同步到最新口径（Node 26、oxlint + oxfmt、Electron Forge、Next.js App Router 页面 + 本机 Route Handlers BFF、Supabase Auth、MikroORM、publishable key / secret key、apps/web 边界与依赖方向、Q / DD 引用），并按 `docs/conventions.md` / `docs/code-map.md`（FOMA-16）对齐 SSOT；v0.6（2027-01-01，FOMA-22）——处理 PR #11 审查遗留 Should-fix / Nit：§4.2 明示「脚手架未就绪的文档 / CI / 配置类 PR 按 §2 未运行口径放行」并消除与「必需检查全绿」的读法冲突；§1 / §8 区分机器人 review「通过 → `COMMENT`、退回 → `REQUEST_CHANGES`（不可用时回退 `COMMENT`）」；§8 第 4 项恢复「`gh run rerun` 触发细节同样以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准」；各节合并结果统一为「已执行 `gh pr merge <PR号> --squash --auto`：已合并 / 已启用 auto-merge 等待必需检查通过」；v0.5（2027-01-01，FOMA-19）——补充「合并前须先 resolve 未解决 review 对话线程」（ruleset `protect-main` 开启 Require conversation resolution，否则 `gh pr merge` 被 `base branch policy prohibits the merge` 拦住）并对齐 APPROVE / `Required approvals: 0` 口径；v0.4（2027-01-01，FOMA-19）——合并口径同步为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；v0.3（2027-01-01，FOMA-13）——通用规则、四项质量检查、通用架构 / 契约 / 硬约束清单与各栈章节已整合架构师、客户端开发、服务端与数据、RAG 与评测、运维的 FOMA-13 评论；四项命令与失败判据按运维定稿（PR #7，已合入 main）对齐。后续以 `CONTRIBUTING.md` 第 5 节与 `docs/ci/README.md` 为准。
 >
-> **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`），以及 FOMA-13 各成员评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785`、运维 `01a2d12b-46a8-705e-9ae2-4c38d5e7bcee`（PR #7）。
+> **依据**：FOMA-12 最终设计方案 v2（`01a2d110-f63d-76a2-b9a0-5838e585e3fe`）§3.1 / §3.4、FOMA-12 原方案（`01a2d10b-c3a1-754f-9562-57fe6df979dc`）§3.2 / §3.3、FOMA-13 分派（`01a2d125-7e11-7daa-b9f0-cdb1e8c3c621`），FOMA-13 各成员评论：架构师 `01a2d128-8c02-7b1e-a7c9-98f7903d3dac`、服务端与数据 `01a2d127-d8a5-7317-99f8-82426cc7bad9`、客户端开发 `01a2d128-4eb4-7117-9639-0b1aa8837fec`、RAG 与评测 `01a2d128-5543-7c80-90d5-c97b1c949785`、运维 `01a2d12b-46a8-705e-9ae2-4c38d5e7bcee`（PR #7）；FOMA-17（`01a2d147-e3d7-7678-9094-ff58b5adae86`）依据 FOMA-14 定稿（`01a2d124-072b-7e73-8ae4-d3877a2d3176`，PR #12）后的 `docs/architecture/**`（v2.0：`tech-stack-architecture.md` / `decisions.md` Q-01～Q-30 / `deferred-design.md` DD-01～DD-32 / `glossary.md` v1.2）、运维 FOMA-15 同步后的 `CONTRIBUTING.md` / `docs/ci/README.md`、现行项目描述。
 >
 > **维护**：文档与论文（总稿、校对、模板）；各栈章节由对应负责人提供要点并确认合稿；漏报回写与规则调整经 PR 修改本文件。仓库 `docs/` 为单一事实来源（SSOT），工作区文档只做索引、不复刻正文。
 >
@@ -34,31 +34,31 @@
 
 ### 3.1 命令
 
-命令名与失败判据已由**运维牵头、结合客户端开发 / 服务端与数据 / RAG 与评测意见定稿**（运维 FOMA-13 PR #7，待合并），写入 `CONTRIBUTING.md` 第 5 节、`docs/ci/README.md`、根 `package.json` scripts 与 `turbo.json`，并由 CI、审查机器人本地复跑与作者自测共用。**根命令是唯一入口**；子包按需定义同名脚本供本地迭代（`pnpm --filter <pkg> <script>`），验收以根命令为准；统一使用 pnpm（版本由根 `packageManager` 固定），Node 版本见 `.nvmrc`（22）。
+命令名与失败判据已由**运维牵头、结合客户端开发 / 服务端与数据 / RAG 与评测意见定稿**（运维 FOMA-13 PR #7，待合并），写入 `CONTRIBUTING.md` 第 5 节、`docs/ci/README.md`、根 `package.json` scripts 与 `turbo.json`，并由 CI、审查机器人本地复跑与作者自测共用。**根命令是唯一入口**；子包按需定义同名脚本供本地迭代（`pnpm --filter <pkg> <script>`），验收以根命令为准；统一使用 pnpm（版本由根 `packageManager` 固定），Node 版本见 `.nvmrc`（26）。
 
 | 检查项 | 根目录命令 | 推荐实现（脚手架就绪时） | 对应 CI 检查 | 备注 |
 |---|---|---|---|---|
-| lint | `pnpm lint` | `turbo run lint` | `lint` | ESLint 只管代码质量，纯格式规则关闭（`eslint-config-prettier`），不与 Prettier 重复报 |
-| format | `pnpm format:check`（修复：`pnpm format`） | 根目录 `prettier --check .`（修复：`prettier --write .`） | `format` | 根目录 Prettier 全仓执行，覆盖根文档、`docs/` 与所有包；**不新增 Turbo format 任务**；检查只读不改写 |
+| lint | `pnpm lint` | `turbo run lint` | `lint` | oxlint 静态检查（规则与 `ignorePatterns` 以根 `.oxlintrc.json` 为准）；只管代码质量，不与 oxfmt 重复报格式问题 |
+| format | `pnpm format:check`（修复：`pnpm format`） | 根目录 `oxfmt --check .`（修复：`oxfmt --write .`） | `format` | 根目录 oxfmt 全仓执行，覆盖根文档、`docs/` 与所有包；**不新增 Turbo format 任务**；检查只读不改写 |
 | type-checks | `pnpm typecheck` | `turbo run typecheck`（各包 `tsc --noEmit` 或 `tsc -b`） | `typecheck` | `packages/contracts` 通过 `^typecheck` 优先通过；客户端拆 main/preload 与 DOM 两套 tsconfig |
-| tests | `pnpm test` | `turbo run test`（非 watch 模式） | `test` | 单测 mock Supabase client 与模型 provider，不依赖真实网络 / 密钥 / 数据库 / 本机讲义 |
+| tests | `pnpm test` | `turbo run test`（非 watch 模式） | `test` | 单测 mock 数据库（MikroORM）/ Supabase 与模型 provider，不依赖真实网络 / 密钥 / 数据库 / 本机讲义 |
 | （补充）build | `pnpm build` | `turbo run build` | `build` | FOMA-10 CI 基线保留的附加必需检查，失败或无结果同样不得放行 |
 | PR 标题 | — | `.github/workflows/pr-title.yml` | `check-title` | 标题 `FOMA-<编号>: 摘要`（半角 / 全角冒号均可）或分支名含 `FOMA-<编号>` |
 
-**各包脚本约定（`apps/*`、`packages/*`）**：`lint` 与 `typecheck` 每包必须定义（含 TS / JS 源码的包）；`test` 有测试的包必须定义（非 watch，实际运行用例），没有测试的包**不定义** `test`（Turbo 跳过），**不得定义恒返回 0 的占位 `test`**；`format:check` / `format` 由根目录 Prettier 全仓执行，包内可选；`build` 由 `apps/*` 与可构建 / 可发布包定义。
+**各包脚本约定（`apps/*`、`packages/*`）**：`lint` 与 `typecheck` 每包必须定义（含 TS / JS 源码的包）；`test` 有测试的包必须定义（非 watch，实际运行用例），没有测试的包**不定义** `test`（Turbo 跳过），**不得定义恒返回 0 的占位 `test`**；`format:check` / `format` 由根目录 oxfmt 全仓执行，包内可选（`oxfmt --check .` / `oxfmt --write .`）；`build` 由 `apps/*` 与可构建 / 可发布包定义。
 
 ### 3.2 失败判据与本地修复（运维定稿，PR #7）
 
 | 检查 | 失败判据（任一命中即该项失败） | 通过判据 / 本地修复 / 说明 |
 |---|---|---|
-| `lint` | 退出码非 0：任一包存在 ESLint error 级诊断、ESLint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明；`pnpm lint` 按提示改；CI 禁止 `--fix` |
-| `pnpm format:check` | 退出码非 0：任一未被 `.prettierignore` 忽略的文件不符合 Prettier、Prettier 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交；CI 禁止 `--write`；`.prettierignore` 仅放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产（至少 `node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、`pnpm-lock.yaml`、`docs/architecture/assets/**`），**不得忽略手写源码、测试、配置与文档**，其变更按高风险路径审查；格式基线 UTF-8、LF 行尾、2 空格缩进、文件末尾换行、去除行尾空白（Markdown 行尾空白按 `.editorconfig` 保留） |
+| `lint` | 退出码非 0：任一包存在 oxlint error 级诊断、oxlint 配置 / 解析错误、脚本缺失或执行异常 | 全部包退出码 0；warning 不单独判失败，但新增 warning 应修复或在 PR 说明；`pnpm lint` 按提示改；CI 禁止 `--fix` |
+| `pnpm format:check` | 退出码非 0：任一未被 `.oxfmtrc.json` 的 `ignorePatterns`（及 `.gitignore` 等忽略规则）忽略的文件不符合 oxfmt 格式、oxfmt 配置错误或脚本缺失 | 全部匹配文件格式检查通过；本地先运行 `pnpm format` 再提交；CI 禁止 `--write`；`.oxfmtrc.json` 的 `ignorePatterns`（`.gitignore` 语法；oxfmt 同时遵循 `.gitignore` 并默认忽略 lockfile 与 `.git` 等）仅放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产（至少 `node_modules`、`dist`、`build`、`out`、`.next`、`coverage`、`.turbo`、lockfile（`pnpm-lock.yaml` 等）、`docs/architecture/assets/**`），**不得忽略手写源码、测试、配置与文档**，其变更按高风险路径审查；格式基线 UTF-8、LF 行尾、2 空格缩进、文件末尾换行、去除行尾空白（Markdown 行尾空白按 `.editorconfig` 保留） |
 | `pnpm typecheck` | 退出码非 0：任一包出现 TypeScript 诊断错误、tsconfig 错误或脚本缺失 | 全部包退出码 0，无 TS 诊断错误；不得用 `next build` / `pnpm test` 代替 typecheck；不得靠无说明的 `@ts-ignore` / `@ts-expect-error` / 扩大 `skipLibCheck` 掩盖自身代码错误（确需单处豁免须带理由注释并在 PR 说明） |
 | `pnpm test` | 退出码非 0：任一用例失败 / 断言或快照失败；定义了 `test` 的包**未收集到任何用例**（禁止 `--passWithNoTests` 等方式绕过）；存在 `.only`；测试依赖真实网络、真实密钥、真实讲义或非确定性因素（超时 / 随机 / 当前时间未固定） | 全部包退出码 0 且确有测试执行；临时 `.skip` 须在 PR 说明并开 issue 跟踪；不允许靠 retry 掩盖 flaky；`coverage` 本期不作硬门禁（覆盖不足列 Should-fix） |
 | `pnpm build` | 退出码非 0：任一可构建包构建失败、构建依赖真实密钥 / 外部网络或脚本缺失 | 全部可构建包退出码 0；如需环境变量，在 CI 中使用无敏感信息的占位值 |
 | `check-title` | PR 标题不以 `FOMA-<编号>: ` 开头且分支名不含 `FOMA-<编号>` | 二者满足其一；推荐标题以 `FOMA-<编号>: ` 开头 |
 
-- **口径与禁止事项**：不得通过放宽规则、扩大 ignore、加 `--passWithNoTests`、`|| true`、注释掉检查、跳过测试等方式「做绿」；确需单处豁免（如 `eslint-disable-next-line`、`@ts-expect-error`）必须带理由注释并在 PR 说明，由审查者判断是否可接受。
+- **口径与禁止事项**：不得通过放宽规则、扩大 ignore、加 `--passWithNoTests`、`|| true`、注释掉检查、跳过测试等方式「做绿」；确需单处豁免（如 `// oxlint-disable-next-line <rule>`、`@ts-expect-error`）必须带理由注释并在 PR 说明，由审查者判断是否可接受。
 - **共同判据**：四项任一退出码 ≠ 0 即失败；以 CI job 结果（job 名 + run URL + PR head SHA）为准，机器人本地复跑注明「本地复跑」。
 - **「无结果」判定**：job 未运行、被取消、超时、长时间 pending、或脚手架已就绪却仍为 `skipped` —— 一律不得视为通过。
 - 脚手架落地后根命令缺失（`Missing script`）本身即失败，不能以「尚未接入」放行。
@@ -87,7 +87,7 @@
 4. **不加会让 `detect` 误判脚手架就绪的占位 `package.json` / lockfile**，保持脚手架未就绪时 5 个 job skipped 且工作流绿色（已在 PR #7 实测）；
 5. CI 任务无 Secrets、`permissions: contents: read`，沿用 `docs/ci/README.md` §4 约束；真实模型 / DB 集成与评测脚本走独立命令（如 `eval/scripts/*`、`pnpm test:integration`），不进 PR 的 `pnpm test` 门禁；
 6. 合并方式定稿：**仅 Squash merge**（Squash commit 默认标题取 PR title），审查通过且必需检查全绿、review 对话线程 resolve 后由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：已全绿且对话已解决时完成 Squash 合并，尚未全绿时已启用 auto-merge 等待必需检查通过（`Required approvals: 0`，无需负责人 Approve / 手动合并）；ruleset `protect-main` 已开启 Require conversation resolution，存在未解决 review 对话线程时先 Resolve（GitHub 页面 Resolve conversation 或 `gh api graphql resolveReviewThread`；已修复且复审确认的旧线程由机器人 resolve，未解决阻塞 / 待作者回应的线程不得自行 resolve）再合并，否则 `gh pr merge` 会被 `base branch policy prohibits the merge` 拦住；合并后自动删除源分支；合并提交 / Rebase 合并关闭（需管理员在 GitHub 设置，见 `BRANCH_PROTECTION.md` §0.1）；
-7. 根 `package.json` 脚本、根 `prettier` devDependency 与 `.prettierignore` 随脚手架 PR 落位（本 issue 不加占位文件）。
+7. 根 `package.json` 脚本、根 `oxlint` / `oxfmt` devDependency 与根 `.oxlintrc.json` / `.oxfmtrc.json`（含 oxfmt `ignorePatterns`）随脚手架 PR 落位（本 issue 不加占位文件），口径与 `CONTRIBUTING.md` §5 及 `docs/ci/README.md` 一致。
 
 ### 3.5 失败项记录要求
 
@@ -148,10 +148,10 @@
 
 | 路径 / 变动 | 需人工复核（签字） |
 |---|---|
-| `supabase/migrations/**`、RLS 策略 / 校验 SQL、鉴权守卫 / JWT、密钥 / 环境变量 | 服务端与数据（跨模块时架构师会签） |
+| `supabase/migrations/**`、RLS 策略 / 校验 SQL、鉴权（Supabase Auth / JWT 校验守卫 / Custom Access Token Hook）、密钥 / 环境变量 | 服务端与数据（跨模块时架构师会签） |
 | `packages/contracts`（`@handout/contracts`）契约、表结构、包依赖图（`package.json` / workspace / `turbo.json` 依赖边）、新增包 / 包边界 | 架构师（契约/数据时服务端与数据会签） |
 | 模型适配层、RAG 提示词模板 / 版本、配置快照结构、切分算法、指标口径 | 架构师 + RAG 与评测（涉及服务端实现时 + 服务端与数据）；指标口径或切分算法变更还须附「同评测集同配置」对比，或写明不可比原因 |
-| 依赖版本升级、打包配置（electron-builder）、`next.config.*` 静态导出 / CSP、CI / 分支保护配置 | 运维 + 架构师 |
+| 依赖版本升级、打包配置（Electron Forge）、`next.config.*` / 本机 Next.js BFF（Route Handlers）配置 / CSP、CI / 分支保护配置 | 运维 + 架构师 |
 | 涉密或跨模块契约 | 再升级首领 / 项目负责人 |
 
 ### 4.5 误报 / 漏报 / 返工
@@ -180,8 +180,8 @@
 > 审查基准：issue 验收标准 + 已定稿 `docs/architecture/*` + `packages/contracts` + `docs/conventions.md` / `docs/code-map.md`，不以未定稿评论为准。`【阻塞】` = Blocker，`【建议】` = Should-fix / Nit。
 
 - **A1【阻塞】依赖方向**：`apps/* → packages/*` 单向；`packages/deterministic → packages/contracts`；`@handout/contracts` 仅依赖 zod；无 `packages → apps`、无 apps 间源码 import、无循环依赖。证据：依赖图 / 边界 lint 通过。
-- **A2【阻塞】渲染进程边界**：`apps/web` 不直接使用 `ipcRenderer` / `fs` / Node / Electron 原生模块，本地能力只经 preload `window.desktopAPI` 白名单方法 + Zod 契约；不直连 Supabase、不持密钥；不 import `@handout/deterministic` 在渲染端重算切分 / 定位 / 指标。
-- **A3【阻塞】主进程与服务端边界**：原始文件解析只在 `apps/desktop` 主进程（服务端不解析原始文件）；主进程不直连 Supabase、不持 Supabase / 模型密钥；渲染进程云端读写只走 HTTPS → NestJS；同步只由主进程同步协调器在开关开启时发起。
+- **A2【阻塞】渲染进程边界**：`apps/web` 页面不直接使用 `ipcRenderer` / `fs` / Node / Electron 原生模块，本地能力只经 preload `window.desktopAPI` 白名单方法 + Zod 契约；页面不直连任何 Supabase 服务、不持密钥；本机 BFF（Route Handlers）仅服务端对接 Supabase Auth / Realtime、不持 secret key、不做模型调用；页面不 import `@handout/deterministic` 在渲染端重算切分 / 定位 / 指标。
+- **A3【阻塞】主进程与服务端边界**：原始文件解析只在 `apps/desktop` 主进程（服务端不解析原始文件）；主进程不直连 Supabase、不持 Supabase secret key / 模型密钥；界面与主进程的云端请求统一经 **本机 Next.js BFF → HTTPS REST API（Supabase JWT）→ NestJS**；同步只由主进程同步协调器在开关开启时经本机 BFF 发起。
 - **A4【阻塞】NestJS 模块边界**：`SyncModule` 只接收与落库（`pendingIndex`），`IndexModule` 是索引唯一写入方（确定性预分词 tsvector + BGE-M3 向量 → `ready`）；`Course` / `Dataset` / `Config` / `Retrieval` / `Qa` / `Evaluation` / `Experiment` / `Report` 不越界、不互相复制 SQL 或业务逻辑；模型调用只在模型适配层。
 - **A5【建议】包与目录治理**：新包 / 新依赖边已写入 `docs/code-map.md` 并同步边界 lint 白名单；无 `shared` / `utils` 杂项包；无 `../../packages/...` 深层引用；新目录未违反 `docs/conventions.md`。
 
@@ -197,9 +197,9 @@
 
 - **C1【阻塞】确定性环节与模型环节分离**：解析、切分、编号、定位校验、RRF、综合排序（相似度 + 章节邻近性）、指标统计、错误归因为确定性代码（`@handout/deterministic` 或服务端确定性编排），不调用模型、不依赖系统时钟 / 随机 / 环境变量（需显式注入）；模型调用只在服务端模型适配层五处——查询改写（可选）、embedding、重排（可选）、生成、评测批次支持度初判 / 忠实度；LangChain.js 仅做调用与结构化输出解析，不承担状态机 / RRF / 重排打分 / 定位校验 / 统计。
 - **C2【阻塞】在线门控只走确定性**：在线问答（`QaModule`）门控 = 结构化输出 Zod 校验 + 定位校验；在线不做支持度初判 / 忠实度；支持度初判 / 忠实度只在评测批次 `EvaluationModule` 执行并写入评测批次校验记录；在线校验记录只含定位校验结果 + `outcome`（含重生成记录）。
-- **C3【阻塞】密钥与日志**：密钥只存系统凭据库（本地 refresh 等）/ Supabase Vault / 服务端运行时；不进代码、渲染进程、日志、仓库（`.env.example` 仅变量名 + 占位）与本地工作区；运行日志仅脱敏元数据（`requestId` / `userId` / `route` / `status` / `latency` / `errorCode`），不打印 Authorization、API Key、连接串、讲义正文、模型原始响应全文；业务 trace 入 Supabase（受 RLS 约束）并与运行日志分离；健康检查不触发真实模型调用、不泄露密钥 / 连接串 / 模型供应商配置。
+- **C3【阻塞】密钥与日志**：密钥只存系统凭据库（本地凭据，如有）/ Supabase Vault / 服务端运行时；Supabase Auth 会话由本机 Next.js BFF 服务端经 `@supabase/ssr` / `supabase-js` 管理（publishable key），secret key 与模型 API Key 仅服务端（NestJS / Supabase Vault）；不进代码、渲染进程、日志、仓库（`.env.example` 仅变量名 + 占位）与本地工作区；运行日志仅脱敏元数据（`requestId` / `userId` / `route` / `status` / `latency` / `errorCode`），不打印 Authorization、API Key、连接串、讲义正文、模型原始响应全文；业务 trace 入 Supabase（受 RLS 约束）并与运行日志分离；健康检查不触发真实模型调用、不泄露密钥 / 连接串 / 模型供应商配置。
 - **C4【阻塞】原始讲义默认不上云**：同步载荷仅限 Q-11 清单（讲义元数据 + 结构树 + 规范化正文段落序列 + 文本片段 + 评测集 / 配置快照 / 评测记录 / 问答记录 / 同步记录），不含原始讲义文件本体、原始版面坐标、解析临时文件、本地凭据与缓存；向量只由服务端 `IndexModule` 生成，客户端不上传；同步开关默认关闭，关闭时不发起同步请求、问答 / 评测入口禁用；仓库、测试 fixture 不含真实讲义、学生数据与未脱敏样本。
-- **C5【阻塞】RLS 与请求级身份校验**：服务端只认 Bearer JWT，不信任客户端自报 `userId` / `workspaceId`；每张租户表 ENABLE RLS；每请求事务内 `SET LOCAL role authenticated` + `request.jwt.claims`，应用层同时显式 workspace 过滤；无 claims 查不到任何行、跨 workspace 读 0 行；标注 / 裁决硬规则在服务层（`annotator_id ≠ arbitrator_id`、同题项 ≥2 个独立标注身份）；access token 短时、仅内存，refresh 凭据只存主进程系统凭据库，401 经 IPC 刷新后重试一次。
+- **C5【阻塞】RLS 与请求级身份校验**：服务端只认 Supabase Auth 签发的 JWT（NestJS 经 JWKS / getClaims 校验），不信任客户端自报 `userId` / `workspaceId`；workspace / 角色 claims 来自 Supabase Auth JWT（Custom Access Token Hook 注入，来源限 `workspace_members` / `raw_app_meta_data`，不得用 `user_metadata`）；每张租户表 ENABLE RLS；每请求事务内 `SET LOCAL role authenticated` + `request.jwt.claims`，应用层同时显式 workspace 过滤；无 claims 查不到任何行、跨 workspace 读 0 行；标注 / 裁决硬规则在服务层（`annotator_id ≠ arbitrator_id`、同题项 ≥2 个独立标注身份）；access token / refresh token 由本机 Next.js BFF 管理会话与刷新，不下发至渲染进程页面脚本、不进日志；secret key 仅服务端（NestJS / Supabase Vault），不进渲染进程、日志、代码与本地工作区。
 - **C6【阻塞】可复现与配置 / 提示词版本化**：同评测集 + 同配置快照可复现（无隐式随机 / 时间 / 网络依赖；模型与外部资源可 mock / 录制回放）；配置快照不可变、append-only，含生成 / embedding / 重排模型版本、检索参数、切分参数、提示词版本、分词器 / 词典版本；配置基线复制为新版本行、不改旧行；评测批次绑定 `datasetVersion + configSnapshotId`；关键参数与提示词版本不得硬编码在业务代码里而不进快照。
 - **C7【阻塞】评测集不污染**：评测集版本化、不可变；导入经 Zod 校验；标注与裁决记录留痕；评测 / 实验不写回污染原版本；同一实验一次只改一个变量；指标名与口径按 `glossary.md` 与 DD-14（支持率与无依据引用率分别报告）；报告含样本量、均值、置信区间、失败案例。
 
@@ -207,7 +207,7 @@
 
 - **D1【阻塞】问答状态机与降级路径（R1–R4）**：无召回不调用答案生成模型（`outcome=no_retrieval`）；校验不通过重生成最多 1 次，仍不通过逐条删除不通过引用，删后无任何通过项则整答降级为「讲义未覆盖」响应（`outcome=citation_check_failed`，不返回无依据断言与无引用正文）；模型不可用 / 超时 / 限流返回统一错误码、不产生无依据引用、不落库半成品；同步关闭 / 未同步 / 索引未 ready 不静默跳过（`HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY`）；本地无原件按 R4 降级展示、不得显示为已核对；扫描版 PDF / 损坏文件明确报错、不做 OCR。
 - **D2【阻塞】测试与可验证不变量**：新增 / 变更逻辑有对应单测；覆盖与本次 diff 相关的 FOMA-12 v2 可验证不变量（同输入同配置可复现、无召回生成调用次数为 0、重生成 ≤1、同步关闭不触网、模型故障不落半成品、日志脱敏、RLS 越权 0 行、批次绑定版本）；测试不依赖真实密钥 / 真实模型 / 真实数据库。
-- **D3【阻塞】高风险路径升级**：涉及 `supabase/migrations/`、RLS、鉴权、密钥 / 环境变量、依赖版本升级、打包配置、`@handout/contracts` 契约、RAG 提示词 / 配置结构、包依赖图（`package.json` / workspace / `turbo.json` 依赖边）的 PR，须标红并要求架构师 / 服务端与数据人工复核签字，审查机器人不得自行判定通过（详见 §4.4）。
+- **D3【阻塞】高风险路径升级**：涉及 `supabase/migrations/`、RLS、鉴权（Supabase Auth / JWT 校验守卫）、密钥 / 环境变量、依赖版本升级、打包配置（Electron Forge）、`@handout/contracts` 契约、RAG 提示词 / 配置结构、包依赖图（`package.json` / workspace / `turbo.json` 依赖边）的 PR，须标红并要求架构师 / 服务端与数据人工复核签字，审查机器人不得自行判定通过（详见 §4.4）。
 - **D4【阻塞】记录与文档同步**：PR 模板完整、关联 issue、验收标准逐条有证据；接口 / 字段 / 编号 / 流程变化同步更新 `docs/architecture/`、`@handout/contracts`、`docs/code-map.md`、`docs/conventions.md`；OpenSpec change 的 `design.md` 含「代码落位与依赖影响」；新包 / 新目录 / 新公共模块已登记。
 - **D5【建议】范围控制**：PR 聚焦本 issue；无关重构、纯格式化噪音、顺手依赖升级不混入。
 
@@ -215,15 +215,15 @@
 
 > 各栈章节由对应负责人提供并经合稿；栈章节与 §5 通用清单叠加适用（不重复 §5 内容）。
 
-### 6.1 `apps/web`（Next.js 静态导出 + Shadcn UI + ECharts，Electron 渲染进程）—— 负责：客户端开发
+### 6.1 `apps/web`（Next.js App Router：渲染进程页面 + 本机 Route Handlers BFF；Shadcn UI + Tailwind CSS + ECharts）—— 负责：客户端开发
 
-**适用范围**：`apps/web/**`（含 `packages/ui` 若后续拆分）。
+**适用范围**：`apps/web/**`（页面、Route Handlers BFF、客户端适配层；含 `packages/ui` 若后续拆分）。
 
 **审阅重点**
 
-1. **运行形态（Q-21、DD-23）**：Next.js 静态导出（`output: 'export'`）进 Electron 渲染进程；不使用 server-only 能力（route handlers、server actions、middleware、`next/image` 服务端优化等）；`NEXT_PUBLIC_*` 会内联进渲染端产物，只能放非敏感配置（CI 构建只用占位值）；不得引入 `electron`、Node 内置模块、`child_process`、`pdfjs-dist` / `mammoth` / `officeparser` 等只在主进程可用的依赖。
-2. **网络边界与适配层（Q-09、Q-21、Q-27）**：渲染端只经受客户端适配层 HTTPS 调 NestJS（Bearer JWT）；不直连 Supabase、不持 anon / service key、不调模型 API；桌面适配器（`window.desktopAPI`）与云端适配器分离，不在页面组件内散落裸 `fetch` / IPC 调用。
-3. **鉴权状态（Q-09）**：access token 只在内存，不写 `localStorage` / `sessionStorage` / IndexedDB / cookie；刷新走 IPC；登出或切换 workspace 时清理内存态与本地缓存。
+1. **运行形态（Q-09、Q-21、Q-30；DD-23）**：Next.js App Router 本机服务随 Electron 在本机运行（本地边界、不单独部署）——页面运行在 Electron 渲染进程（sandbox、无 Node / 文件权限），只加载本地 Next.js 界面；**Route Handlers 作 BFF** 在本机 Node 运行时运行，只做请求转发、Supabase Auth 会话管理（`supabase-js` + `@supabase/ssr`，publishable key）与 Realtime 私有频道订阅转 SSE，**不持 secret key、不做模型调用、不承载业务逻辑**；不得使用已废弃的静态导出形态（`output: 'export'`）。`NEXT_PUBLIC_*` 会内联进渲染端产物，只能放非敏感配置（CI 构建只用占位值）；页面不得引入 `electron`、Node 内置模块、`child_process`、`pdfjs-dist` / `mammoth` / `officeparser` 等只在主进程可用的依赖，不 import `@handout/deterministic`。
+2. **网络边界与适配层（Q-09、Q-21、Q-27、Q-30）**：页面只经受客户端适配层走本地同源请求调用本机 BFF，由 BFF 统一转发到 NestJS（HTTPS REST API + Supabase JWT）；渲染进程不直连 NestJS、不直连任何 Supabase 服务（数据库、Storage、Auth、Realtime 均由 BFF 服务端或 NestJS 对接）、不持任何 Supabase key / 密钥、不调模型 API；BFF 不持 secret key、不做模型调用；桌面适配器（`window.desktopAPI`）与云端适配器分离，不在页面组件内散落裸 `fetch` / IPC 调用。
+3. **鉴权状态（Q-09、DD-19）**：Supabase Auth 会话由本机 BFF 服务端经 `@supabase/ssr` / `supabase-js` 管理（publishable key）；access token / refresh token 不下发至渲染进程页面脚本，不写 `localStorage` / `sessionStorage` / IndexedDB / 页面可读 cookie、不进日志；登出或切换 workspace 时清理内存态与本地缓存并刷新会话。
 4. **契约与类型（DD-03）**：API / IPC 入出参、错误码、outcome、引用 / 片段 / 配置字段复用 `packages/contracts` 的 Zod schema 与推导类型；不手写重复 interface，不用 `any` / 类型断言绕过运行时校验；校验失败走统一错误展示。
 5. **降级与提示（Q-01、Q-25、DD-22）**：同步关闭时问答 / 评测入口禁用并提示「需开启同步并联网」，不静默发请求；`HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY` 明确提示，不静默跳过；无本地原件的引用只读展示引用原文与定位元数据，并标注「未在本地原件中定位（降级展示）」，不得显示为已核对。
 6. **引用与编号展示**：片段编号、页码、字符区间、前后片段指针按服务端 / 共享包输出原样展示，不在前端重排、重编或自行推算页码映射；定位点击使用记录中的页码 / 字符区间，不做模糊匹配。
@@ -234,15 +234,15 @@
 
 **常见阻塞项（Blocker）**
 
-- 渲染端直连 Supabase 或模型 API，或出现 Supabase key / 模型 Key 硬编码、`NEXT_PUBLIC_*` 注入敏感值。
-- `apps/web` / `packages/ui` 引入 Node 内置模块、`electron`、解析库或服务端框架代码，破坏静态导出或越过受控 IPC。
-- token 写入浏览器持久存储或日志；敏感数据进入 `console` / 错误上报。
+- 页面直连 NestJS 或任何 Supabase 服务（数据库、Auth、Storage、Realtime）、调模型 API，或出现 secret key / 模型 Key 硬编码、`NEXT_PUBLIC_*` 注入敏感值。
+- `apps/web` 页面 / `packages/ui` 引入 Node 内置模块、`electron`、解析库或服务端框架代码，越过受控 IPC 或破坏页面 / 本机 BFF 边界；BFF 越界承载业务逻辑、模型调用或持 secret key。
+- access token / refresh token 写入页面可读的持久存储或日志；敏感数据进入 `console` / 错误上报。
 - 前端自行实现切分、评测或指标计算并用于结论展示，与服务端 / 共享包口径不一致。
 - 降级 / 未同步 / 未覆盖状态被吞掉或误标为「已回答 / 已核对」；无证据仍渲染为已定位。
 - API / IPC 字段与 `packages/contracts` 脱节，或用类型断言跳过 Zod 校验导致契约漂移。
 - 页面 / 图表改动无任何验证证据（截图、可复现命令或测试）且未说明原因。
-- 引入破坏静态导出的配置改动（运行时服务端特性、依赖缺失）未说明。
-- 触及高风险路径（契约、鉴权、依赖升级、`next.config.*` 静态导出 / CSP、包依赖图）未转人工复核。
+- 引入破坏本机 Next.js 服务 / BFF 运行形态的配置改动（如退回静态导出、BFF 依赖缺失或越界）未说明。
+- 触及高风险路径（契约、鉴权、依赖升级、`next.config.*` / 本机 BFF 配置 / CSP、包依赖图）未转人工复核。
 
 **非阻塞项（Should-fix / Nit）**：组件拆分与复用、重复逻辑下沉 `packages/ui` / `utils`、无障碍与键盘操作、文案与术语一致性、图表按需加载与 bundle 体积优化、命名与注释。
 
@@ -252,30 +252,30 @@
 
 **审阅重点**
 
-1. **Electron 安全基线（electron-best-practices）**：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`，不得 `webSecurity: false` 或启用 `remote`；拦截 `will-navigate` / `setWindowOpenHandler`（只允许内部静态资源与受控外链）；只加载打包内静态资源或自定义协议，不加载远程页面；配置 CSP。
+1. **Electron 安全基线（electron-best-practices）**：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`，不得 `webSecurity: false` 或启用 `remote`；拦截 `will-navigate` / `setWindowOpenHandler`（只允许本机 Next.js 界面与受控外链）；只加载本机 Next.js 界面（本机服务 / 自定义协议）与打包内静态资源，不加载远程页面；配置 CSP。
 2. **受控 IPC（Q-21、DD-02）**：preload 只经 `contextBridge` 暴露领域级白名单方法，不暴露 raw `ipcRenderer` / 通用 `fs` / 任意路径；主进程注册处校验来源（仅主窗口）并用 `packages/contracts` 的 Zod schema 校验入出参，统一结果封装与错误码透传；新增通道同步更新白名单清单与契约测试。
 3. **本地工作区（Q-01、DD-07）**：主进程独占；所有路径基于工作区根解析并做越界校验（防路径穿越）；文件类型 / 大小校验（PDF / PPTX / DOCX；扫描版或损坏文件显式报错，不做 OCR）；原始讲义与解析中间结果只落本地工作区，不写入仓库目录、不进日志；内容哈希 / 版本与缓存失效可追溯。
 4. **解析与确定性边界（Q-22、Q-26、DD-23）**：解析只在主进程解析工作单元（`PARSE-WORKER`），服务端不解析原始文件；结构建模、结构感知切分、固定长度基线切分、编号、定位校验、指标统计复用共享确定性包（`@handout/deterministic`，桌面本地部分与服务端同一实现），不在 `apps/desktop` 另写一份；客户端不得出现任何模型调用。
 5. **同步与出域（Q-01、Q-11、Q-27、DD-21）**：同步开关默认关闭、状态以本地 IPC 为准；仅主进程同步协调器在开关开启时发起同步；开关关闭时不发起任何同步请求；首次开启明示上传内容；同步载荷严格按 Q-11 清单（不含原始讲义本体、原始版面 / 坐标、解析临时文件、本地凭据与缓存；向量不由客户端上传）；幂等键（讲义版本 + Chunk / 结构节点 ID）、重试、回执与状态回写可追溯；复用同一会话凭据，不新增长期 API Key。
-6. **凭据与鉴权（Q-09、DD-19 / 20）**：access token 短时、仅内存；refresh 凭据只经凭据适配器存系统凭据库；401 经 IPC 刷新后重试一次；主进程不持 Supabase 服务凭据；渲染进程不接触任何密钥。
-7. **日志与错误**：运行日志仅脱敏元数据；禁止打印 `Authorization`、API Key、连接串、讲义正文 / 问题原文全文、模型原始响应全文；错误码统一来自 `packages/contracts`，异常不得把本机绝对路径 / 栈信息透传给渲染进程。
-8. **打包与配置（DD-27）**：`electron-builder` 配置、入口与静态资源路径同 Next.js 静态导出产物一致；配置中不写密钥、不写本机绝对路径；不新增发布 / 签名 / 部署流水线（不做 CD）。
+6. **凭据与鉴权（Q-09、DD-19 / 20）**：主进程业务请求统一经本机 BFF 转发（由 BFF 携带 Supabase JWT → HTTPS REST API → NestJS）；Supabase Auth 会话由 BFF 服务端经 `@supabase/ssr` 管理，主进程不保存 / 不刷新 Supabase Auth 凭据；系统凭据库仅存本地凭据（如有）；主进程不持 Supabase secret key 与模型密钥；渲染进程不接触任何密钥。
+7. **日志与错误**：运行日志仅脱敏元数据；禁止打印 `Authorization`、API Key、secret key、连接串、讲义正文 / 问题原文全文、模型原始响应全文；错误码统一来自 `packages/contracts`，异常不得把本机绝对路径 / 栈信息透传给渲染进程。
+8. **打包与配置（DD-27）**：**Electron Forge** 配置（`forge.config.*`）、入口与静态资源路径同本机 Next.js 服务（`apps/web` 构建产物，含 Route Handlers BFF）一致；打包产物包含本机 Node 运行时所需 BFF 构建与启动；配置中不写密钥、不写本机绝对路径；不新增发布 / 签名 / 部署流水线（不做 CD）。
 
 **常见阻塞项（Blocker）**
 
 - 渲染进程或共享包可直接触达 Node / 文件系统 / Electron 原生能力（`nodeIntegration`、暴露 raw `ipcRenderer`、通用 `fs`、任意路径入口、IPC 未校验来源）。
 - IPC 入出参未经共享 Zod 契约校验，或客户端另写一份与服务端漂移的字段定义。
-- 密钥、token、Supabase 凭据、模型 Key 出现在渲染进程 / preload / 代码 / 日志 / 本地工作区明文 / 仓库。
+- 密钥、token、secret key、模型 Key 出现在渲染进程 / preload / 代码 / 日志 / 本地工作区明文 / 仓库。
 - 同步开关关闭时仍上传数据，或同步载荷超出 Q-11 清单（含原始讲义本体、版面坐标、解析临时文件、向量）。
 - 原始讲义、未脱敏样本、学生数据进入仓库或测试 fixture。
 - 确定性算法（切分 / 编号 / 定位 / 统计）在客户端另写一份与共享包不一致；客户端直调模型 API。
 - 扫描版 / 损坏讲义静默失败或尝试 OCR（超出项目边界）。
 - 引用定位在无本地原件时仍展示为「已核对」（违反 R4 降级口径「未在本地原件中定位（降级展示）」）。
-- 触及高风险路径（`packages/contracts`、鉴权 / IPC 白名单、密钥 / 环境变量、依赖升级、`electron-builder` 等打包配置、包依赖图）未按 v2 转架构师 / 服务端与数据人工复核。
+- 触及高风险路径（`packages/contracts`、鉴权 / IPC 白名单、密钥 / 环境变量、依赖升级、Electron Forge 等打包配置、包依赖图）未按 v2 转架构师 / 服务端与数据人工复核。
 
 **非阻塞项（Should-fix / Nit）**：preload 方法命名与分组、窗口状态与快捷入口、解析进度 / 取消的体验细节、日志字段收敛建议、注释与 README 补充。
 
-**客户端补充（评审 / 验证口径）**：不在 PR CI 跑 Electron E2E / Playwright（需显示服务或 xvfb），另立工作流，不作为 PR 阻塞项，也不要求附 Electron 安装包或打包截图（不做 CD）；当前工作区为 Windows 11，客户端页面验证以本地 dev + 截图 / 可复现命令为准，无法运行时写明原因交测试与质量补验。包名 / 目录若按架构师定稿改名，需同步替换路径与 ESLint 边界规则。
+**客户端补充（评审 / 验证口径）**：不在 PR CI 跑 Electron E2E / Playwright（需显示服务或 xvfb），另立工作流，不作为 PR 阻塞项，也不要求附 Electron 安装包或打包截图（不做 CD）；当前工作区为 Windows 11，客户端页面验证以本地 dev + 截图 / 可复现命令为准，无法运行时写明原因交测试与质量补验。包名 / 目录若按架构师定稿改名，需同步替换路径与 oxlint 边界规则。
 
 ### 6.3 `apps/api`（NestJS 服务端）—— 负责：服务端与数据
 
@@ -283,10 +283,10 @@
 
 **审阅重点**
 
-1. **鉴权与请求级身份**：业务路由默认受 Bearer JWT 守卫保护；健康检查按白名单放行且只返回组件名 + ok/degraded（不触发真实模型调用、不泄露密钥 / 连接串 / 供应商配置）；服务端只认已验签 JWT，**不信任**客户端自报的 `userId` / `workspaceId`（来自 body / query 的一律忽略或拒绝）；workspace 隔离由令牌 claims 推导；CORS 仅桌面端应用源、仅 HTTPS，不用通配；`service_role` 只出现在服务端运行时环境变量 / Supabase Vault，不进前端、不进 `packages/contracts`、不进日志与错误响应；租户表请求链路走请求事务内 `SET LOCAL role authenticated` + `request.jwt.claims`（RLS 兜底），**应用层同时显式带 workspace 过滤**；不得用 `service_role` 直连绕过 RLS 读写用户数据（Q-08 选项 C / Q-09）。
+1. **鉴权与请求级身份（Q-08、Q-09、Q-29；DD-19、DD-20）**：业务路由默认受 Supabase Auth JWT 守卫保护（JWKS / getClaims 校验，解析 `userId` / `workspaceId` / 角色 claims；claims 由 Custom Access Token Hook 注入，来源限 `workspace_members` / `raw_app_meta_data`，不得用 `user_metadata`）；健康检查按白名单放行且只返回组件名 + ok/degraded（不触发真实模型调用、不泄露密钥 / 连接串 / 供应商配置）；服务端只认已验签 JWT，**不信任**客户端自报的 `userId` / `workspaceId`（来自 body / query 的一律忽略或拒绝）；workspace 隔离由 JWT claims 推导；BFF → NestJS 为服务端 HTTPS REST 调用（不依赖浏览器跨域；如启用 CORS 仅必要来源、仅 HTTPS，不用通配）；secret key 只出现在服务端运行时环境变量 / Supabase Vault，不进前端、不进 `packages/contracts`、不进日志与错误响应；NestJS 经 **MikroORM** 直连 Supabase PostgreSQL，租户表请求链路走请求事务内 `SET LOCAL role authenticated` + `request.jwt.claims`（RLS 兜底），**应用层同时显式带 workspace 过滤**；不得用 secret key 或高权限连接绕过 RLS 读写用户数据（Q-08 选项 C / Q-09）。
 2. **确定性与模型环节分离 / 可复现**：在线问答（`QaModule`）门控只用确定性项——结构化输出 Zod 校验 + 定位校验；**在线不调用模型做支持度初判 / 忠实度**（支持度 / 忠实度只在评测批次 `EvaluationModule`）；重生成最多 1 次；仍不通过逐条删引用；删后无通过项则整答降级为「讲义未覆盖」，**不返回无引用正文**；`IndexModule` 是索引列唯一写入方（预分词 `tsvector` + 向量，记录 embedding 模型版本与分词器版本）；`SyncModule` 只落文本与元数据（`pendingIndex`）；Index 与 Retrieval 共用同一确定性分词器及锁定版本；模型 SDK / 供应商 HTTP 调用只允许出现在模型适配层，其余模块不得直接引用；模型适配层为可替换 provider（测试可 mock / 录制回放）；配置快照不可变、append-only，模型 / 提示词 / 检索 / 切分 / embedding / 重排 / 分词器版本全部来自快照，不硬编码关键参数；基线复制生成新版本行不改旧行；评测批次绑定 `dataset_version` + 配置快照 id + 批次号；批次创建前校验所需讲义版本已同步且索引 ready，否则拒绝并返回缺失清单（`HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY`），不静默跳过；同步关闭只停新出域，不删除云端已同步数据；指标公式按定稿口径实现（引用精确率 / 召回率 / F1、支持率、无依据引用率、检索命中率、MRR、忠实度），有固定样例的统计单测；报告给出样本量、均值、置信区间与失败案例；评测集版本不可变、不被测试 / seed 污染。
-3. **NestJS 工程与测试**：模块边界符合技术架构：接入层横切（JWT 守卫、Zod 校验管道、日志脱敏拦截器、统一错误 / 降级过滤器、健康检查、业务 trace）+ 业务模块 + 确定性核心 + 模型适配层；控制器薄、DI 规范；多表写入用事务；`SyncModule` 幂等（重试 / 重复推送不产生重复片段）；查询避免 `select('*')`、缺失分页上限、N+1；单测对 Supabase client、模型 provider 做 mock，**不依赖真实网络 / 真实密钥 / 真实数据库**；契约 schema 单测（合法 / 非法样例）；四条问答路径（正常、重生成通过、删引用、整答降级）与定位校验、指标公式有单测；全栈 TS 边界：`apps/*` → `packages/*` 单向依赖、无循环；`packages/contracts` 不反向依赖 `apps/*`；新依赖有理由、lockfile 同 PR 更新、不与无关重构 / 依赖升级混提。
-4. **密钥、隐私与日志脱敏**：代码、测试、fixture、`.env.example`（仅变量名 + 占位值）、日志、错误响应中均无真实密钥；真实密钥只来自 Supabase Vault / 服务端运行时环境变量（DD-20）；运行日志只记脱敏元数据（requestId、userId、route、status、latency、错误码）；禁止 Authorization、apikey、`service_role` key、连接串、讲义原文、模型原始响应全文；上游 DB / 模型原始错误不透传给客户端（统一错误过滤器转成 `contracts` 错误码）；业务 trace 入 Supabase（受 RLS 约束）并与运行日志分离，不写入日志文件。
+3. **NestJS 工程与测试**：模块边界符合技术架构：接入层横切（JWT 守卫、Zod 校验管道、日志脱敏拦截器、统一错误 / 降级过滤器、健康检查、业务 trace）+ 业务模块 + 确定性核心 + 模型适配层；控制器薄、DI 规范；多表写入用事务；`SyncModule` 幂等（重试 / 重复推送不产生重复片段）；查询避免 `select('*')`、缺失分页上限、N+1；单测对数据库（MikroORM）/ Supabase 与模型 provider 做 mock，**不依赖真实网络 / 真实密钥 / 真实数据库**；契约 schema 单测（合法 / 非法样例）；四条问答路径（正常、重生成通过、删引用、整答降级）与定位校验、指标公式有单测；全栈 TS 边界：`apps/*` → `packages/*` 单向依赖、无循环；`packages/contracts` 不反向依赖 `apps/*`；新依赖有理由、lockfile 同 PR 更新、不与无关重构 / 依赖升级混提。
+4. **密钥、隐私与日志脱敏**：代码、测试、fixture、`.env.example`（仅变量名 + 占位值）、日志、错误响应中均无真实密钥；真实密钥只来自 Supabase Vault / 服务端运行时环境变量（DD-20）；运行日志只记脱敏元数据（requestId、userId、route、status、latency、错误码）；禁止 Authorization、apikey、secret key、连接串、讲义原文、模型原始响应全文；上游 DB / 模型原始错误不透传给客户端（统一错误过滤器转成 `contracts` 错误码）；业务 trace 入 Supabase（受 RLS 约束）并与运行日志分离，不写入日志文件。
 
 **常见阻塞项（Blocker；每条须带 `文件:行号` + 证据 + 建议改法）**
 
@@ -295,9 +295,9 @@
 | B1 | lint / format / type-checks / tests 任一项失败，或 CI 失败 / 无结果仍放行（无运维书面豁免并写明原因） | FOMA-12 v2 §3.1 前置条件 / 通过规则 |
 | B2 | 契约未进 `packages/contracts`、控制器内重复手写 schema、破坏性契约变更未同步共享包且未写改前 / 改后 + 影响方 | 契约唯一来源；项目协作约定 |
 | B3 | 迁移缺 RLS、缺策略或缺校验 SQL；策略 `USING (true)` / 未校验 workspace / 支路过宽；跨 workspace 可读；无 claims 能查到行；视图 / `SECURITY DEFINER` 绕过 RLS | Q-08；DD-04 |
-| B4 | 密钥（含 `service_role`、API Key、连接串）进代码 / fixture / 日志 / 错误响应 / 前端可导入包 | 密钥边界；DD-20 |
+| B4 | 密钥（含 secret key、模型 API Key、连接串）进代码 / fixture / 日志 / 错误响应 / 前端可导入包 | 密钥边界；DD-20 |
 | B5 | 日志或错误响应含 Authorization / apikey / 讲义原文 / 模型原始响应 / 上游 DB 原始错误 | 日志脱敏；DD-20 |
-| B6 | 业务路由缺 JWT 守卫、信任客户端自报 `userId` / `workspaceId`、CORS 通配、请求链路用 `service_role` 绕过 RLS | Q-08；Q-09 |
+| B6 | 业务路由缺 Supabase Auth JWT 守卫（JWKS / getClaims 校验）、信任客户端自报 `userId` / `workspaceId`、CORS 通配、请求链路用 secret key / 高权限连接绕过 RLS | Q-08；Q-09 |
 | B7 | 在线问答调用模型做支持度初判 / 忠实度；重生成超 1 次；删引用后无通过项仍返回无引用正文；在线校验记录混入支持度结果 | Q-14；Q-16；Q-28 |
 | B8 | 索引列不只由 `IndexModule` 写、接受客户端上传向量、Index / Retrieval 分词器版本不一致、未记录 embedding / 分词器版本 | Q-04；Q-05；Q-13；DD-29 |
 | B9 | 硬编码模型 / 提示词 / 关键参数；批次未绑定数据集版本 + 配置快照 id；快照可变或旧行被改；未同步 / 未 ready 仍创建批次；同步关闭仍发起出域；同步载荷含原始讲义文件 / 版面坐标 | Q-01；Q-07；Q-11；Q-25；DD-16 |
@@ -307,7 +307,7 @@
 
 **Should-fix（不阻塞）**：缺外键 / 状态列索引、查询缺分页、控制器过厚、错误码复用不当、日志级别误用、边界用例覆盖不足、TODO 未关联 issue、可合并的重复校验。
 **Nit（不阻塞）**：命名、注释、导入顺序、未用代码、魔法数字未抽常量（关键参数硬编码仍按 B9 阻塞）。
-**高风险升级**：见 §4.4（`supabase/migrations/**`、RLS 策略 / 校验 SQL、鉴权 / JWT、密钥与环境变量、依赖版本升级、`packages/contracts` 契约、模型适配层 / 提示词与配置结构、包依赖图 → 架构师 / 服务端与数据人工复核签字；涉密或跨模块契约再升级首领 / 负责人）。
+**高风险升级**：见 §4.4（`supabase/migrations/**`、RLS 策略 / 校验 SQL、Supabase Auth / JWT 校验守卫 / Custom Access Token Hook、密钥与环境变量、依赖版本升级、`packages/contracts` 契约、模型适配层 / 提示词与配置结构、包依赖图 → 架构师 / 服务端与数据人工复核签字；涉密或跨模块契约再升级首领 / 负责人）。
 **PR 模板 / 审查摘要补充要求（服务端侧）**：PR 必须如实勾选「是否涉及数据库 / Supabase 变更（含回滚或前向修复方式）」「是否涉及配置 / 环境变量变更（只列变量名）」「契约变更改前 / 改后与影响方」；审查摘要的质量检查字段与阻塞项清单含 `文件:行号`、失败命令与失败用例 / 错误摘要、需人工复核的签字项。
 
 ### 6.4 数据与契约（`packages/contracts/**`、`supabase/**`、共享确定性包共审）—— 负责：服务端与数据（`packages/contracts` 牵头；共享确定性包与 RAG 与评测 + 客户端开发共审）
@@ -316,15 +316,15 @@
 
 **审阅重点**
 
-1. **契约与 Zod（唯一事实来源）**：接口入参 / 响应、模型结构化输出、数据集导入、启动期配置（以及复用给 IPC 的）schema 集中在 `packages/contracts`；控制器 / 服务里无重复手写 schema 或平行 interface；类型用 `z.infer` 派生；契约变更同 PR 更新共享包，并在 issue 写清「改前 / 改后 + 影响方（客户端 / RAG）」；破坏性变更先经架构师 / 首领确认；边界处一律 Zod 校验（`safeParse` → 统一错误响应）；不透传未知字段（对象 schema 默认 strict 或显式声明）；错误码与 outcome 枚举来自 `contracts`，不散落字符串字面量；`packages/contracts` 保持环境无关：不依赖 NestJS / DB / Electron / Node 专有 API，可同时被渲染进程、preload、主进程、NestJS 引用；不得导出任何密钥或 `service_role` 相关类型 / 常量。
-2. **迁移、表结构与 RLS（高风险）**：表 / 索引 / 策略变更全部以 `supabase/migrations/<时间戳>_<snake_case>.sql` 入库，不直接改云端；不修改已合入的迁移文件（前向修复）；破坏性变更写明回滚 / 前向修复方式；**每张新表默认 `ENABLE ROW LEVEL SECURITY` + 策略**，确不需要的须在 PR 写明原因；策略按 workspace 粒度，覆盖 SELECT / INSERT / UPDATE / DELETE（注意 `USING` 与 `WITH CHECK` 均需正确）；同一 PR 附 **RLS 校验 SQL**（建议放 `supabase/tests/`）：无 claims 连接查不到任何行、跨 workspace 读取 0 行、本 workspace 可读写；无真实 Supabase 连接时 PR 必须写明「待执行」及执行步骤，**不得声称已验证**，由服务端与数据人工复核签字；常见策略陷阱逐项查：`USING (true)` / 只校验 `auth.uid()` 不校验 workspace、视图未设 `security_invoker`（绕过 RLS）、`SECURITY DEFINER` 函数未固定 `search_path` 且未 `REVOKE EXECUTE FROM PUBLIC/anon`、Supabase 默认给 `anon` / `authenticated` 的过宽 GRANT 未回收、租户表对 `anon` 可读。
+1. **契约与 Zod（唯一事实来源）**：接口入参 / 响应、模型结构化输出、数据集导入、启动期配置（以及复用给 IPC 的）schema 集中在 `packages/contracts`；控制器 / 服务里无重复手写 schema 或平行 interface；类型用 `z.infer` 派生；契约变更同 PR 更新共享包，并在 issue 写清「改前 / 改后 + 影响方（客户端 / RAG）」；破坏性变更先经架构师 / 首领确认；边界处一律 Zod 校验（`safeParse` → 统一错误响应）；不透传未知字段（对象 schema 默认 strict 或显式声明）；错误码与 outcome 枚举来自 `contracts`，不散落字符串字面量；`packages/contracts` 保持环境无关：不依赖 NestJS / DB / Electron / Node 专有 API，可同时被渲染进程、preload、主进程、NestJS 引用；不得导出任何密钥或 secret key 相关类型 / 常量。
+2. **迁移、表结构与 RLS（高风险）**：表 / 索引 / 策略变更全部以 `supabase/migrations/<时间戳>_<snake_case>.sql` 入库，不直接改云端；不修改已合入的迁移文件（前向修复）；破坏性变更写明回滚 / 前向修复方式；**每张新表默认 `ENABLE ROW LEVEL SECURITY` + 策略**，确不需要的须在 PR 写明原因；策略按 workspace 粒度，覆盖 SELECT / INSERT / UPDATE / DELETE（注意 `USING` 与 `WITH CHECK` 均需正确）；同一 PR 附 **RLS 校验 SQL**（建议放 `supabase/tests/`）：无 claims 连接查不到任何行、跨 workspace 读取 0 行、本 workspace 可读写；无真实 Supabase 连接时 PR 必须写明「待执行」及执行步骤，**不得声称已验证**，由服务端与数据人工复核签字；常见策略陷阱逐项查：`USING (true)` / 只校验 `auth.uid()` 不校验 workspace、视图未设 `security_invoker`（绕过 RLS）、`SECURITY DEFINER` 函数未固定 `search_path` 且未 `REVOKE EXECUTE FROM PUBLIC/anon`、Supabase 默认给 `anon` / `authenticated` 的过宽 GRANT 未回收、租户表对 `anon` 可读（此处 `anon` / `authenticated` 指 Postgres 数据库角色，与已停用的旧 `anon` / `service_role` API Key 不是同一概念；旧 API Key 不再使用，客户端用 publishable key、服务端用 secret key）。
 3. **索引与数据模型**：`pgvector` 列维度 = 1024（BGE-M3），HNSW 索引（算子类 / `m` / `ef_construction` 写明）；全文检索 `tsvector` + GIN，分词器 / 词典版本随索引元数据记录；外键与状态列（`pendingIndex` / `ready`）必要索引；幂等键（讲义版本 + Chunk ID / 结构节点 ID）有唯一约束；标注 / 裁决硬规则（标注人 ≠ 裁决人、同题项 ≥2 独立标注身份）在服务层校验，不进 RLS。
 4. **同步落库数据边界**：同步落库只收 Q-11 允许的字段：讲义元数据、结构树、规范化正文段落序列、片段文本与定位信息；**不收原始讲义文件本体、原始版面 / 坐标、解析临时文件、本地凭据**；**不接受客户端上传的向量**（向量只由 `IndexModule` 生成）；不存敏感凭据列；测试 seed / fixture 只用合成或脱敏小样本。
-5. **配置命令与变量名**：根 `package.json` / `turbo.json` 中与服务端相关的脚本、变量名以运维定稿为准；`.env.example` 仅变量名 + 占位值（如 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`DEEPSEEK_API_KEY`、`PORT`，最终名以 DD 为准）。
+5. **配置命令与变量名**：根 `package.json` / `turbo.json` 中与服务端相关的脚本、变量名以运维定稿为准；`.env.example` 仅变量名 + 占位值（如 `SUPABASE_URL`、`SUPABASE_SECRET_KEY`（服务端 secret key，对应旧 `SUPABASE_SERVICE_ROLE_KEY`；最终变量名以 DD 为准）、`DEEPSEEK_API_KEY`、`PORT`）。
 
 **常见阻塞项**：适用 §6.3 的 Blocker 表（B2–B5、B9–B10 为本节重点）；另：契约包含密钥字段、`packages/contracts` 依赖 Node / DB / Electron / NestJS 等环境专有 API 或反向依赖业务包、迁移文件被回改、同步载荷含原始讲义或客户端上传向量、`.env` 或真实密钥入库。
 
-**待定 / 遗留（交运维与架构师拍板，服务端与数据提出；运维 FOMA-13 PR #7 已定稿部分标注于后）**：① lint warnings 是否统一 `--max-warnings=0` —— 运维定稿：warning 不单独判失败，但新增 warning 应修复或在 PR 说明；② `format:check` 采用根级 Prettier 还是 Turbo 子包任务 —— 运维定稿：根级 `prettier --check .` 全仓执行，不新增 Turbo format 任务；③ `build` 是否继续作为分支保护必需检查 —— 运维定稿：保留，与新增 `format` 并列；④ 测试覆盖率是否设门禁（本期建议不设硬门禁，只在 checklist 列为 Should-fix；待 DD-26 定稿）；⑤ `supabase/tests/rls_*.sql` 的执行环境（本地 Supabase CLI 还是开发项目）无凭据时以「待执行 + 执行步骤 + 人工签字」交付，需运维在 `docs/ci/README.md` 写明本仓库不跑真实 DB 的边界（运维 PR #7 未覆盖，仍待确认）。
+**待定 / 遗留（交运维与架构师拍板，服务端与数据提出；运维 FOMA-13 PR #7 已定稿部分标注于后）**：① lint warnings 是否统一 `--max-warnings=0` —— 运维定稿：warning 不单独判失败，但新增 warning 应修复或在 PR 说明；② `format:check` 采用根级 oxfmt 还是 Turbo 子包任务 —— 运维定稿：根级 `oxfmt --check .` 全仓执行，不新增 Turbo format 任务；③ `build` 是否继续作为分支保护必需检查 —— 运维定稿：保留，与新增 `format` 并列；④ 测试覆盖率是否设门禁（本期建议不设硬门禁，只在 checklist 列为 Should-fix；待 DD-26 定稿）；⑤ `supabase/tests/rls_*.sql` 的执行环境（本地 Supabase CLI 还是开发项目）无凭据时以「待执行 + 执行步骤 + 人工签字」交付，需运维在 `docs/ci/README.md` 写明本仓库不跑真实 DB 的边界（运维 PR #7 未覆盖，仍待确认）。
 
 ### 6.5 共享确定性核心与 RAG 行为（`packages/deterministic` / DET-PKG、`apps/api` 的 `IndexModule` / `RetrievalModule` / `QaModule` / `EvaluationModule` / `ExperimentModule`）—— 负责：RAG 与评测
 
@@ -375,14 +375,14 @@
 
 | 单元 | 职责 | 允许依赖 | 禁止 / 不承载 |
 |---|---|---|---|
-| `apps/desktop` | `MAIN` + `PRELOAD`：受控 IPC、导入与文件服务、解析工作单元（pdfjs-dist / mammoth / officeparser）、结构建模与人工校正编排、本地工作区、同步协调器、凭据适配器（系统凭据库） | `@handout/contracts`、`@handout/deterministic` | 不 import `apps/web` / `apps/api` 源码；主进程不直连 Supabase、不持 Supabase 凭据与模型密钥；不放服务端 / 评测业务 |
-| `apps/web` | `RENDERER`：界面层、图表层（ECharts 渲染 / 下钻 / PNG/CSV 导出）、客户端适配层（桌面适配器 `window.desktopAPI` + 云端适配器 HTTPS → NestJS）；PDF 导出经受控 IPC 由主进程 `printToPDF` | 仅 `@handout/contracts` | 不 import `@handout/deterministic`；不 import Node / Electron 原生模块、`fs`、`ipcRenderer`；不直连 Supabase；不持任何密钥；不 import `apps/desktop` / `apps/api` |
-| `apps/api` | `ACCESS` + `BIZ` + `DET-CORE` 编排 + `MODEL-ADAPTER`：接入层、业务模块、确定性核心编排（调用 deterministic 包）、模型适配层（唯一模型调用处，LangChain.js 仅调用与结构化输出解析） | `@handout/contracts`、`@handout/deterministic` | 不依赖 `apps/*`；不读本地工作区 / 系统凭据库；不在模块内重写 deterministic 算法；模型调用不散落到模型适配层之外 |
+| `apps/desktop` | `MAIN` + `PRELOAD`：受控 IPC、导入与文件服务、解析工作单元（pdfjs-dist / mammoth / officeparser）、结构建模与人工校正编排、本地工作区、同步协调器（按需同步经本机 BFF 转发）、凭据适配器（系统凭据库，仅本地凭据） | `@handout/contracts`、`@handout/deterministic` | 不 import `apps/web` / `apps/api` 源码；主进程不直连 Supabase、不持 Supabase secret key 与模型密钥；不放服务端 / 评测业务 |
+| `apps/web` | 页面（`RENDERER`，运行于 Electron 渲染进程，sandbox）+ 本机 BFF：Next.js App Router 界面层、图表层（ECharts 渲染 / 下钻 / PNG/CSV 导出）、客户端适配层（桌面适配器 `window.desktopAPI` + 云端适配器经本地同源请求 → 本机 BFF）、Route Handlers BFF（本机 Node 运行时，随 Electron 运行、不单独部署：转发界面与主进程请求到 NestJS、管理 Supabase Auth 会话、Realtime 私有频道转 SSE）；PDF 导出经受控 IPC 由主进程 `printToPDF` | 仅 `@handout/contracts` | 不 import `@handout/deterministic`；页面不 import Node / Electron 原生模块、`fs`、`ipcRenderer`；页面不直连 NestJS 或任何 Supabase 服务（数据库、Storage、Auth、Realtime）；BFF 不持 secret key、不做模型调用、不承载业务逻辑；不持任何密钥；不 import `apps/desktop` / `apps/api` |
+| `apps/api` | `ACCESS` + `BIZ` + `DET-CORE` 编排 + `MODEL-ADAPTER`：接入层（Supabase JWT 校验 JWKS / getClaims、Zod 校验、日志脱敏、统一错误 / 降级）、业务模块（经 MikroORM 直连 Supabase PostgreSQL）、确定性核心编排（调用 deterministic 包）、模型适配层（唯一模型调用处，LangChain.js 仅调用与结构化输出解析） | `@handout/contracts`、`@handout/deterministic` | 不依赖 `apps/*`；不读本地工作区 / 系统凭据库；不在模块内重写 deterministic 算法；模型调用不散落到模型适配层之外；不向前端暴露 PostgREST / Data API |
 | `packages/contracts`（`@handout/contracts`） | 契约单一事实来源：API 入参 / 出参、模型结构化输出、数据集导入、IPC 入出参、启动期配置 schema、实体 / 编号 / 定位字段、错误 / 降级码枚举与 `outcome` 四值 | 仅 `zod`（与 TS 工具） | 不依赖任何 workspace 包；不 import Node / Electron / DOM / DB / 模型 SDK / Nest / Next；不放业务逻辑、I/O、密钥、提示词正文 |
 | `packages/deterministic`（`@handout/deterministic`） | `DET-PKG`：结构建模、结构感知切分、固定长度基线切分、稳定编号、定位校验、RRF 融合 + 综合排序、指标统计、错误归因、配置快照比对；纯函数、确定性、离线可复现 | `@handout/contracts` | 不依赖 `apps/*`；不 import Nest / Electron / React / Supabase / LangChain / 模型 SDK；不做网络 / 文件 / 数据库 I/O；不读环境变量 / 系统时钟 / 未注入随机源；不放提示词或模型调用 |
 | `eval/` | 评测数据集样例（合成 / 脱敏）、基线 / 消融配置、实验与对比脚本（非 workspace 包） | 通过 HTTP 调用 `apps/api`；可 import `@handout/contracts` / `@handout/deterministic` | 不复制确定性实现或指标公式；不存原始讲义、学生数据、真实密钥；不直连生产数据库 |
 
-**依赖方向（允许边）与禁止边**：`apps/desktop → contracts`、`apps/desktop → deterministic`、`apps/web → contracts`、`apps/api → contracts`、`apps/api → deterministic`、`deterministic → contracts`。禁止边（CI 边界检查应拦截）：`packages/* → apps/*`；apps 间源码 import（`web ↔ desktop`、`web ↔ api`、`desktop ↔ api`）；`apps/web → @handout/deterministic`；`apps/web → Node / Electron 原生模块 / Supabase / 模型 SDK`；`packages/contracts → @handout/deterministic` 或任何业务包；任何循环依赖（含包内模块循环）。`apps/desktop` 打包消费 `apps/web` 的静态导出产物属构建产物边（如 `web#build`），不得在 TS 源码中 import。
+**依赖方向（允许边）与禁止边**：`apps/desktop → contracts`、`apps/desktop → deterministic`、`apps/web → contracts`、`apps/api → contracts`、`apps/api → deterministic`、`deterministic → contracts`。禁止边（CI 边界检查应拦截）：`packages/* → apps/*`；apps 间源码 import（`web ↔ desktop`、`web ↔ api`、`desktop ↔ api`）；`apps/web → @handout/deterministic`；`apps/web → Node / Electron 原生模块 / Supabase / 模型 SDK`；`packages/contracts → @handout/deterministic` 或任何业务包；任何循环依赖（含包内模块循环）。`apps/desktop` 打包消费 `apps/web` 的 Next.js 本机服务（页面 + Route Handlers BFF）构建产物属构建产物边（如 `web#build`），不得在 TS 源码中 import。
 
 **公共代码下沉规则**：① 两处复用即下沉（跨 app 或 app + `eval` 脚本），单一消费方留在 app 内；② 按性质定落位——schema / 类型 / 枚举 / 错误码 / DTO → `packages/contracts`，纯确定性算法 → `packages/deterministic`，模型调用 / 提示词 / 框架集成 / I/O / 业务编排不下沉；③ 禁止重复实现，已有实现不得复制、改写或手写同义类型；④ 不建 `shared` / `common` / `utils` 杂项包，UI 组件当前先留 `apps/web/src/components/`；⑤ 新增包 / 新依赖边须先在 issue 或 OpenSpec `design.md`「代码落位与依赖影响」写明消费方与边界 → 架构师确认 → 更新 `docs/code-map.md` + 边界 lint 允许清单 → 搬迁 PR 只搬不改行为；⑥ 每个包以 `src/index.ts` 为唯一公共出口，子路径用 `package.json#exports` 显式声明，禁止 `../../packages/...` 深层相对引用，workspace 依赖写 `workspace:*`。
 
@@ -390,7 +390,7 @@
 
 - 根 `package.json`、`pnpm-workspace.yaml`（或 workspaces）、`turbo.json` 任务（`lint` / `format` / `format:check` / `typecheck` / `test` / `build`）与 `docs/ci/README.md` 契约一致（命令名以运维定稿为准）；
 - `apps/desktop`、`apps/web`、`apps/api`、`packages/contracts`、`packages/deterministic` 五个单元就位，包名与上表一致；
-- 依赖边检查（eslint import 边界 / dependency-cruiser）至少拦截 6 类禁止边并进 CI；
+- 依赖边检查（oxlint 边界规则 / dependency-cruiser）至少拦截 6 类禁止边并进 CI；
 - `.env.example` 仅变量名与占位值；无真实密钥、无原始讲义 / 真实样本入库；
 - 边界 lint 规则、`docs/code-map.md` 与骨架目录同步提交（或同 PR）。
 
@@ -398,15 +398,15 @@
 
 ### 6.8 CI / 工程配置 / 依赖与安全（`.github/`、`turbo.json`、根配置、依赖升级）—— 负责：运维
 
-**适用范围**：`.github/workflows/**`、`.github/actions/**`、`.github/pull_request_template.md`、`turbo.json`、根 `package.json` / `pnpm-workspace.yaml` / `.prettierignore` / `.editorconfig` / `.nvmrc`、`docs/ci/**`、依赖升级与 lockfile。业务命令与失败判据见 §3，本节为 CI / 工程配置自身的审阅要点。
+**适用范围**：`.github/workflows/**`、`.github/actions/**`、`.github/pull_request_template.md`、`turbo.json`、根 `package.json` / `pnpm-workspace.yaml` / `.oxlintrc.json` / `.oxfmtrc.json` / `.editorconfig` / `.nvmrc`、`docs/ci/**`、依赖升级与 lockfile。业务命令与失败判据见 §3，本节为 CI / 工程配置自身的审阅要点。
 
 **审阅重点**
 
 1. **CI 职责边界（只做 CI，不做 CD）**：CI 只做校验（lint / format / typecheck / test / build / PR 标题 / 边界检查），不新增部署、发布、签名、制品上传、Supabase 迁移部署流水线；后续接入点按 `docs/ci/README.md` 独立工作流评估。
 2. **工作流最小权限与密钥**：`permissions: contents: read`（`pr-title.yml` 额外 `pull-requests: read`），不引入 Secrets；不使用 `pull_request_target` 等会暴露 Secrets 给 fork PR 的触发方式；工作流日志不打印密钥或完整环境变量。
-3. **脚手架探测与契约**：`detect` 必需根脚本清单含 `lint, format:check, typecheck, test, build`；不提交占位 `package.json` / lockfile；只保留一个 lockfile（pnpm）；`setup-node-deps` 与 `ci.yml` 的包管理器 / Node 版本探测逻辑一致；新增 / 重命名 job 时同步 `docs/ci/BRANCH_PROTECTION.md` 必需检查名与 `docs/ci/README.md` 工作流清单。
+3. **脚手架探测与契约**：`detect` 必需根脚本清单含 `lint, format:check, typecheck, test, build`；不提交占位 `package.json` / lockfile；只保留一个 lockfile（pnpm）；`setup-node-deps` 与 `ci.yml` 的包管理器 / Node 版本探测逻辑一致（Node 26，按 `.nvmrc`，`ci.yml` 缺省回退值同为 26）；新增 / 重命名 job 时同步 `docs/ci/BRANCH_PROTECTION.md` 必需检查名与 `docs/ci/README.md` 工作流清单。
 4. **边界与门禁**：架构师禁止边（§6.7：`packages → apps`、apps 间互引、`apps/web → deterministic` / Node / Electron / Supabase / 模型 SDK、循环依赖）的依赖检查进 CI；命令、失败判据、分支保护名在 `CONTRIBUTING.md`、`docs/ci/README.md`、`docs/ci/BRANCH_PROTECTION.md`、PR 模板、`README.md` 之间一致。
-5. **格式与忽略规则**：`.prettierignore` 只放行生成物 / 构建产物 / lockfile / 生成资产（含 `docs/architecture/assets/**`），不忽略手写源码、测试、配置与文档；其变更按高风险路径审查；格式基线与 `.editorconfig` 一致。
+5. **格式与忽略规则**：`.oxfmtrc.json` / `.oxlintrc.json` 的 ignore 规则只放行生成物 / 构建产物 / lockfile / 第三方依赖 / 生成资产（含 `docs/architecture/assets/**`），不忽略手写源码、测试、配置与文档；`.oxfmtrc.json`、`.oxlintrc.json` 与边界 lint 规则变更按高风险路径审查；格式基线与 `.editorconfig` 一致。
 6. **依赖与安全**：依赖升级单独 PR 并说明动机、破坏性与验证；新增依赖有理由并同步 lockfile；不在工作流或脚本中使用 `curl | bash` 类不可校验安装方式；Gitleaks 等敏感信息 / 大文件误入库兜底若引入，单独 PR 说明。
 7. **PR 模板与流程文档**：模板包含四项质量检查结果、验收标准逐条自查、隐私 / 数据迁移 / 配置边界、高风险路径声明；审查流程表述为「代码审查机器人（`in_review`）默认审查 + Mika 兜底复审 / 异常与争议」「审查通过且必需检查全绿（或脚手架未就绪按 §2 未运行口径放行）、对话已解决后由代码审查机器人执行 `gh pr merge <PR号> --squash --auto`：已全绿且对话已解决时完成 Squash 合并，尚未全绿时已启用 auto-merge 等待必需检查通过，仅 Squash merge」。
 8. **分支保护与合并方式（管理员操作项）**：`BRANCH_PROTECTION.md` 写明改前 / 改后与回滚；必需检查含 `lint`、`format`、`typecheck`、`test`、`build`、`check-title`；仅允许 Squash merge、合并后自动删源分支、Bypass list 留空；需仓库管理员在 GitHub 网页执行的项不混入代码 PR。
@@ -415,7 +415,7 @@
 
 - 以放宽规则、扩大 ignore、`--passWithNoTests`、`|| true`、注释 / 跳过检查、占位 `package.json` 等方式让 CI「做绿」或误判脚手架就绪。
 - 工作流引入真实密钥 / Secrets、打印敏感变量、使用暴露 Secrets 的触发方式，或超出 `contents: read` 的最小权限。
-- `.prettierignore` / ESLint 配置忽略手写源码、测试、配置或文档；`.prettierignore` 或边界 lint 规则变更未按高风险路径人工复核。
+- `.oxfmtrc.json` / `.oxlintrc.json` 忽略手写源码、测试、配置或文档；`.oxfmtrc.json`、`.oxlintrc.json` 或边界 lint 规则变更未按高风险路径人工复核。
 - 新增 CD / 部署 / 发布流水线，或停留在 PR CI 中运行 Electron 打包 / 真实模型 / 真实 DB 集成。
 - job 名、必需检查名、根脚本名或失败判据在不同文档 / 工作流之间不一致。
 - 夹带无关依赖升级或重构；升级未说明动机 / 破坏性 / 验证；多 lockfile 或 lockfile 与 `package.json` 不一致。
@@ -444,7 +444,7 @@
 ## 8. 待整合 / 待确认事项
 
 1. **四项命令与失败判据**：已按运维定稿（FOMA-13 PR #7，待合并）对齐；以合并后的 `CONTRIBUTING.md` 第 5 节、`docs/ci/README.md` 与 `.github/workflows/ci.yml` 为最终依据；如运维 PR 审查后有调整，本清单同步更新。
-2. **仍未定稿的工程项**：测试覆盖率是否设硬门禁（本期建议不设，列 Should-fix）；`supabase/tests/rls_*.sql` 无凭据时的执行 / 签字口径（需运维在 `docs/ci/README.md` 写明边界）；测试运行器（Vitest / Jest）与 `next typegen` 由脚手架 PR 实测确认。（bot `APPROVE` 是否计入 `Required approvals` 已于 FOMA-15 / PR #9 实测为不计入；`protect-main` 采用 `Required approvals: 0` + auto-merge，见 `docs/ci/BRANCH_PROTECTION.md` §0.2，不再待定。）
+2. **仍未定稿的工程项**：测试覆盖率是否设硬门禁（本期建议不设，列 Should-fix）；`supabase/tests/rls_*.sql` 无凭据时的执行 / 签字口径（需运维在 `docs/ci/README.md` 写明边界）；测试运行器（Vitest + Playwright，FOMA-14 已定）与 `next typegen` 在脚手架 PR 实测确认。（bot `APPROVE` 是否计入 `Required approvals` 已于 FOMA-15 / PR #9 实测为不计入；`protect-main` 采用 `Required approvals: 0` + auto-merge，见 `docs/ci/BRANCH_PROTECTION.md` §0.2，不再待定。）
 3. **脚手架未就绪时 `skipped` 口径**：已与运维定稿一致（不视为通过；不得写成「通过」；仅文档 / CI / 配置类 PR 可放行）。
 4. **PR 侧 review 动作**：机器人通过以 `COMMENT` review 记录结论、退回以 `REQUEST_CHANGES` 提交（不可用时回退 `COMMENT`），均附行内意见（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`；`Required approvals: 0` 下不需 `APPROVE`）；审查通过后合并前，可 resolve 已修复且复审确认的旧 review 对话线程（`gh api graphql resolveReviewThread`；未解决阻塞 / 待作者回应的线程不得自行 resolve）；`gh run rerun` 触发细节同样以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准。
 5. **交接代码库管理员**：架构师初始布局、公共代码下沉规则与 RAG 与评测的 `eval/` 目录 / 配置约定并入 `docs/conventions.md` / `docs/code-map.md`（不在本 PR 范围）。
@@ -460,3 +460,4 @@
 | v0.4 | 2027-01-01 | 同步自动合并口径：§1 审查流程与权限边界、§3.4 第 6 条、§4.2 通过规则、§6.8 第 7 条中「由项目负责人手动合并 / 提醒负责人决定合并 / 机器人不合并 PR」统一改为「审查通过且必需检查全绿、对话已解决后由代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash 合并（未全绿时已开启 auto-merge 等待检查通过）」；其余规则与字段不变 | FOMA-19 分派（首领 `01a2d19e-98f3-73f9-a1cb-ab27b67e4459`）；FOMA-19 项目描述（`protect-main`：`Required approvals: 0` + auto-merge 已开启）；运维侧 `docs/ci/BRANCH_PROTECTION.md` / `CONTRIBUTING.md` / `docs/ci/README.md` 同步口径以运维 FOMA-19 PR 为准 |
 | v0.5 | 2027-01-01 | 同 PR 追加两点：① §1 审查流程 / 权限边界、§3.4 第 6 条、§4.2 通过规则补「合并前须先 resolve 未解决 review 对话线程」（ruleset `protect-main` 开启 Require conversation resolution，否则 `gh pr merge` 被 `base branch policy prohibits the merge` 拦住；已修复且复审确认的旧线程由机器人 resolve，未解决阻塞 / 待作者回应的线程不得自行 resolve）；② 对齐 APPROVE / `Required approvals` 口径：§1 权限边界改为机器人以 `COMMENT` review 记录结论（同 `multica-ai` 身份被 GitHub 拒绝 `APPROVE`），§6.8「遗留 / 待负责人操作」改为 branch protection 已配置现状与 `Required approvals: 0` + auto-merge（不再需要负责人 Approve / 手动合并），§8 第 2 / 4 项同步 | FOMA-19 追加分派（首领 `01a2d1a5-5a4c-7973-a488-73051ecbc333`）；Mika PR #10 实测记录（评论 `01a2d1a1-58d4-73ff-abef-71be65bd58d4`，`main` `bdee967`）；FOMA-18 实测（`docs/ci/BRANCH_PROTECTION.md` §0.2）；`protect-main` 实际设置 |
 | v0.6 | 2027-01-01 | 处理 PR #11 审查遗留 Should-fix / Nit：① §4.2 明示「脚手架未就绪的文档 / CI / 配置类 PR 按 §2 未运行口径放行」，并在 §1、§4.2 合入条件、§6.8 第 7 条同步该例外口径，消除与「审查通过且必需检查全绿」的读法冲突；② §1 权限边界、§4.2、§6.8 现状、§8 第 4 项区分机器人 review「通过 → `COMMENT`、退回 → `REQUEST_CHANGES`（不可用时回退 `COMMENT`）」；③ §8 第 4 项恢复「`gh run rerun` 触发细节同样以智能体优化师编写的机器人 instructions 与 workflow step instructions 为准」；④ §1、§3.4 第 6 条、§4.2、§6.8 第 7 条与现状的合并结果表述统一为「执行 `gh pr merge <PR号> --squash --auto`：已全绿且对话已解决时完成 Squash 合并，尚未全绿时已启用 auto-merge 等待必需检查通过」 | FOMA-22；PR #11 审查意见（代码审查机器人 review，FOMA-19 审查摘要评论 `01a2d1b6-b3da-7211-8737-b335fe73d5fc`）；`docs/review-summary-template.md` 同步 |
+| v0.7 | 2027-01-01 | 同步最新技术栈口径并对照 `docs/conventions.md` / `docs/code-map.md`（FOMA-16）对齐 SSOT（FOMA-17）：§3.1–§3.2 改 Node 26、oxlint + oxfmt、根 `.oxlintrc.json` / `.oxfmtrc.json`（`ignorePatterns`）与失败判据；§3.4 / §8 去掉 PR #7「尚未合入」旧表述；§4.4 / §5.2 A1–A5 / §5.4 C3 / C5 / §5.5 D3 / §6.3 / §6.4 改 Supabase Auth（JWKS / getClaims）、publishable key / secret key、MikroORM、Custom Access Token Hook、`.oxfmtrc.json` / `.oxlintrc.json` 与边界检查规则高风险项；§6.1 改 Next.js App Router 页面 + 本机 Route Handlers BFF 运行形态、网络边界（Auth / Realtime 经 BFF，数据库 / Storage / RPC 只经 NestJS）、会话管理与 Blocker（BFF 直连 DB / Storage / PostgREST、BFF 未隔离）；§6.2 改 Electron Forge、本机 Next.js 界面加载、主进程请求统一经 BFF；§6.7 包边界表与禁止边按 `docs/conventions.md` §2 / §3 拆分渲染端与 BFF 并注明 SSOT；边界检查实现方式写「待定稿」；§6.8 CI 配置改 oxlint / oxfmt 忽略规则与 Node 26；§8 测试运行器口径；合并流程表述沿用 v0.6 | FOMA-14 定稿后的 `docs/architecture/**`（v2.0）、`CONTRIBUTING.md` / `docs/ci/README.md`（FOMA-15）、`docs/conventions.md` / `docs/code-map.md`（FOMA-16，PR #14）、项目描述；FOMA-17 |
