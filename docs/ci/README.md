@@ -4,7 +4,7 @@
 
 ## 当前状态（2027-01-01，FOMA-23 脚手架入库；FOMA-19 同步自动合并口径）
 
-- 业务脚手架（Turborepo monorepo、根 `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` / `tsconfig.base.json` / `.oxlintrc.json` / `.oxfmtrc.json`、`apps/*`、`packages/*`、`eval/`、`supabase/`）已于 FOMA-23 合入，当前为**最小可运行骨架**，不含业务逻辑与真实外部依赖（模型 / 数据库 / 网络 / 密钥）。
+- 业务脚手架（Turborepo monorepo、根 `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` / `tsconfig.base.json` / `.oxlintrc.json` / `.oxfmtrc.json`、`apps/*`、`packages/*`、`eval/`、`supabase/`）由 FOMA-23 落位，当前为**最小可运行骨架**，不含业务逻辑与真实外部依赖（模型 / 数据库 / 网络 / 密钥）。
 - `.github/workflows/ci.yml` 仍保留「自动探测」设计，但因根 `package.json` + `pnpm-lock.yaml` + 根脚本已存在，`lint`、`format`、`typecheck`、`test`、`build` 五个 job **不再 skipped，按真实结果运行**；`detect` Summary 应显示 `Root package.json: present`、包管理器 `pnpm`、Node 版本（`.nvmrc`）与 `Missing root scripts: none`；根脚本缺失时对应 job 失败并提示。
 - `.github/workflows/pr-title.yml` 不依赖脚手架，**从第一个 PR 起即生效**：校验 PR 标题以 `FOMA-<编号>: ` 开头，或分支名包含 `FOMA-<编号>`。
 - PR 审查由**代码审查机器人**执行（`in_review` handler），**Mika 兜底复审 / 异常与争议处理**；**审查通过后，代码审查机器人自动执行 `gh pr merge <PR号> --squash --auto` 完成 Squash merge**——已全绿立即合并，未全绿开启 auto-merge 等待必需检查通过后合并（合并前提是必需检查全绿、审查对话已解决；ruleset `protect-main`：`Required approvals: 0`、必需检查六项、要求对话解决、仅 Squash、线性历史；仓库开启 auto-merge、合并后自动删除源分支），不再需要项目负责人手动 Approve / 合并；实现者不得自行合并 PR；合并被拒或异常由 Mika / 首领 / 运维处理，项目负责人保留最终干预权。**合并前须先 Resolve 所有未解决的 review 对话线程**（GitHub 页面 Resolve conversation 或 `gh api graphql` 的 `resolveReviewThread` mutation），否则 `gh pr merge <PR号> --squash --auto` 会被 `base branch policy prohibits the merge` 拦住；仅可 resolve 已修复且复审确认的旧线程，未解决阻塞 / 待作者回应的线程不得自行 resolve。代码审查机器人在 GitHub 的 review 为 `COMMENT`（与 PR 同为 `multica-ai` 身份，GitHub 拒绝 `APPROVE`，实测见 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) §0.2；`Required approvals: 0` 下不影响自动合并）。详见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 与 [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md)。
@@ -16,6 +16,7 @@
 - **构建语义（PR CI 的 `pnpm build`）**：`packages/*` 与 `apps/api` 用 `tsc -p tsconfig.build.json` 编译到 `dist/`；`apps/web` 用 `next build`（App Router 本机服务，**非静态导出**，产物 `.next/`）；`apps/desktop` 用 esbuild 把主进程与 preload 打包为单文件 CJS 到 `dist/`（`electron` 保持 external，preload 内联 `@handout/contracts` 以适配 `sandbox: true`）。**不执行 Electron Forge 打包 / maker / 发布**（`pnpm --filter desktop package` 仅本地按需使用），不做 CD。
 - **测试覆盖（骨架）**：全部为 Node 环境 Vitest 单测，不依赖真实网络 / 数据库 / 模型 / 密钥。`@handout/contracts` 覆盖 `outcome` / `healthResponseSchema` / IPC schema；`@handout/deterministic` 覆盖纯函数样例 `summarizeOutcomes`；`apps/api` 用 `@nestjs/testing` + supertest 覆盖 `GET /health` 与 `ZodValidationPipe`；`apps/web` 覆盖 `GET /api/health` Route Handler 与 `cn()`；`apps/desktop` mock `electron`，覆盖窗口安全基线（`contextIsolation` / `sandbox` / `nodeIntegration: false` / CSP / 导航拦截 / 受控 IPC 白名单）与 preload 响应 schema 校验。
 - **格式基线**：`pnpm format:check` 覆盖全仓手写文件（`apps/web/next-env.d.ts` 为 Next.js 生成物，由 `.oxfmtrc.json` 忽略）；FOMA-23 含一笔**仅由 `oxfmt` 产生**的既有文档 / 配置格式化提交（表格对齐、分隔行等，无语义改动），以便全仓格式门禁从首个骨架 PR 起即通过。根 `.gitattributes` 固定 `* text=auto eol=lf`，与 `.editorconfig` / `.oxfmtrc.json` 的 LF 基线一致。
+- **与后续单的衔接**：按 FOMA-24 定稿，边界检查（dependency-cruiser + `.dependency-cruiser.cjs`，`lint` = `turbo run lint && pnpm run lint:boundaries`）由 FOMA-25 在本骨架 PR 之后落位，本 PR 不包含规则；`apps/web/src/server/` 按 BFF / 服务端域口径预留目录。
 
 ## 工作流清单
 
