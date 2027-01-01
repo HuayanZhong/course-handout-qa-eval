@@ -1,0 +1,291 @@
+import type { Page } from "@playwright/test";
+
+/**
+ * E2E 用 `window.desktopAPI` mock（经 `page.addInitScript` 注入；FOMA-33 计划 v2 §3.5.2 / §3.8）。
+ *
+ * 约束：
+ * - 只含合成 / 脱敏小样本与合成 ID，不含真实讲义正文、密钥、token 或个人凭据；
+ * - 所有通道返回 `IpcResult<T>` 信封（`{ ok: true; data }` | `{ ok: false; error }`）；
+ * - 预期降级用 `ok: true` 结果状态表达（`source:locate` 的 `source_missing` / `located_degraded` / `locate_failed`），
+ *   界面按 R4「未在本地原件中定位（降级展示）」呈现，不当成错误；
+ * - 仅覆盖 FOMA-33 新增通道（`course:*`、`handout.list`、`handout.getVersion`、`sync:*`、`source:locate`、
+ *   `export:printToPdf`）与既有 `app:info`；FOMA-30 通道（`handout.pickFile` / `handout.import` /
+ *   `handout.discardCandidate` / `handout.listVersions`、`parse.*`、`structure.*`）待 FOMA-30 T1 契约合入后，
+ *   以 `@handout/contracts/ipc` 的 `DesktopApi` 对齐补齐（此处不自造契约类型）。
+ * - 状态保存在当前文档内存中，刷新 / 重新导航后回到初始夹具状态（mock 不写真实本地存储）。
+ */
+
+export const E2E_DESKTOP_API_FIXTURES = {
+  courseId: "e2e-course-ds-001",
+  handoutId: "e2e-handout-ds-001",
+  pdfVersionId: "e2e-hv-ds-pdf-001",
+  pptxVersionId: "e2e-hv-cn-pptx-002",
+  docxVersionId: "e2e-hv-db-docx-003",
+  missingSourceVersionId: "e2e-hv-db-docx-004",
+  batchId: "e2e-batch-001",
+  createdAt: "2027-01-01T00:00:00.000Z",
+  updatedAt: "2027-01-01T00:05:00.000Z",
+} as const;
+
+/** 注入到页面的可序列化夹具状态（仅 E2E mock 数据，非契约类型定义）。 */
+export interface E2eDesktopApiState {
+  courses: Array<{ courseId: string; name: string; createdAt?: string }>;
+  handouts: Array<{ handoutId: string; courseId: string; title: string }>;
+  versions: Array<{
+    schemaVersion: 1;
+    handoutVersionId: string;
+    courseId: string;
+    handoutId: string;
+    title: string;
+    format: "pdf" | "pptx" | "docx";
+    versionStatus: "pending" | "parsing" | "succeeded" | "failed" | "cancelled";
+    structureVersion: number;
+    totalPages: number;
+    pageIndexKind: "pdf_physical" | "pptx_slide" | "docx_logical_page";
+    localSourceAvailable: boolean;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  sync: {
+    switch: "on" | "off" | "unknown";
+    availability: "available" | "not_connected" | "read_failed";
+  };
+  versionSync: Record<string, { syncState: string; indexStatus: string }>;
+}
+
+export function createE2eDesktopApiState(
+  overrides: Partial<E2eDesktopApiState> = {},
+): E2eDesktopApiState {
+  const { courseId, handoutId, createdAt, updatedAt } = E2E_DESKTOP_API_FIXTURES;
+  const baseVersion = {
+    schemaVersion: 1 as const,
+    courseId,
+    handoutId,
+    versionStatus: "succeeded" as const,
+    structureVersion: 1,
+    createdAt,
+    updatedAt,
+  };
+  return {
+    courses: [{ courseId, name: "数据结构（合成样例）", createdAt }],
+    handouts: [{ handoutId, courseId, title: "第 1 章 线性表（合成样例）" }],
+    versions: [
+      {
+        ...baseVersion,
+        handoutVersionId: E2E_DESKTOP_API_FIXTURES.pdfVersionId,
+        title: "第 1 章 线性表（合成样例 · PDF）",
+        format: "pdf",
+        totalPages: 12,
+        pageIndexKind: "pdf_physical",
+        localSourceAvailable: true,
+      },
+      {
+        ...baseVersion,
+        handoutVersionId: E2E_DESKTOP_API_FIXTURES.pptxVersionId,
+        title: "第 2 章 计算机网络概述（合成样例 · PPTX）",
+        format: "pptx",
+        totalPages: 24,
+        pageIndexKind: "pptx_slide",
+        localSourceAvailable: true,
+      },
+      {
+        ...baseVersion,
+        handoutVersionId: E2E_DESKTOP_API_FIXTURES.docxVersionId,
+        title: "第 3 章 关系模型（合成样例 · DOCX 逻辑页降级）",
+        format: "docx",
+        totalPages: 9,
+        // DOCX 只有逻辑页，不得表述为 Word 物理页（计划 v2 §3.5 坐标口径）。
+        pageIndexKind: "docx_logical_page",
+        localSourceAvailable: true,
+      },
+      {
+        ...baseVersion,
+        handoutVersionId: E2E_DESKTOP_API_FIXTURES.missingSourceVersionId,
+        title: "第 4 章 本地原件缺失（合成样例 · R4 降级）",
+        format: "docx",
+        totalPages: 6,
+        pageIndexKind: "docx_logical_page",
+        localSourceAvailable: false,
+      },
+    ],
+    sync: { switch: "off", availability: "available" },
+    versionSync: {
+      [E2E_DESKTOP_API_FIXTURES.pdfVersionId]: {
+        syncState: "not_synced",
+        indexStatus: "not_indexed",
+      },
+      [E2E_DESKTOP_API_FIXTURES.pptxVersionId]: { syncState: "synced", indexStatus: "ready" },
+      [E2E_DESKTOP_API_FIXTURES.docxVersionId]: {
+        syncState: "pending",
+        indexStatus: "pendingIndex",
+      },
+      [E2E_DESKTOP_API_FIXTURES.missingSourceVersionId]: {
+        syncState: "failed",
+        indexStatus: "failed",
+      },
+    },
+    ...overrides,
+  };
+}
+
+/** 在页面加载前注入 mock `window.desktopAPI`（每次导航 / 刷新回到初始夹具状态）。 */
+export async function installMockDesktopApi(
+  page: Page,
+  overrides: Partial<E2eDesktopApiState> = {},
+): Promise<void> {
+  await page.addInitScript(injectMockDesktopApi, createE2eDesktopApiState(overrides));
+}
+
+/** 浏览器端注入脚本：由 Playwright 序列化后在页面文档创建时执行（仅使用浏览器可用 API）。 */
+function injectMockDesktopApi(rawState: unknown): void {
+  const state = rawState as E2eDesktopApiState;
+  type Envelope = { ok: true; data: unknown } | { ok: false; error: Record<string, unknown> };
+  // 注入脚本会经序列化在页面内独立执行，助手函数必须留在函数体内、不得提到模块外层。
+  // oxlint-disable-next-line unicorn/consistent-function-scoping
+  const ok = (data: unknown): Envelope => ({ ok: true, data });
+  // oxlint-disable-next-line unicorn/consistent-function-scoping
+  const fail = (code: string, message: string, extra: Record<string, unknown> = {}): Envelope => ({
+    ok: false,
+    error: { code, message, retryable: false, ...extra },
+  });
+  const findVersion = (handoutVersionId?: string) =>
+    state.versions.find((version) => version.handoutVersionId === handoutVersionId);
+
+  const api = {
+    getAppInfo: () =>
+      Promise.resolve(ok({ name: "课程讲义问答与评估系统", version: "0.0.0-e2e-fixture" })),
+    course: {
+      list: () => Promise.resolve(ok({ courses: state.courses })),
+      create: (input: { name?: string } = {}) => {
+        const name = typeof input.name === "string" ? input.name.trim() : "";
+        if (name.length === 0) {
+          return Promise.resolve(
+            fail("BAD_REQUEST", "课程名称不能为空", { detail: { field: "name" } }),
+          );
+        }
+        if (state.courses.some((course) => course.name === name)) {
+          return Promise.resolve(fail("CONFLICT", "课程名称已存在"));
+        }
+        const course = {
+          courseId: `e2e-course-${state.courses.length + 1}`,
+          name,
+          createdAt: "2027-01-01T00:00:00.000Z",
+        };
+        state.courses.push(course);
+        return Promise.resolve(ok({ course }));
+      },
+    },
+    handout: {
+      list: (input: { courseId?: string } = {}) => {
+        if (!state.courses.some((course) => course.courseId === input.courseId)) {
+          return Promise.resolve(fail("COURSE_NOT_FOUND", "未找到课程（E2E 合成数据）"));
+        }
+        return Promise.resolve(
+          ok({ handouts: state.handouts.filter((h) => h.courseId === input.courseId) }),
+        );
+      },
+      getVersion: (input: { handoutVersionId?: string } = {}) => {
+        const version = findVersion(input.handoutVersionId);
+        if (!version) {
+          return Promise.resolve(
+            fail("HANDOUT_VERSION_NOT_FOUND", "未找到讲义版本（E2E 合成数据）"),
+          );
+        }
+        return Promise.resolve(ok({ ...version }));
+      },
+    },
+    sync: {
+      getState: () => Promise.resolve(ok({ ...state.sync })),
+      setEnabled: (input: { enabled?: boolean } = {}) => {
+        state.sync = { ...state.sync, switch: input.enabled ? "on" : "off" };
+        return Promise.resolve(ok({ ...state.sync }));
+      },
+      getVersionStatus: (input: { handoutVersionId?: string } = {}) => {
+        const status = state.versionSync[input.handoutVersionId ?? ""];
+        if (!status) {
+          return Promise.resolve(
+            fail("HANDOUT_VERSION_NOT_FOUND", "未找到讲义版本（E2E 合成数据）"),
+          );
+        }
+        return Promise.resolve(ok({ handoutVersionId: input.handoutVersionId, ...status }));
+      },
+    },
+    source: {
+      locate: (
+        input: {
+          handoutVersionId?: string;
+          page?: number;
+          charStart?: number;
+          charEnd?: number;
+          quotedText?: string;
+        } = {},
+      ) => {
+        const version = findVersion(input.handoutVersionId);
+        if (!version) {
+          return Promise.resolve(
+            fail("HANDOUT_VERSION_NOT_FOUND", "未找到讲义版本（E2E 合成数据）"),
+          );
+        }
+        const base = {
+          schemaVersion: 1 as const,
+          handoutVersionId: version.handoutVersionId,
+          pageIndexKind: version.pageIndexKind,
+          page: typeof input.page === "number" ? input.page : 1,
+        };
+        if (
+          typeof input.charStart === "number" &&
+          typeof input.charEnd === "number" &&
+          input.charEnd <= input.charStart
+        ) {
+          return Promise.resolve(
+            ok({
+              ...base,
+              status: "locate_failed",
+              notice: "字符区间无效，未在本地原件中定位（降级展示）",
+            }),
+          );
+        }
+        if (!version.localSourceAvailable) {
+          return Promise.resolve(
+            ok({
+              ...base,
+              status: "source_missing",
+              notice: "本地无原件，未在本地原件中定位（降级展示）",
+            }),
+          );
+        }
+        if (version.pageIndexKind === "docx_logical_page") {
+          return Promise.resolve(
+            ok({
+              ...base,
+              status: "located_degraded",
+              notice: "DOCX 仅有逻辑页，未在本地原件中定位（降级展示）",
+            }),
+          );
+        }
+        return Promise.resolve(ok({ ...base, status: "located" }));
+      },
+    },
+    export: {
+      printToPdf: (
+        input: { batchId?: string; filters?: unknown; suggestedFileName?: string } = {},
+      ) => {
+        if (typeof input.batchId !== "string" || input.batchId.trim().length === 0) {
+          return Promise.resolve(
+            fail("BAD_REQUEST", "缺少 batchId", { detail: { field: "batchId" } }),
+          );
+        }
+        const rawName =
+          typeof input.suggestedFileName === "string" && input.suggestedFileName.trim().length > 0
+            ? input.suggestedFileName.trim()
+            : `${input.batchId}.pdf`;
+        // 主进程只取 basename；mock 同样去掉路径分隔符后仅返回展示名。
+        const baseName = rawName.split(/[\\/]/).pop() || `${input.batchId}.pdf`;
+        const fileName = baseName.endsWith(".pdf") ? baseName : `${baseName}.pdf`;
+        return Promise.resolve(ok({ status: "saved", fileName }));
+      },
+    },
+  };
+
+  (window as unknown as { desktopAPI?: unknown }).desktopAPI = api;
+}

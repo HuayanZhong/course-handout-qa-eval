@@ -171,6 +171,10 @@ Desktop.ini
 # Local-only files
 *.local
 
+# Playwright E2E outputs（FOMA-33 T2；不进库）
+test-results/
+playwright-report/
+
 # Evaluation outputs (eval/results/)
 eval/results/
 
