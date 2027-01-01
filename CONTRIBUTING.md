@@ -4,7 +4,7 @@
 
 ## 1. 工作流
 
-项目工作流（2027-01-01 细化）共 11 个状态并配置 handler 自动交接：进入某状态即自动移交给对应 handler 接手；简单任务可由首领直接从 `todo` / `in_progress` 入口推进（跳过需求澄清 / 计划中）。
+项目工作流（2027-01-01 细化）共 11 个状态并配置 handler 自动交接：进入某状态即自动移交给对应 handler 接手；简单任务可由首领直接从 `todo` / `in_progress` 入口推进（跳过需求澄清 / 计划中）。**简单任务例外**：按当前工作流 `to_verify` handler 说明，简单任务可由首领直接从 `todo` / `in_progress` 推进到 `to_verify`（跳过需求澄清 / 计划中，不经 `testing`）；常规路径仍为 `in_progress` → `testing` → `to_verify` → `in_review`，`testing` 通过是进入 `to_verify` 的常规前置。
 
 **状态链**：`backlog` → `requirements`（需求澄清，产品经理）→ `planning`（计划中，OpenSpec 负责人，架构师把关）→ `todo` → `in_progress`（开发实现 + 作者自查）→ `testing`（测试验收，测试与质量）→ `to_verify`（待验收，首领小花颜）→ `in_review`（代码审查机器人）→ `done`；`blocked` / `cancelled` 兜底。
 
@@ -21,8 +21,8 @@
 | `done`                  | 已完成      | —                                 | 验收与审查均通过                                                                                                                                 |
 | `blocked` / `cancelled` | 阻塞 / 关闭 | —                                 | 兜底状态；重复 issue 用 `cancelled --duplicate-of <原 issue>` 标记                                                                               |
 
-- **流转规则**：测试验收通过 → 待验收；待验收通过 → `in_review`；任一环节不通过 → 退回 `in_progress` 并由首领重派原实现者（不靠猜 PR 作者）；`planning` 需求不清 → 退回 `requirements`。
-- **进入 `in_review` 的前置**：已通过「测试验收」（`testing`）与「待验收」（`to_verify`），由首领（待验收 handler）移交 `in_review`；且 PR 侧 CI 全绿、必需检查全部通过。
+- **流转规则**：常规路径 `in_progress` → `testing` → `to_verify` → `in_review`：测试验收通过 → 待验收；待验收通过 → `in_review`；任一环节不通过 → 退回 `in_progress` 并由首领重派原实现者（不靠猜 PR 作者）；`planning` 需求不清 → 退回 `requirements`。**简单任务例外**：可由首领直接从 `todo` / `in_progress` 推进到 `to_verify`（跳过需求澄清 / 计划中，不经 `testing`），再由首领移交给 `in_review`。
+- **进入 `in_review` 的前置**：常规路径已通过「测试验收」（`testing`）与「待验收」（`to_verify`），由首领（待验收 handler）移交 `in_review`（简单任务可由首领直接从 `todo` / `in_progress` 推进到 `to_verify` 后移交，不经 `testing`）；且 PR 侧 CI 全绿、必需检查全部通过。
 
 具体步骤：
 
