@@ -1,154 +1,96 @@
-# 技术栈架构图 Tech Stack Architecture（骨架版）
+# 技术栈架构图 Tech Stack Architecture（可读版 v2 定稿）
 
-- 状态：定稿 v1.1（骨架级；v1.1 为图源复核修正：术语 / 简称 / 编号口径 / 信任域与出域点标注 / 在线与评测批次校验记录口径，骨架结论不变）
-- 定稿人：小花颜（首领）；讨论载体：FOMA-9 第一轮多角色讨论与首领定稿（2027-01-01）
-- 关联：`decisions.md`（Q-01～Q-28）、`deferred-design.md`（DD 表）、`glossary.md`（节点简称登记见 §3）、OpenSpec change `define-architecture-skeleton`
-- 编号约定：阶段一律写「阶段N」、环节一律写「环节N」，引用节点优先用稳定简称；图内不写论文图号（图号见 `README.md` 对照表）
-- 论文对应：第 2 章相关技术（选型依据）→ 第 4 章 图 4-2 技术栈架构图（子图 图 4-2a 随图 4-2 排版）
+- 状态：定稿 v2.0（**可读版**；FOMA-14 重做，按项目负责人确认的技术栈口径与「能看懂」确认推进；取代 v1.1 骨架版主图源）
+- 定稿：项目负责人确认口径（2027-01-01，经 Mika 12:19 / 12:21 转达 + Q1–Q3 答复）；小花颜（首领）归档；架构师绘制（FOMA-14）
+- 关联：`decisions.md`（Q-01～Q-30）、`deferred-design.md`（DD 表）、`glossary.md`、`business-architecture.md`、OpenSpec change `define-architecture-skeleton`
+- 定位：面向**项目负责人与非技术读者**也能一眼看懂的全栈分层图——每层写清「负责什么 + 用什么技术」，骨架级体现桌面端 / 前端 / 后端 / 数据 / 模型之间的调用与数据流；模块内部细节不堆进主图（模块与详细设计见 `glossary.md`、`deferred-design.md`）。
+- 编号约定：阶段一律写「阶段N」、环节一律写「环节N」；图内不写论文图号（图号见 `README.md` 对照表）。
+- 论文对应：第 2 章相关技术（选型依据）→ 第 4 章 图 4-2 技术栈架构图（子图 图 4-2a 随图 4-2 排版）。
 
-图例：`[确定性]` 确定性环节 / 确定性代码（含共享确定性包 `DET-PKG`）；`[模型]` 模型适配层（唯一模型调用处）；`[信任域 A]` 本地（渲染进程 + preload + Electron 主进程 + 本地工作区 + 本机系统凭据库）；`[信任域 B]` 云端（NestJS + Supabase）；`[出域点]` 数据离开所属信任域 / 受信边界的通道：`EGRESS-SYNC`（本地 → 云端，离开信任域 A）与 `EGRESS-MODEL`（服务端模型适配层 → 模型服务，离开信任域 B）。
+## 1. 技术栈架构图（可读版 · 全栈分层 · 修订 v2 定稿）
 
-## 1. 技术栈架构图（分层）
-
-```mermaid title="技术栈架构图（骨架版）"
+```mermaid title="技术栈架构图（可读版 · 全栈分层 · 修订 v2 定稿）"
 flowchart TB
-  subgraph DESKTOP["桌面端 · 本地（信任域 A）"]
-    subgraph RENDERER["渲染进程 Renderer（sandbox，无 Node / 文件系统权限；Next.js 静态导出 + Shadcn UI + ECharts）"]
-      UI["界面与图表层 UI & Chart Layer<br/>界面层 Shadcn UI：讲义工作台 / 结构树校正 / 片段检查 / 问答与引用卡片 / 数据集与配置面板 / 评测面板 / 报告视图"]
-      VIZ["图表层 ECharts<br/>指标图 · 分布图 · 基线对比 · 下钻 · PNG/CSV/PDF 导出"]
-      CADP["客户端适配层 Client Adapter<br/>桌面适配器（window.desktopAPI）+ 云端适配器（HTTPS → NestJS）"]
-      UI --> VIZ
-      UI --> CADP
-    end
-
-    PRELOAD["Preload 受控桥 Preload Bridge<br/>contextBridge · 领域级白名单方法 + Zod 契约校验<br/>不暴露 raw ipcRenderer / 通用 fs / 任意路径"]
-
-    subgraph MAIN["Electron 主进程 Main Process（唯一本地权限持有者）[确定性]"]
-      IPCR["受控 IPC 路由<br/>分域白名单 · 来源校验 · 统一结果封装（含错误码）"]
-      IMP["导入与文件服务<br/>选择 · 类型校验 · 内容哈希 · 入库 · 另存为"]
-      PARSEWORKER["解析工作单元 Parse Worker<br/>PARSE-WORKER（对应业务环节 PARSE）<br/>pdfjs-dist / mammoth / officeparser"]
-      STRUCT["结构建模与人工校正<br/>Structure Tree · Manual Correction"]
-      DETPKG["共享确定性包 DET-PKG（桌面执行本地部分）[确定性]<br/>结构建模 · 结构感知切分 · 固定长度基线切分 · 稳定编号<br/>定位校验 · 指标统计 / 错误归因（离线可用确定性能力）"]
-      LWS[("本地工作区 Local Workspace<br/>原始讲义 · 解析中间结果 · 规范化正文段落序列<br/>结构树 · 文本片段 · 校正记录 · 导出产物 · 同步状态<br/>评测集/配置本地草稿 · 已同步问答/校验/评测记录的本地缓存")]
-      SYNCCOORD["同步协调器 Sync Coordinator<br/>SYNC-COORD · 同步开关权威状态（默认关闭、首次开启明示上传内容）<br/>待同步变更集 · 推送 / 回执 / 重试（开关关闭时不发起同步请求）"]
-      CREDADP["凭据适配器 Credential Adapter<br/>CRED-ADAPTER → 系统凭据库（仅本地凭据，refresh 凭据只存此处，不回传明文）"]
-    end
-
-    CREDSTORE["系统凭据库 OS Credential Store<br/>CRED-STORE · 本机 · 信任域 A 内（非出域点）<br/>仅本地凭据（refresh 凭据等）"]
+  subgraph FE["① 前端层 · 界面与图表（Electron 渲染进程，沙箱、无文件权限）"]
+    direction LR
+    UI["Next.js 页面（App Router）+ Shadcn UI + Tailwind CSS<br/>负责：页面路由、组件与样式<br/>讲义工作台 / 结构校正 / 问答 / 评测 / 报告"]
+    ECH["ECharts<br/>负责：指标图表、下钻与导出展示"]
+    UI --> ECH
   end
 
-  subgraph SERVER["服务端 NestJS（云端 · 信任域 B）"]
-    subgraph ACCESS["接入层 Access Layer（横切）"]
-      AUTH["请求级身份校验 Request-level Authentication<br/>仅认 Bearer JWT → userId / workspaceId / 职责标签<br/>不信任客户端自报身份；CORS 仅桌面端应用源 + HTTPS"]
-      ZOD["Zod 校验 Zod Validation<br/>四处：API 入参 · 模型结构化输出 · 数据集导入 · 启动期配置<br/>schema 与类型来自共享 packages/contracts（IPC 入出参亦复用）"]
-      REDACT["日志脱敏拦截器 Log Redaction<br/>LOG-MASK · 运行日志仅脱敏元数据：requestId / userId / route / status / latency / 错误码"]
-      ERRF["统一错误 / 降级响应<br/>ERR-RESP · 错误码见 packages/contracts；含 HANDOUT_NOT_SYNCED / INDEX_NOT_READY"]
-      HEALTH["服务状态检查<br/>HEALTH · 轻量探活：不触发真实模型调用、不泄露密钥/连接串/模型供应商配置"]
-      TRACE["业务 trace 拦截器<br/>可回放记录入 Supabase（受 RLS 约束，与运行日志分离）"]
-    end
-
-    subgraph BIZ["业务模块层 Business Module Layer"]
-      M_COURSE["CourseModule 课程与讲义<br/>片段文本由 SyncModule 落库（pendingIndex），索引列由 IndexModule 写入（ready）"]
-      M_DATASET["DatasetModule 数据集"]
-      M_CONFIG["ConfigModule 配置快照"]
-      M_SYNC["SyncModule 同步接收<br/>变更集接收 · 鉴权 · Zod · 幂等 · 写同步记录<br/>落元数据 / 结构树 / 正文段落 / 片段文本（pendingIndex）"]
-      M_INDEX["IndexModule 索引构建（索引唯一写入方）<br/>确定性预分词生成 tsvector + BGE-M3 1024 维向量<br/>记录 embedding 模型版本与分词器版本 → ready<br/>与 Retrieval 共用同一确定性分词器及锁定版本"]
-      M_RET["RetrievalModule 检索<br/>向量召回 ∥ 全文召回 → RRF → 综合排序 → 可选重排 → top 5～8"]
-      M_QA["QaModule 问答编排<br/>提示词版本绑定 · 结构化输出 Zod 校验 · 确定性引用校验门控<br/>重生成一次 / 逐条删引用 / 降级；在线校验记录只含定位校验结果 + outcome"]
-      M_EVAL["EvaluationModule 引用评估<br/>单题定位校验 + 支持度初判 / 忠实度（写入评测批次校验记录，不参与在线门控）+ 指标函数 + 错误归因"]
-      M_EXP["ExperimentModule 评测批次 / 实验<br/>批量回放 · 绑定评测集版本 + 配置快照 · 聚合 / 对比"]
-      M_REPORT["ReportModule 报告与分析"]
-    end
-
-    subgraph DET["确定性核心 Deterministic Core（领域服务，自研 TS）[确定性]"]
-      D_LOC["定位校验 Localization Check<br/>引用编号 ∈ 候选片段 · 引用原文逐字定位 · 页码一致"]
-      D_DET["RRF 融合 · 综合排序（相似度 + 章节邻近性，确定性）<br/>指标统计 · 错误归因 · 配置快照比对"]
-    end
-
-    subgraph MODEL["模型适配层 Model Adapter（唯一模型调用处；LangChain.js 仅做调用与结构化输出解析）[模型]"]
-      M_DS["DeepSeek（OpenAI 兼容）<br/>生成 · 可选查询改写 · 支持度初判 / 忠实度（评测批次）"]
-      M_EMB["BGE-M3<br/>embedding 1024 维"]
-      M_RR["bge-reranker-v2-m3<br/>可选重排（模型阶段）"]
-    end
+  subgraph DESK["② 桌面端 · Electron（本地边界，不单独部署；原始讲义不出本机）"]
+    BFF["Next.js 本地服务 · Route Handlers（BFF 转发）<br/>负责：承载界面、统一转发界面与主进程的后端请求到 NestJS、管理 Supabase Auth 会话<br/>随 Electron 在本机运行（本机 Node 运行时）· supabase-js + @supabase/ssr（publishable key）"]
+    IPC["受控 IPC（Preload 白名单桥）<br/>负责：界面访问本地能力的唯一通道"]
+    MAIN["Electron 主进程<br/>负责：本地文件导入、解析调度、结构校正、切分与本地缓存<br/>确定性环节（不调用模型）"]
+    PARSE["文档解析<br/>负责：把 PDF / DOCX / PPTX 讲义解析成结构树与段落<br/>pdfjs-dist（PDF）· mammoth（DOCX）· officeparser（PPTX）"]
+    LWS[("本地工作区<br/>负责：在本机保存原始讲义、解析中间结果、结构树、片段与校正记录<br/>原始讲义不出本机")]
+    IPC --> MAIN
+    MAIN --> PARSE
+    MAIN --> LWS
   end
 
-  subgraph DATA["数据层"]
-    subgraph SUPA["Supabase PostgreSQL（信任域 B 内的受管云数据服务）"]
-      DB[("业务表 + RLS（workspace 粒度）<br/>每请求事务内 SET LOCAL role / claims + 应用层显式过滤")]
-      VEC[("pgvector · HNSW 向量索引")]
-      FTS[("GIN 全文索引 tsvector<br/>入库确定性预分词 + simple 字典；分词器 / 词典版本锁定进配置快照")]
-      VAULT[("Supabase Vault<br/>Supabase 服务凭据 · 模型 API Key（仅服务端运行时）")]
+  subgraph BE["③ 后端服务层 · NestJS（云端）"]
+    API["NestJS + Zod + MikroORM<br/>负责：HTTPS REST API、校验 Supabase JWT（JWKS / getClaims）、入参与结构化输出校验、业务数据持久化<br/>确定性业务编排：混合检索融合、引用定位校验、指标统计、评测批次、报告聚合"]
+  end
+
+  subgraph AI["④ AI / RAG 层 · 模型环节（仅服务端调用）"]
+    LC["LangChain.js<br/>负责：统一模型调用与结构化输出解析（唯一模型调用出口）"]
+    DS["DeepSeek（OpenAI 兼容，第三方 API）<br/>负责：答案生成；评测时的支持度判定"]
+    EMB["BGE-M3（1024 维向量）<br/>负责：讲义片段与问题向量化"]
+    RR["bge-reranker-v2-m3（可选）<br/>负责：检索结果重排"]
+    LC --> DS
+    LC --> EMB
+    LC --> RR
+  end
+
+  subgraph DATA["⑤ 数据与云服务层 · Supabase（云端托管）"]
+    AUTH["Supabase Auth<br/>负责：注册登录、签发 / 刷新 JWT；Custom Access Token Hook 注入 workspace / role claims<br/>客户端 publishable key · 服务端 secret key"]
+    PG[("Supabase PostgreSQL + RLS<br/>负责：业务数据、评测结果与按工作空间行级隔离")]
+    VEC[("pgvector · HNSW 向量索引<br/>负责：向量相似度召回")]
+    FTS[("全文检索 · tsvector + GIN<br/>负责：关键词召回")]
+    RPC["Postgres RPC / Database Functions<br/>负责：候选召回（match_chunks_vector / match_chunks_fts，SECURITY INVOKER + 固定 search_path）<br/>评测 sum / count 聚合；RRF 融合、重排、指标仍在 TS 确定性包"]
+    STORAGE[("Supabase Storage<br/>负责：私有桶存报告导出产物（PNG / CSV / PDF）与非敏感共享文件<br/>RLS + 短时签名 URL；含引文的导出先脱敏；不存原始讲义")]
+    RT["Supabase Realtime<br/>负责：评测批次进度 / 同步状态推送（只读通知，不承载问答流式输出）"]
+    QUEUE["Supabase Queues（pgmq）+ Supabase Cron（pg_cron）<br/>负责：评测批次异步队列（断点续跑 / 重试）与定时维护（清理、汇总刷新）<br/>不做模型调用，不隐式触发评测"]
+    VAULT[("Supabase Vault<br/>负责：模型 API Key 与服务端密钥存储")]
+    PG --- VEC
+    PG --- FTS
+    PG --- RPC
+  end
+
+  subgraph ENG["⑥ 工程化与工具（贯穿各层，不占业务主链路）"]
+    subgraph ENG1["基础与质量"]
+      direction LR
+      TS["TypeScript<br/>全栈语言"]
+      NODE["Node.js 26<br/>按 .nvmrc 定稿"]
+      PNPM["pnpm<br/>包管理"]
+      TURBO["Turborepo<br/>多包仓库与任务编排"]
+      OXC["oxc：oxlint + oxfmt<br/>Lint 与格式化"]
+      TEST["Vitest（单元 / 集成测试）<br/>Playwright（E2E）"]
+      CI["GitHub Actions CI<br/>lint / format / typecheck / test / build"]
+    end
+    subgraph ENG2["打包与平台工具"]
+      direction LR
+      FORGE["Electron Forge<br/>桌面应用打包"]
+      CLI["Supabase CLI<br/>本地开发栈 / 迁移 / 类型生成（不做自动上线）"]
+      OBS["Supabase Logs & Advisors<br/>Dashboard 日志排障 / RLS · 索引 · search_path 检查"]
     end
   end
 
-  subgraph EXT["出域点（离开信任域 B）"]
-    LLMAPI["模型服务 EGRESS-MODEL · 模型调用出域<br/>发送：问题文本 · 提示词 · 检索候选（重排）· 片段与结论/引用原文（支持度/忠实度评判）<br/>DeepSeek 为第三方 API（确定出域点）；BGE-M3 / 重排部署形态留 DD（托管 API 同属第二出域点）"]
-  end
-
-  subgraph ENG["工程与交付层 Engineering & Delivery Layer（底栏 / 图注，不占架构主层）"]
-    LANG["全栈 TypeScript"]
-    TURBO["Turborepo monorepo"]
-    CONTRACTS["packages/contracts<br/>Zod schema 与类型单一事实来源<br/>API 入参 · 模型结构化输出 · 数据集导入 · IPC 入出参 · 启动期配置"]
-    DETPKG_ENG["共享确定性包 DET-PKG<br/>桌面本地部分 + 服务端确定性核心 / 评测链路复用同一实现"]
-    BUILDER["electron-builder"]
-  end
-
-  CADP -->|"受控 IPC"| PRELOAD
-  PRELOAD --> IPCR
-  IPCR --> IMP & PARSEWORKER & STRUCT & DETPKG & SYNCCOORD & CREDADP
-  IPCR -->|"读取片段 / 结构树 / 原文定位 / 本地草稿与缓存"| LWS
-  IMP --> LWS
-  PARSEWORKER --> LWS
-  STRUCT --> LWS
-  DETPKG --> LWS
-  LWS --> SYNCCOORD
-  CREDADP --> CREDSTORE
-
-  CADP -->|"HTTPS 业务 API（受鉴权约束的业务通路，不属同步数据出域；Bearer JWT）"| AUTH
-  SYNCCOORD -->|"HTTPS 同步变更集（仅同步开启时；EGRESS-SYNC 门控本地解析产物出域与云端依赖能力；复用同一会话凭据，无长期 API Key）"| AUTH
-  AUTH --> ZOD
-  ZOD --> M_SYNC & M_COURSE & M_DATASET & M_CONFIG & M_RET & M_QA & M_EVAL & M_EXP & M_REPORT
-
-  HEALTH -.->|"只读探活：不调真实模型、不泄密钥"| DB
-
-  M_SYNC -->|"落元数据 / 结构树 / 正文段落 / 片段文本（pendingIndex）"| DB
-  M_SYNC -->|"触发索引"| M_INDEX
-  M_INDEX -->|"确定性预分词 tsvector（同一分词器 + 锁定版本）"| FTS
-  M_INDEX -->|"1024 维 + HNSW"| VEC
-  M_INDEX -->|"embedding（批量）"| M_EMB
-  M_INDEX -->|"记录 embedding 模型版本 / 分词器版本 → ready"| DB
-
-  M_RET -->|"向量召回（pgvector HNSW）"| VEC
-  M_RET -->|"全文召回（tsvector + GIN，与 Index 共用同一分词器及版本）"| FTS
-  M_RET -->|"RRF 融合 + 综合排序（确定性）"| D_DET
-  M_RET -->|"查询向量化"| M_EMB
-  M_RET -->|"可选查询改写"| M_DS
-  M_RET -->|"可选重排（模型，独立阶段）"| M_RR
-  M_QA -->|"检索候选"| M_RET
-  M_QA -->|"生成 / 结构化输出"| M_DS
-  M_QA -->|"在线引用校验门控（仅确定性项）"| D_LOC
-  M_QA -->|"问答记录 / 在线校验记录（定位校验结果 + outcome）/ trace"| DB
-  M_EVAL --> D_LOC
-  M_EVAL --> D_DET
-  M_EVAL -->|"支持度初判 / 忠实度（写入评测批次校验记录，不参与在线门控）"| M_DS
-  M_EVAL --> DB
-  M_EXP -->|"批量回放同一问答链路"| M_QA
-  M_EXP -->|"单题评估"| M_EVAL
-  M_EXP --> DB
-  M_REPORT -->|"聚合查询 / 下钻"| DB
-  M_DATASET --> DB
-  M_CONFIG --> DB
-  M_COURSE --> DB
-
-  VAULT -.->|"运行时读取凭据注入"| M_DS & M_EMB & M_RR
-  M_DS & M_EMB & M_RR -.->|"EGRESS-MODEL 模型调用出域"| LLMAPI
-  DETPKG -.->|"同一实现复用"| D_LOC
-  DETPKG -.->|"同一实现复用"| D_DET
-  DETPKG_ENG -.-> DETPKG
-  DETPKG_ENG -.-> D_LOC
-  DETPKG_ENG -.-> D_DET
-  CONTRACTS -.-> ZOD
-  CONTRACTS -.-> PRELOAD
+  UI -->|"本地同源请求（界面操作）"| BFF
+  UI -->|"受控 IPC：选择并导入讲义 / 触发解析切分 / 读取本地结构树与片段"| IPC
+  MAIN -.->|"按需同步（同步开关默认关闭；仅上传结构树、片段等解析产物，不上传原始讲义）· 统一经本机 BFF 转发"| BFF
+  BFF -->|"HTTPS REST API（携带 Supabase JWT）：提问 / 评测 / 报告查询 / 同步变更集"| API
+  API -->|"返回带引用回答 / 评估结果 / 报告数据"| BFF
+  BFF -->|"服务端登录 / 刷新会话（publishable key）"| AUTH
+  API -.->|"校验 Supabase JWT（JWKS / getClaims）"| AUTH
+  API -->|"模型调用：向量化 / 可选重排 / 答案生成"| LC
+  API -->|"业务读写（MikroORM + RLS 上下文）；向量（HNSW）与全文（GIN）召回；受控 RPC 聚合"| PG
+  API -->|"评测批次 / 索引任务入队与消费（pgmq）；Cron 触发定时维护"| QUEUE
+  API -->|"报告导出产物上传 / 签名 URL 下载（不存原始讲义）"| STORAGE
+  API -->|"批次进度与同步状态更新"| RT
+  RT -.->|"私有频道订阅 → 转 SSE 推送（受 RLS 约束；不可用时降级轮询 / 手动刷新）"| BFF
+  VAULT -.->|"运行时注入密钥（不进前端 / 日志 / 代码）"| API
 ```
 
 ## 2. 问答状态机 / 降级路径（子图）
@@ -179,68 +121,44 @@ flowchart LR
   S1 -.->|"R3 同步关闭 / 离线：问答不可用<br/>同步开启但讲义未同步 / 索引未 ready：提示 HANDOUT_NOT_SYNCED / INDEX_NOT_READY，不静默跳过"| SYNCHINT["SYNC-HINT<br/>提示：需开启同步并联网 / 先同步该讲义"]
 ```
 
-## 3. 节点一句话说明
+## 3. 节点一句话说明（可读版 v2）
 
-| 简称 | 节点 | 一句话说明 | 所属层 |
+| 图内 id | 节点 | 一句话说明（负责什么 + 用什么技术） | 所属层 |
 |---|---|---|---|
-| RENDERER | 渲染进程 | Electron 渲染进程：Next.js 静态导出 + Shadcn UI + ECharts，`sandbox`、无 Node / 文件系统权限，不直连 Supabase、不持模型密钥。 | 桌面端 |
-| UI | 界面与图表层（界面层） | 渲染进程内唯一前端界面：讲义工作台、结构树校正、片段检查、问答与引用卡片、数据集与配置面板、评测面板、报告视图。 | 桌面端 · 渲染进程 |
-| VIZ | 图表层（ECharts） | 只做图表渲染、下钻交互与导出（PNG/CSV 客户端导出；PDF 经主进程 `printToPDF` 另存），不重复实现指标口径与聚合。 | 桌面端 · 渲染进程 |
-| CADP | 客户端适配层 | 桌面适配器走 `window.desktopAPI` 经受控 IPC 访问本地能力；云端适配器经 HTTPS 直连 NestJS 业务 API（Bearer JWT），这是受鉴权约束的业务通路、不属同步数据出域。 | 桌面端 · 渲染进程 |
-| PRELOAD | Preload 受控桥 | `contextBridge` 只暴露领域级白名单方法（导入讲义、读结构树、保存校正、触发切分、读片段、同步、导出另存、凭据状态、按需获取 access token），入参/回参用共享 Zod 契约，不暴露 raw `ipcRenderer` / 通用 `fs` / 任意路径。 | 桌面端 |
-| IPC | 受控 IPC | 主进程侧按域白名单分发、校验调用来源、统一封装结果（含错误码）并仅接受主窗口调用（图内 Mermaid id：`IPCR`）。 | 桌面端 · 主进程 |
-| MAIN | Electron 主进程 | 唯一本地权限持有者：导入与文件服务、解析工作单元、结构建模与人工校正、共享确定性包（本地部分）、本地工作区、同步协调器、凭据适配器。 | 桌面端 · 主进程 |
-| IMP | 导入与文件服务 | 通过系统文件对话框选择文件、校验类型/大小/内容哈希并复制入本地工作区，提供另存为；扫描版 PDF/损坏文件明确报错。 | 桌面端 · 主进程 |
-| PARSE-WORKER | 解析工作单元 | `pdfjs-dist` / `mammoth` / `officeparser` 在独立工作单元中解析 PDF/PPTX/DOCX，产出结构树、规范化正文段落序列与页码/字符区间；对应业务环节 `PARSE`。 | 桌面端 · 主进程 |
-| STRUCT | 结构建模与人工校正 | 生成课程—讲义—章—节—小节—段落结构树并保存人工校正（层级 / 合并误判节点 / 删除页眉页脚）与人工校正记录。 | 桌面端 · 主进程 |
-| DET-PKG | 共享确定性包 | Turborepo 内共享 TS 包：结构建模、结构感知切分 + 固定长度基线切分（500/800/1000 字、重叠 100 字）、稳定编号，以及定位校验 + 指标统计/错误归因等离线可用确定性能力；桌面主进程执行本地部分，服务端确定性核心与评测链路复用同一实现（图内 Mermaid id：`DETPKG` / `DETPKG_ENG`）。 | 桌面端 · 主进程 / 服务端 · 确定性核心 |
-| WORKSPACE | 本地工作区 | 主进程独占的本地存储：原始讲义、解析中间结果、规范化正文段落序列、结构树、文本片段、校正记录、导出产物、同步状态，以及评测集/配置本地草稿、已同步问答/校验/评测记录的本地缓存（支撑 R3 离线定位校验与统计；图内 Mermaid id：`LWS`）。 | 桌面端 · 主进程 |
-| SYNC-COORD | 同步协调器 | 同步开关的权威状态（默认关闭、首次开启明示上传内容），维护待同步变更集并推送变更集到 NestJS，回执回写本地同步状态；开关关闭时不发起任何同步请求（图内 Mermaid id：`SYNCCOORD`）。 | 桌面端 · 主进程 |
-| CRED-ADAPTER | 凭据适配器 | 主进程独占访问系统凭据库（只存本地凭据，如 refresh 凭据），渲染进程只能拿到「是否已配置」等非敏感状态（图内 Mermaid id：`CREDADP`）。 | 桌面端 · 主进程 |
-| CRED-STORE | 系统凭据库 | 本机 OS 凭据库，位于信任域 A 内、非出域点；仅存本地凭据（refresh 凭据等）；Supabase 服务凭据与模型 API Key 只存 Supabase Vault / 服务端运行时，不进本地工作区、渲染进程、日志与代码。 | 桌面端 · 本地（信任域 A） |
-| ACCESS | 接入层 | NestJS 横切层：请求级身份校验、Zod 校验、日志脱敏拦截器、统一错误/降级响应、服务状态检查、业务 trace。 | 服务端 · 接入层 |
-| AUTH | 请求级身份校验 | 全局守卫只认 `Authorization: Bearer <JWT>`，校验签名/过期/issuer/audience 后解析 userId、可访问 workspace 与职责标签写入请求上下文；不信任客户端自报身份。 | 服务端 · 接入层 |
-| ZOD | Zod 校验 | 在四处执行：API 入参、模型结构化输出、数据集导入、启动期配置；schema 与类型在共享 `packages/contracts` 中前后端同源（IPC 入出参亦复用）。 | 服务端 · 接入层 |
-| LOG-MASK | 日志脱敏拦截器 | 运行日志只记脱敏元数据（requestId、userId、route、status、latency、错误码），禁止记录 Authorization、API Key、连接串、讲义正文、模型原始响应全文（图内 Mermaid id：`REDACT`）。 | 服务端 · 接入层 |
-| ERR-RESP | 统一错误 / 降级响应 | 统一错误码与响应结构（枚举见 `contracts`），区分环境故障与业务降级；含 `HANDOUT_NOT_SYNCED`、`INDEX_NOT_READY`（图内 Mermaid id：`ERRF`）。 | 服务端 · 接入层 |
-| HEALTH | 服务状态检查 | 轻量 readiness/status 节点：不触发真实模型调用、不泄露密钥/连接串/模型供应商配置，只返回组件名 + ok/degraded；客户端同步开关状态由渲染进程经受控 IPC 读取本地状态，不以云端健康检查为准。 | 服务端 · 接入层 |
-| TRACE | 业务 trace | 记录配置快照 id、检索候选、生成结果、校验结果、重生成标记、outcome、批次 id 等可回放信息并入库（Supabase，受 RLS 约束，与运行日志分离）。 | 服务端 · 接入层（横切） |
-| BIZ | 业务模块层 | NestJS 业务模块：Course、Dataset、Config、Sync、Index、Retrieval、Qa、Evaluation、Experiment、Report。 | 服务端 · 业务模块层 |
-| Course | CourseModule | 课程、讲义、讲义版本、结构节点与文本片段元数据；片段文本由 `SyncModule` 落库（`pendingIndex`），索引列由 `IndexModule` 写入（`ready`）。 | 服务端 · 业务模块层 |
-| Dataset | DatasetModule | 评测集版本、评测题项、金标证据、标注与裁决记录及 CSV/JSON 导入校验。 | 服务端 · 业务模块层 |
-| Config | ConfigModule | 配置快照（不可变、append-only）、提示词版本、基线复制（复制为新版本行，不改旧行）。 | 服务端 · 业务模块层 |
-| Sync | SyncModule | 同步接收：接收主进程变更集，鉴权、Zod 校验、幂等，写同步记录与状态，落元数据/结构树/正文段落/片段文本（状态 `pendingIndex`）。 | 服务端 · 业务模块层 |
-| Index | IndexModule | 索引唯一写入方：确定性预分词生成 tsvector + BGE-M3 1024 维向量，记录 embedding 模型版本与分词器版本并置 `ready`；与 Retrieval 共用同一确定性分词器及锁定版本；片段变化触发重建/增量。 | 服务端 · 业务模块层 |
-| Retrieval | RetrievalModule | 向量召回 ∥ 全文召回 → RRF 融合 → 综合排序（相似度 + 章节邻近性，确定性）→ 可选模型重排 → 取 top 5～8。 | 服务端 · 业务模块层 |
-| Qa | QaModule | 问答编排状态机：提示词版本绑定、结构化输出 Zod 校验、确定性引用校验门控、重生成一次、逐条删引用/整答降级、问答记录与在线校验记录（定位校验结果 + outcome，含重生成记录）落库；不调用模型做支持度初判/忠实度。 | 服务端 · 业务模块层 |
-| Evaluation | EvaluationModule | 评测批次评估：定位校验（确定性）+ 支持度初判/忠实度（模型，写入评测批次校验记录，不参与在线门控）+ 指标函数 + 错误归因；与在线问答共享同一确定性定位校验。 | 服务端 · 业务模块层 |
-| Experiment | ExperimentModule | 评测批次调度：创建前校验讲义版本已同步且索引 ready，绑定评测集版本 + 配置快照，批量回放同一问答入口，聚合均值/置信区间与实验对比。 | 服务端 · 业务模块层 |
-| Report | ReportModule | 按课程/讲义/章节/问题类型/评测批次聚合查询、下钻到问题与片段、支持导出数据。 | 服务端 · 业务模块层 |
-| DET-CORE | 确定性核心 | 服务端自研 TS 领域服务：定位校验、RRF 融合、综合排序、指标统计、错误归因、配置快照比对；数据库召回查询本身也是确定性查询。 | 服务端 · 确定性核心 |
-| D_LOC | 定位校验 | 确定性校验引用编号 ∈ 候选片段集合、引用原文逐字定位、页码一致；在线问答与批量评测共用；离线时桌面主进程用 `DET-PKG` 内同一实现。 | 服务端 · 确定性核心（共享包） |
-| D_DET | 确定性领域服务 | RRF 融合、相似度 + 章节邻近性综合排序（确定性）、指标统计（引用精确率/召回率/F1/支持率/无依据引用率/检索命中率/MRR/忠实度）、错误归因、配置快照比对。 | 服务端 · 确定性核心 |
-| MODEL-ADAPTER | 模型适配层 | 唯一模型调用处；LangChain.js 仅做模型调用与结构化输出解析。 | 服务端 · 模型适配层 |
-| DeepSeek | DeepSeek | 默认 OpenAI 兼容接口（第三方 API，确定出域点）：答案生成、可选查询改写、评测批次的支持度初判 / 忠实度评判。 | 服务端 · 模型适配层 |
-| BGE-M3 | BGE-M3 | 1024 维向量化：查询向量（在线）与片段向量（`IndexModule` 批量）；部署形态（自部署 vs 托管 API）留 DD，托管 API 同属第二出域点。 | 服务端 · 模型适配层 |
-| RERANKER | bge-reranker-v2-m3 | 可选重排模型（模型阶段，与确定性综合排序分开）；部署形态留 DD。 | 服务端 · 模型适配层 |
-| SUPA | Supabase PostgreSQL + pgvector | 信任域 B 内的受管云数据服务：业务表 + RLS、向量索引、全文索引、Vault。 | 数据层 · 云端 |
-| DB | 业务表 + RLS | 业务数据表，按 workspace 启用 RLS；每请求事务内 `SET LOCAL role/claims` + 应用层显式 workspace 过滤兜底。 | 数据层 · 云端 |
-| VEC | pgvector | HNSW 向量索引，存储 1024 维片段向量（图内 Mermaid id：`VEC`）。 | 数据层 · 云端 |
-| FTS | 全文索引 | tsvector + GIN；入库与查询共用同一确定性预分词器及锁定版本（`simple` 字典 + ts_rank），分词器/词典版本进配置快照与索引元数据，变更重建 tsvector。 | 数据层 · 云端 |
-| VAULT | Supabase Vault | 云端服务端密钥的运行时来源：Supabase 服务凭据与模型 API Key 只存此处/服务端运行时；不进渲染进程、日志、代码、本地工作区。 | 数据层 · 云端 |
-| EGRESS-MODEL | 模型服务（模型调用出域） | 第二出域点：服务端模型适配层 → 模型服务，离开信任域 B；发送问题文本、提示词、检索候选（重排）、片段与结论/引用原文（支持度/忠实度评判）；DeepSeek 为第三方 API（确定出域点），BGE-M3/重排部署形态留 DD（图内 Mermaid id：`LLMAPI`）。 | 出域点（信任域 B 外） |
-| ENG-DELIVERY | 工程与交付层 | 底栏/图注：全栈 TypeScript、Turborepo monorepo、`packages/contracts`、共享确定性包 `DET-PKG`、electron-builder；不占架构主层。 | 工程与交付层 |
+| UI | 界面（Next.js 页面 + Shadcn UI + Tailwind CSS） | 负责页面路由、组件与样式：讲义工作台 / 结构校正 / 问答 / 评测 / 报告；运行在 Electron 渲染进程（sandbox、无 Node / 文件权限），经本机同源请求调用 BFF，不直连任何 Supabase 服务。 | ① 前端层 |
+| ECH | ECharts | 负责指标图表、下钻与导出展示；只做渲染与下钻，不重复实现指标口径与聚合。 | ① 前端层 |
+| BFF | Next.js 本地服务 · Route Handlers（BFF 转发） | 随 Electron 在本机运行（本地边界、不单独部署）：承载界面、统一转发界面与主进程的后端请求到 NestJS、管理 Supabase Auth 会话（`supabase-js` + `@supabase/ssr`，publishable key）；订阅 Realtime 私有频道后转 SSE 给界面。 | ② 桌面端 |
+| IPC | 受控 IPC（Preload 白名单桥） | `contextBridge` 领域级白名单方法 + Zod 契约：界面访问本地能力的唯一通道，不暴露 raw `ipcRenderer` / 通用 `fs` / 任意路径。 | ② 桌面端 |
+| MAIN | Electron 主进程 | 本地权限持有者：本地文件导入、解析调度、结构校正、切分与本地缓存；确定性环节（不调用模型）；按需同步经本机 BFF 转发。 | ② 桌面端 |
+| PARSE | 文档解析 | 把 PDF / DOCX / PPTX 讲义解析成结构树与段落：`pdfjs-dist`（PDF）/ `mammoth`（DOCX）/ `officeparser`（PPTX）；解析只在主进程，服务端不解析原始文件。 | ② 桌面端 |
+| LWS | 本地工作区 | 在本机保存原始讲义、解析中间结果、结构树、片段与校正记录（以及评测集 / 配置本地草稿与已同步记录缓存）；原始讲义不出本机。 | ② 桌面端 |
+| API | NestJS + Zod + MikroORM | 负责 HTTPS REST API、校验 Supabase JWT（JWKS / getClaims）、入参与结构化输出校验、业务数据持久化（MikroORM）；确定性业务编排：混合检索融合、引用定位校验、指标统计、评测批次、报告聚合。 | ③ 后端服务层 |
+| LC | LangChain.js | 负责统一模型调用与结构化输出解析（唯一模型调用出口）；不承担状态机、RRF、重排打分、定位校验与统计。 | ④ AI / RAG 层 |
+| DS | DeepSeek | OpenAI 兼容接口，第三方 API；负责答案生成与评测时的支持度判定（支持度初判 / 忠实度只在评测批次，不参与在线门控）。 | ④ AI / RAG 层 |
+| EMB | BGE-M3 | 1024 维向量；负责讲义片段与问题向量化。部署形态不展开（留详细设计）。 | ④ AI / RAG 层 |
+| RR | bge-reranker-v2-m3（可选） | 负责检索结果重排（模型阶段，与确定性综合排序分开）；部署形态不展开。 | ④ AI / RAG 层 |
+| AUTH | Supabase Auth | 唯一认证入口：注册登录、签发 / 刷新 JWT（非对称签名）；Custom Access Token Hook 注入 workspace / role claims；客户端 publishable key、服务端 secret key；旧 anon / service_role key 不再使用。 | ⑤ 数据与云服务层 |
+| PG | Supabase PostgreSQL + RLS | 云端托管主库：业务数据、评测结果与按工作空间行级隔离（RLS 纵深防御 + 应用层显式过滤）。 | ⑤ 数据与云服务层 |
+| VEC | pgvector · HNSW | 向量相似度召回（1024 维）。 | ⑤ 数据与云服务层 |
+| FTS | 全文检索 · tsvector + GIN | 预分词关键词召回，与向量召回并列。 | ⑤ 数据与云服务层 |
+| RPC | Postgres RPC / Database Functions | 混合检索候选召回（`match_chunks_vector` / `match_chunks_fts`）+ 评测 sum / count 聚合；一律 `SECURITY INVOKER` + 固定 `search_path`，不经 PostgREST 暴露；RRF 融合、重排打分、指标与定位校验仍在 `@handout/deterministic` TS 包。 | ⑤ 数据与云服务层 |
+| STORAGE | Supabase Storage | 私有桶存报告导出产物（PNG / CSV / PDF）与用户主动导入的评测集 CSV / JSON 等非敏感共享文件；RLS + 短时签名 URL；含引文的导出先由服务端脱敏；不存原始讲义、原始版面 / 坐标、解析临时文件、片段原文；仅服务端写入。 | ⑤ 数据与云服务层 |
+| RT | Supabase Realtime | 只读通知通道：评测批次进度 / 同步状态推送（私有频道 Broadcast，只推计数状态，不推问题、答案与讲义原文）；由 BFF 服务端订阅后转 SSE 给界面；不可用时降级轮询 / 手动刷新。 | ⑤ 数据与云服务层 |
+| QUEUE | Supabase Queues（pgmq）+ Supabase Cron（pg_cron） | pgmq 管评测批次与索引重建队列（NestJS 为唯一消费者、批次记录与入队同事务、可断点续跑 / 重试）；pg_cron 只做库内定时维护（过期产物 / 临时数据 / 过期队列清理、汇总刷新）；不做模型调用、不隐式触发评测。 | ⑤ 数据与云服务层 |
+| VAULT | Supabase Vault | 云端密钥运行时来源：模型 API Key、Supabase secret key 等服务端密钥；仅 NestJS 服务端运行时读取。 | ⑤ 数据与云服务层 |
+| ENG / ENG1 / ENG2 | 工程化与工具 | TypeScript、Node.js 26（按 `.nvmrc`）、pnpm、Turborepo、oxc（oxlint + oxfmt）、Vitest（单元 / 集成）+ Playwright（E2E）、GitHub Actions CI（lint / format / typecheck / test / build）、Electron Forge、Supabase CLI、Supabase Logs & Advisors；贯穿各层，不占业务主链路。 | ⑥ 工程化与工具 |
 
-## 4. 信任域、出域点与确定性 / 模型分界
+## 4. 边界、密钥与确定性 / 模型分界
 
-### 4.1 信任域、出域点与密钥边界
+### 4.1 本地 / 云端边界、出域点与密钥边界
 
-- **信任域 A（本地）**：渲染进程（sandbox，无 Node）+ preload 受控桥 + Electron 主进程 + 本地工作区 + 本机系统凭据库。原始讲义文件本体、原始版面/坐标、解析临时文件、本地凭据与缓存不出本机；系统凭据库位于本机信任域 A 内，**不是出域点**。
-- **同步开关（`EGRESS-SYNC`，同步层面的唯一出域通道）**：门控**本地解析产物（结构树、规范化正文段落序列、片段等）出域**以及**索引构建、检索问答、评测批次、报告生成等依赖云端的能力**；默认关闭，首次开启明示上传内容；仅开启时由主进程同步协调器推送变更集到 NestJS；同步关闭只停止新的数据出域，不删除云端已同步数据；本地解析/校正/切分/片段检查链路不触网；同步关闭时评测集/配置可在本地编辑草稿，云端提交与同步需开启同步。
-- **业务通路**：渲染进程 → NestJS 业务 API（HTTPS + Bearer JWT）是受鉴权约束的业务通路，**不属于同步数据出域**；同步关闭时问答/评测入口禁用且不发请求。
-- **信任域 B（云端）**：NestJS 服务端 + Supabase PostgreSQL/pgvector（信任域 B 内的**受管云数据服务**）+ Vault。渲染进程经 HTTPS 直连 NestJS，不直连 Supabase；主进程也不直连 Supabase，不持有 Supabase 凭据。
-- **第二出域点（`EGRESS-MODEL`，模型调用出域）**：服务端模型适配层 → 模型服务，离开信任域 B；发送问题文本、提示词、检索候选（重排）、片段与结论/引用原文（支持度/忠实度评判）。DeepSeek 为第三方 API，属**确定出域点**；BGE-M3 / 重排的部署形态（信任域 B 内自部署 vs 托管 API）留 DD，走托管 API 同属第二出域点。
-- **密钥边界**：系统凭据库仅存本地凭据（refresh 凭据等）；Supabase 服务凭据与模型 API Key 只存 Supabase Vault / 服务端运行时；任何密钥不进渲染进程、日志、代码与本地工作区。
+- **本地边界（信任域 A）**：界面渲染进程（sandbox、无 Node / 文件权限）+ 本机 Next.js 服务（App Router + Route Handlers BFF，本机 Node 运行时，随 Electron 运行、不单独部署）+ preload 受控桥 + Electron 主进程 + 本地工作区（+ 本机系统凭据库，如需保存本地凭据）。原始讲义文件本体、原始版面 / 坐标、解析临时文件、本地凭据与缓存不出本机。
+- **云端边界（信任域 B）**：NestJS 服务端 + Supabase（云端托管 PostgreSQL + pgvector、Auth、Vault、Storage、Realtime、Queues、Cron、RPC 等，均为受管云服务）。
+- **渲染进程不直连任何 Supabase 服务**：数据库、Storage、Auth、Realtime 均不由渲染进程直连——Auth 会话与 Realtime 订阅由本机 Next.js BFF 服务端对接（`supabase-js` + `@supabase/ssr` + publishable key）；Postgres（MikroORM）、RPC、Storage 写入、pgmq 消费由 NestJS 服务端完成（secret key / 服务端凭据）。**不向前端暴露 PostgREST / Data API**。
+- **同步开关（`EGRESS-SYNC`，同步层面的唯一出域通道）**：门控本地解析产物（结构树、规范化正文段落序列、片段等）出域以及索引构建、检索问答、评测批次、报告生成等依赖云端的能力；默认关闭，首次开启明示上传内容；仅开启时由主进程经**本机 BFF → HTTPS REST API（Supabase JWT）→ NestJS** 推送变更集；同步关闭只停止新的数据出域，不删除云端已同步数据；本地解析 / 校正 / 切分 / 片段检查链路不触网；同步关闭时评测集 / 配置可在本地编辑草稿，云端提交与同步需开启同步。
+- **业务通路**：界面 / 主进程 → 本机 Next.js BFF（Route Handlers 转发）→ NestJS 业务 API（**HTTPS REST API + Supabase JWT**）是受鉴权约束的业务通路，不属于同步数据出域；同步关闭时问答 / 评测入口禁用且不发请求。
+- **第二出域点（`EGRESS-MODEL`，模型调用出域）**：NestJS 模型适配层 → 模型服务，离开信任域 B；发送问题文本、提示词、检索候选（重排）、片段与结论 / 引用原文（支持度 / 忠实度评判）。DeepSeek 为第三方 API，属确定出域点；BGE-M3 / 重排部署形态（自部署 vs 托管 API）留 DD。
+- **密钥边界**：Supabase Auth 客户端使用 publishable key，**secret key 仅服务端**；模型 API Key 与 Supabase secret key 只存 Supabase Vault / 服务端运行时；任何密钥不进渲染进程页面、日志、代码与本地工作区；Auth 会话由 BFF 服务端经 `@supabase/ssr` 管理，不下发至渲染进程页面脚本；日志只记脱敏元数据。旧 anon / service_role key 不再使用。
 - **业务 trace**：入 Supabase，受 RLS 约束，与运行日志分离。
 
 ### 4.2 同步对象清单（Q-11 更正定稿）
@@ -251,21 +169,43 @@ flowchart LR
 
 ### 4.3 确定性 / 模型分界
 
-- **桌面主进程全确定性**：导入、解析、结构建模与人工校正、结构感知切分、固定长度基线切分、稳定编号、页码/字符区间、前后片段指针、本地缓存；离线时用共享确定性包 `DET-PKG` 内同一实现执行定位校验与指标统计/错误归因。
-- **服务端确定性**：定位校验、RRF 融合、综合排序（相似度 + 章节邻近性）、指标统计、错误归因、配置快照比对；数据库召回查询（pgvector HNSW / 全文检索，Index 与 Retrieval 共用同一确定性分词器及锁定版本）本身也是确定性查询。
+- **桌面主进程全确定性**：导入、解析、结构建模与人工校正、结构感知切分、固定长度基线切分、稳定编号、页码/字符区间、前后片段指针、本地缓存；离线时用共享确定性包 `@handout/deterministic`（DET-PKG）内同一实现执行定位校验与指标统计/错误归因。
+- **服务端确定性**：定位校验、RRF 融合、综合排序（相似度 + 章节邻近性）、指标统计、错误归因、配置快照比对；数据库召回查询（pgvector HNSW / 全文检索，Index 与 Retrieval 共用同一确定性分词器及锁定版本）与 RPC 候选召回本身也是确定性查询。**确定性逻辑以 `@handout/deterministic` TS 包为唯一实现**，RPC 只做候选召回与 sum / count 聚合，不在 SQL 里再实现一份 RRF / 重排 / 指标。
 - **在线引用校验门控只走确定性项**：结构化输出 Zod 校验 + 定位校验；在线问答（`QaModule`）**不调用模型做支持度初判 / 忠实度**，在线校验记录只含定位校验结果 + outcome（含重生成记录）。
-- **支持度初判 / 忠实度评判**：在**评测批次的 `EvaluationModule`** 执行并写入评测批次校验记录（仍属模型调用五处之一，不新增第六处），**不参与在线门控、不决定删改引用**；「剩余项不支持整体结论」归评测侧处理；人工复核/裁决写入标注与裁决记录。如后续需在线显示支持度，另列 DD 评估（异步、非门控）。
-- **唯一模型适配层**（LangChain.js 仅做模型调用与结构化输出解析，不承担状态机、RRF、重排打分、定位校验与统计）：模型调用五处 = 查询改写（可选）、embedding、重排（可选）、生成、评测批次的支持度初判 / 忠实度评判。
+- **支持度初判 / 忠实度评判**：在**评测批次的 `EvaluationModule`** 执行并写入评测批次校验记录（仍属模型调用五处之一，不新增第六处），**不参与在线门控、不决定删改引用**；「剩余项不支持整体结论」归评测侧处理；人工复核/裁决写入标注与裁决记录。
+- **唯一模型适配层**：模型调用只在 NestJS 模型适配层（经 LangChain.js 做调用与结构化输出解析，不承担状态机、RRF、重排打分、定位校验与统计）；模型调用五处 = 查询改写（可选）、embedding、重排（可选）、生成、评测批次的支持度初判 / 忠实度评判。**pgmq / pg_cron / RPC 内不做模型调用**；BFF 不做模型调用。
+- **不采用 Edge Functions 承载业务**：避免在 NestJS 主服务之外再出现第二个服务端业务入口（重复鉴权、密钥管理与确定性 / 模型边界）；轻量触发、队列与定时任务已由本机 BFF + Supabase Cron + pgmq 覆盖。
+
+### 4.4 Supabase 云服务清单与边界
+
+| Supabase 服务 | 结论 | 用途与边界 |
+|---|---|---|
+| PostgreSQL + RLS | 采用 | 业务主库（课程、讲义元数据、结构节点、片段、会话、引用、评测结果、业务 trace 等）；workspace 粒度 RLS 纵深防御（每请求事务 `SET LOCAL role authenticated` + `request.jwt.claims`，应用层同时显式过滤）；NestJS 经 MikroORM 直连 |
+| pgvector（HNSW） | 采用 | 1024 维片段 / 问题向量相似度召回；向量由 `IndexModule` 唯一写入 |
+| 全文检索（tsvector + GIN） | 采用 | 预分词关键词召回；与向量召回并列，RRF 在 TS 确定性包完成 |
+| Supabase Auth | 采用（认证唯一入口） | 注册登录、签发 / 刷新 JWT（非对称签名）；BFF 经 `@supabase/ssr` / `supabase-js` 管会话并转交 JWT；NestJS 以 JWKS / getClaims 校验；publishable key 客户端 / secret key 仅服务端；不使用旧 anon / service_role key |
+| Custom Access Token Hook（自定义 claims） | 采用 | 签发 JWT 时注入 `workspace_ids`、角色等 claims，供 RLS 与 NestJS 请求级校验共用；claims 来源限 `workspace_members` / `raw_app_meta_data`，**不得用 `user_metadata`**；hook 函数只授权 `supabase_auth_admin`，撤销 anon / authenticated / public 权限；成员变更后刷新 / 吊销会话 |
+| Supabase Vault | 采用 | 模型 API Key、Supabase secret key 等云端密钥运行时来源；仅 NestJS 服务端运行时读取 |
+| Postgres RPC / Database Functions | 采用（受限） | 混合检索候选召回（`match_chunks_vector` / `match_chunks_fts`）+ 评测 sum / count 聚合；一律 `SECURITY INVOKER` + 固定 `search_path`，不经 PostgREST 暴露；RRF 融合、重排打分、指标统计、引用定位校验仍在 `@handout/deterministic` TS 包 |
+| Supabase Storage | 采用（严格边界） | 私有桶 + workspace 路径 / Storage RLS + 短时签名 URL；只存报告导出产物（PNG / CSV / PDF）与非敏感共享文件（含用户主动导入、经服务端校验不含原始讲义本体的评测集 CSV / JSON 原件）；仅服务端写入、不提供通用上传接口；含引文的导出先由服务端脱敏；**绝不上传原始讲义文件、原始版面 / 坐标、解析临时文件、片段原文**；同步开关关闭时零上传 |
+| Supabase Realtime | 采用（非关键路径） | 私有频道 Broadcast 推送评测批次进度 / 同步状态（`batchId`、`state`、`processed/total`）；只推计数状态，不推问题、答案、讲义原文；不承载问答流式输出；由 BFF 服务端以用户 JWT 订阅后转 SSE 给界面；`realtime.messages` 按 workspace + topic 写 RLS；不可用时降级轮询 / 手动刷新 |
+| Supabase Queues（pgmq） | 采用 | 评测批次与索引重建的持久队列（至少一次投递、可见性超时、归档）；NestJS `ExperimentModule` / `IndexModule` 为唯一消费者；批次记录与入队同事务；幂等键 `(batch_id, item_id)`；在线问答 / 同步写入不走队列；pgmq 相关 schema 不对 anon / authenticated 开放 |
+| Supabase Cron（pg_cron） | 采用 | 库内定时维护：过期业务 trace / 导出产物 / 幂等键清理、超时 `pendingIndex` 扫描、汇总刷新；不做业务评测调度、不隐式触发评测、不发外部 HTTP、不调模型 |
+| Supabase CLI | 采用（开发工具） | 本地栈（`supabase start`）、迁移（`migration new` / `db reset` 本地）、类型生成（`gen types`）；仅本地开发与迁移管理，不做 `db push` 类自动上线 / CD；迁移走 `supabase/migrations/` 只前进不回改 |
+| Supabase Logs / Advisors | 采用（开发 / 排障） | Dashboard Logs（API / Postgres / Auth / Storage / Realtime）+ Advisors（RLS 开启、索引、函数 `search_path` 建议）；不替代应用脱敏日志；严禁讲义正文 / 提示词 / 密钥出现在 SQL 与日志中 |
+| Edge Functions | **本期不采用** | 与 NestJS 主服务边界重叠（重复鉴权 / 密钥 / 确定性入口）；项目无入站 webhook 场景，定时与队列由 pg_cron / pgmq 覆盖；后续若出现真实 webhook 场景再由负责人指定后评估 |
+| PostgREST / Data API | **不向前端暴露** | 业务表不经 Data API 开放；NestJS 用 MikroORM 直连 Postgres 并调用函数 |
 
 ## 5. 主要数据流
 
-1. **本地导入解析（主进程）**：用户选择讲义 → 导入与文件服务（类型/哈希校验）→ 解析工作单元（pdfjs-dist / mammoth / officeparser）→ 结构树 + 规范化正文段落序列 → 本地工作区；扫描版 PDF/损坏文件明确报错。
-2. **人工校正与切分（主进程）**：结构树校正（层级 / 合并误判节点 / 删除页眉页脚）→ 校正记录 + 新结构树版本 → 共享确定性包 `DET-PKG` 切分引擎 → 文本片段（稳定编号、页码/字符区间、前后指针）→ 本地工作区；全程不依赖云端、不触网。
-3. **按需同步（仅开启时，`EGRESS-SYNC`）**：主进程同步协调器 → HTTPS → NestJS 接入层（JWT 校验 → Zod）→ `SyncModule`（幂等落元数据/结构树/正文段落/片段文本，状态 `pendingIndex`）→ `IndexModule`（确定性预分词生成 tsvector + BGE-M3 生成 1024 维向量，记录 embedding 模型版本与分词器版本，置 `ready`）→ Supabase → 回执回写本地同步状态。
-4. **检索问答**：渲染进程 → HTTPS 业务通路 → 接入层（JWT → Zod）→ `RetrievalModule`（可选查询改写 → 向量/全文召回 → RRF → 综合排序 → 可选重排 → top 5～8）→ `QaModule` 编排 → 模型适配层生成 → 结构化输出 Zod 校验 → 确定性定位校验（在线门控）→ 通过则返回带引用答案；不通过则重生成一次，仍不通过逐条删引用、删除后无任何通过项则整答降级为「讲义未覆盖」响应 → 问答记录、在线校验记录（定位校验结果 + outcome）与 trace 入库 → 返回带引用答案。在线问答不调用支持度初判/忠实度。
-5. **评测批次 / 实验**：`ExperimentModule` 校验所需讲义版本已同步且索引 `ready`（否则拒绝并返回 `HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY` 与缺失清单）→ 绑定评测集版本 + 配置快照 → 批量回放同一问答链路（服务端内调用 `QaModule` 同一入口）→ `EvaluationModule`（共享定位校验 + 模型支持度初判/忠实度写入评测批次校验记录 + 指标统计 + 错误归因）→ 评估结果/指标 → 报告；实验组织多个批次做对比/消融。
-6. **报告查询与导出**：渲染进程 → NestJS `ReportModule` 聚合查询与下钻 → ECharts 渲染；PNG/CSV 客户端导出，PDF 经受控 IPC 由主进程 `printToPDF` 另存。
-7. **鉴权**：统一 Bearer JWT；渲染进程 access token 短时有效、仅内存持有、经受控 IPC 按需获取；refresh 凭据只存主进程系统凭据库；401 经 IPC 请主进程刷新后重试一次；同步协调器复用同一会话凭据，不另设长期 API Key；服务端只认 JWT、不信任客户端自报 userId/workspaceId；CORS 仅桌面端应用源、仅 HTTPS；身份源（Supabase Auth 签发 vs NestJS 自签）与登录/刷新流程、workspace 成员/邀请留详细设计。
+1. **登录与会话**：BFF 服务端（`supabase-js` + `@supabase/ssr`，publishable key）对接 **Supabase Auth** 登录 / 刷新；Custom Access Token Hook 写入 workspace / role claims（来源限 `workspace_members` / `raw_app_meta_data`，不用 `user_metadata`）；BFF 转发业务请求时携带 Supabase JWT，NestJS 用 JWKS / getClaims 校验（secret key 仅服务端）。
+2. **本地导入与解析**：界面 → 受控 IPC → Electron 主进程 → `pdfjs-dist` / `mammoth` / `officeparser` → 本地工作区；**原始讲义留在本机**。
+3. **结构校正与切分**：在主进程内由确定性代码完成（结构树校正、按章节切分、稳定片段编号与定位），不触网、不调用模型。
+4. **按需同步（默认关闭）**：主进程经 **本机 BFF → HTTPS REST API（Supabase JWT）** 到 NestJS → MikroORM 写入 Supabase PostgreSQL；索引任务经 Supabase Queues（pgmq）异步执行（确定性预分词 tsvector + BGE-M3 向量），进度与同步状态经 Realtime 推送（BFF 服务端订阅私有频道后转 SSE 给界面）；**原始讲义文件不上传**。
+5. **检索问答**：BFF → HTTPS REST API → NestJS + Zod → 经 RPC 做向量（HNSW）与全文（GIN）候选召回 → **RRF 融合、章节邻近排序与引用定位校验在 TS 确定性包完成** → LangChain.js 调用 BGE-M3 向量化与 DeepSeek 生成 → 返回带引用回答。
+6. **评测批次**：NestJS 创建批次并经 Supabase Queues（pgmq）入队、worker 消费（可断点续跑 / 重试）；确定性定位校验与 sum / count 聚合 + 模型支持度判定（LangChain.js → DeepSeek）；进度经 Realtime 推送；Cron 只做定时维护（过期产物 / 临时数据 / 过期队列清理、汇总刷新），不隐式触发评测。
+7. **报告与导出**：NestJS 经只读聚合 / RPC 查询 → 界面 ECharts 渲染 → 导出；导出产物由服务端上传 Supabase Storage 私有桶（RLS + 短时签名 URL，含引文先脱敏，**不存原始讲义**），也可本地另存。
+8. **可观测与安全**：Supabase Logs（API / Postgres / Auth）与 Advisors（RLS、索引、search_path 建议）用于排障与安全检查；应用日志保持脱敏（不含讲义正文、提示词、密钥）。
 
 ## 6. 横切：可观测性与可验证不变量（图注）
 
@@ -273,7 +213,7 @@ flowchart LR
 
 **校验记录粒度**：回答 1—1 校验记录（内含逐条结论—引用对明细；若详细设计拆明细表，则为校验记录 1 份主记录 + 1—N 校验明细）。在线校验记录 = 定位校验结果 + outcome（含重生成记录，不调用模型做支持度初判/忠实度）；评测批次校验记录 = 定位校验结果 + 支持度初判/忠实度结果 + 错误类型 + outcome。
 
-**日志 vs 业务 trace**：运行日志只记脱敏元数据（requestId、userId、route、status、latency、错误码）；业务 trace（配置快照 id、检索候选、生成结果、校验结果、重生成标记、outcome、批次 id）入 Supabase 可回放（受 RLS 约束），不写入日志文件。
+**日志 vs 业务 trace**：运行日志只记脱敏元数据（requestId、userId、route、status、latency、错误码）；业务 trace（配置快照 id、检索候选、生成结果、校验结果、重生成标记、outcome、批次 id）入 Supabase 可回放（受 RLS 约束），不写入日志文件。Supabase Logs / Advisors 仅用于排障与安全检查，不替代应用脱敏日志。
 
 **可验证不变量**：
 
@@ -283,15 +223,26 @@ flowchart LR
 4. 同步关闭/离线：本地解析/校正/切分/片段检查链路不触网；同步协调器在开关关闭时不发起任何同步请求；问答/评测入口禁用且不发请求。同步开启但讲义未同步/索引未 ready：问答不可用并提示 `HANDOUT_NOT_SYNCED` / `INDEX_NOT_READY`，不静默跳过；评测批次创建被拒绝并返回缺失清单。
 5. 模型不可用/超时/限流：返回统一错误码，不产生无依据引用，不落库半成品答案；在线问答不因支持度初判/忠实度调用失败而受影响（在线不调用该模型环节）。
 6. 日志与审计：无 Authorization、API Key、连接串、讲义原文与模型原始响应全文；校验失败时的提示词/片段只记引用编号或哈希。
-7. RLS：非授权身份跨 workspace 读取 0 行；每张租户表启用 RLS；无 claims 连接查不到任何行。
+7. RLS 与身份边界：非授权身份跨 workspace 读取 0 行；每张租户表启用 RLS；无 claims 连接查不到任何行；渲染进程不直连任何 Supabase 服务（数据库、Storage、Auth、Realtime 均由 BFF 服务端或 NestJS 对接）；secret key 仅服务端；`anon` / `authenticated` 无法访问 pgmq schema，也不经 PostgREST / Data API 暴露业务表。
 8. 评测批次绑定 `datasetVersion + configSnapshotId`；报告含样本量、均值、置信区间、失败案例。
 
-## 7. 工程与交付层（底栏 / 图注，不占架构主层）
+## 7. 工程与交付层（贯穿各层，不占架构主层）
 
-- 全栈 TypeScript；Turborepo 管理 monorepo；`packages/contracts`（Zod schema 与类型单一事实来源：API 入参、模型结构化输出、数据集导入、IPC 入出参、启动期配置共用；统一错误/降级码枚举并入其中）；共享确定性包 `DET-PKG`（结构感知切分 + 固定长度基线切分 + 定位校验 + 指标统计/错误归因等离线可用确定性能力，桌面主进程与服务端确定性核心复用同一实现）；electron-builder 桌面打包。
-- 服务端云端部署（不做本地 sidecar）；NestJS + Zod。
+- **语言与运行时**：全栈 TypeScript；Node.js 26（按 `.nvmrc`）；pnpm 包管理；Turborepo 管理 monorepo。
+- **质量与测试**：oxc 工具链——`oxlint`（Lint）+ `oxfmt`（Format）；Vitest（单元 / 集成测试）+ Playwright（E2E）；GitHub Actions CI（lint / format / typecheck / test / build）。
+- **打包与平台工具**：Electron Forge 桌面应用打包；Supabase CLI（本地开发栈 / 迁移 / 类型生成，不做自动上线）；Supabase Logs & Advisors（排障与安全检查）。
+- **共享包**：`packages/contracts`（`@handout/contracts`，Zod schema 与类型单一事实来源：API 入参、模型结构化输出、数据集导入、IPC 入出参、启动期配置共用；统一错误/降级码枚举并入其中）；共享确定性包 `packages/deterministic`（`@handout/deterministic`，DET-PKG：结构感知切分 + 固定长度基线切分 + 定位校验 + 融合/指标统计/错误归因等离线可用确定性能力，桌面主进程与服务端确定性核心、评测链路复用同一实现）。
+- **部署口径**：不做部署 / CD，不画部署形态；NestJS + Supabase 为云端服务（NestJS 云端部署、无本地 sidecar）；本机 Next.js BFF 随 Electron 运行、不单独部署。
 
 ## 8. 关联记录
 
-- 技术栈相关议题：Q-04（向量化/重排位置）、Q-05（索引构建）、Q-07（批次执行位置）、Q-08（RLS 生效方式）、Q-09（客户端云端访问与鉴权）、Q-10（NestJS 部署形态）、Q-11（同步对象范围）、Q-12（服务端模块划分）、Q-13（全文检索分词）、Q-14（支持度判定）、Q-15（未覆盖归类）、Q-16（删引用与无召回）、Q-17（角色与隔离粒度）、Q-19（术语）、Q-20（模型环节范围）、Q-21（客户端承载与出网）、Q-22（解析与切分归属）、Q-23（健康检查与可观测）、Q-25（批次创建前校验）、Q-26（工程与交付层与共享确定性包）、Q-27（同步开关语义限定与第二出域点）、Q-28（在线门控确定性边界与检索排序分层）。
-- 留待详细设计：见 `deferred-design.md`。
+- 业务架构图与可读版重做：Q-29（Supabase 服务采用范围与边界）、Q-30（可读版架构图与 FOMA-14 技术栈口径定稿）；业务侧 Q-01～Q-28 仍有效。
+- 技术栈相关议题：Q-04（向量化/重排位置）、Q-05（索引构建）、Q-07（批次执行位置）、Q-08（RLS 生效方式）、Q-09（客户端云端访问与鉴权口径）、Q-10（NestJS 部署形态）、Q-11（同步对象范围）、Q-12（服务端模块划分）、Q-13（全文检索分词）、Q-14（支持度判定）、Q-15（未覆盖归类）、Q-16（删引用与无召回）、Q-17（角色与隔离粒度）、Q-19（术语）、Q-20（模型环节范围）、Q-21（客户端承载与出网）、Q-22（解析与切分归属）、Q-23（健康检查与可观测）、Q-25（批次创建前校验）、Q-26（工程与交付层与共享确定性包）、Q-27（同步开关语义限定与第二出域点）、Q-28（在线门控确定性边界与检索排序分层）。
+- 留待详细设计：见 `deferred-design.md`（含 DD-32 Supabase 新采用服务的详细设计）。
+
+## 9. 修订记录
+
+| 版本 | 日期 | 修订人 | 内容 | 来源 |
+|---|---|---|---|---|
+| v1.0 / v1.1 | 2027-01-01 | 小花颜（定稿）；OpenSpec 负责人 / 架构师 | 骨架版技术栈架构图（信任域 A/B、DET-PKG、出域点、问答状态机子图、可验证不变量）与图源复核修正 | FOMA-9 / `foma-9-review-fix` |
+| v2.0 | 2027-01-01 | 架构师（绘制）；小花颜（首领，归档）；项目负责人（口径确认） | 可读版重做：六层全栈（每层「负责什么 + 用什么技术」）+ Supabase 云服务清单；Next.js BFF 随 Electron 本地运行、界面 + 主进程统一经 BFF → HTTPS REST API → NestJS；认证改 Supabase Auth（取代自研 Bearer JWT / access token 仅内存 / refresh 仅主进程）；后端补 MikroORM；桌面打包改 Electron Forge；Node 26；oxlint + oxfmt；Supabase 服务清单（Auth + Custom Access Token Hook、Vault、RPC、Storage、Realtime、pgmq + pg_cron、Logs / Advisors、CLI；Edge Functions 本期不采用；不暴露 PostgREST / Data API）；状态机子图保留为图 4-2a | FOMA-14；负责人口径（经 Mika 12:19 / 12:21 转达 + Q1–Q3 答复）；首领 12:32 Supabase 汇总裁定 |
