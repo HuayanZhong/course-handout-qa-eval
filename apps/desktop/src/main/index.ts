@@ -45,15 +45,28 @@ export function createMainWindow(): BrowserWindow {
   return mainWindow;
 }
 
+let mainWindow: BrowserWindow | null = null;
+
+function openMainWindow(): BrowserWindow {
+  const window = createMainWindow();
+  mainWindow = window;
+  window.on("closed", () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+  });
+  return window;
+}
+
 function bootstrap(): void {
   void app.whenReady().then(() => {
     applyContentSecurityPolicy();
-    registerIpcHandlers();
-    createMainWindow();
+    registerIpcHandlers(() => mainWindow);
+    openMainWindow();
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
-        createMainWindow();
+        openMainWindow();
       }
     });
   });
