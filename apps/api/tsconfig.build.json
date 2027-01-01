@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "moduleResolution": "NodeNext",
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": true,
+    "types": ["node"],
+    "paths": {
+      "@handout/contracts": ["../../packages/contracts/dist/index.d.ts"],
+      "@handout/contracts/ipc": ["../../packages/contracts/dist/ipc/index.d.ts"],
+      "@handout/deterministic": ["../../packages/deterministic/dist/index.d.ts"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["test", "**/*.spec.ts"]
+}
