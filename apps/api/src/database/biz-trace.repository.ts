@@ -9,11 +9,13 @@ import {
 
 import type { RlsTransaction, RowData } from "./rls-transaction";
 import {
+  mapFirstRow,
   readJson,
   readNullableNumber,
   readNullableString,
   readString,
   readTimestamp,
+  requireInsertedRow,
 } from "./row-mapping";
 
 function mapBizTraceRow(row: RowData): BizTrace {
@@ -62,11 +64,7 @@ export class BizTraceRepository {
         JSON.stringify(trace.payload),
       ],
     );
-    const row = result.rows[0];
-    if (!row) {
-      throw new Error("biz_trace insert returned no row");
-    }
-    return mapBizTraceRow(row);
+    return mapBizTraceRow(requireInsertedRow(result.rows, "biz_trace"));
   }
 
   async findByRequestId(
@@ -80,7 +78,6 @@ export class BizTraceRepository {
        limit 1`,
       [workspaceId, requestId],
     );
-    const row = result.rows[0];
-    return row ? mapBizTraceRow(row) : null;
+    return mapFirstRow(result.rows, mapBizTraceRow);
   }
 }

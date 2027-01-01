@@ -1,14 +1,13 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from "@nestjs/common";
 
-import { errorResponseSchema } from "@handout/contracts";
+import { ERROR_CODE_HTTP_STATUS, errorResponseSchema } from "@handout/contracts";
 
 import { writeAccessLog } from "./access-log";
 import { mapExceptionToError } from "./error-mapping";
-import { getRequestId } from "./request-context";
+import { asRequestObject, getRequestId } from "./request-context";
 
-interface HttpResponseLike {
-  status(statusCode: number): HttpResponseLike;
-  json(body: unknown): unknown;
+interface ErrorResponseLike {
+  status(statusCode: number): { json(body: unknown): unknown };
 }
 
 /**
@@ -23,9 +22,8 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
-    const rawRequest: unknown = http.getRequest();
-    const request: object = typeof rawRequest === "object" && rawRequest !== null ? rawRequest : {};
-    const response = http.getResponse<HttpResponseLike>();
+    const request = asRequestObject(http.getRequest());
+    const response = http.getResponse<ErrorResponseLike>();
 
     const mapped = mapExceptionToError(exception);
     const body = errorResponseSchema.parse({
@@ -36,7 +34,7 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
 
     writeAccessLog(this.logger, {
       request,
-      status: mapped.status,
+      status: ERROR_CODE_HTTP_STATUS[mapped.code],
       errorCode: mapped.code,
     });
 
@@ -44,6 +42,6 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
       this.logger.error(JSON.stringify({ requestId: body.requestId, errorCode: mapped.code }));
     }
 
-    response.status(mapped.status).json(body);
+    response.status(ERROR_CODE_HTTP_STATUS[mapped.code]).json(body);
   }
 }

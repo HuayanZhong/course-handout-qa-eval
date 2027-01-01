@@ -69,14 +69,13 @@ describe("PgRlsTransactionRunner", () => {
     expect(result).toEqual({ result: 1 });
     expect(poolFactory).toHaveBeenCalledTimes(1);
     expect(fake.calls.map((call) => call.text)).toEqual([
-      "begin",
-      "set local role authenticated",
+      "begin; set local role authenticated",
       "select set_config('request.jwt.claims', $1, true)",
       "select 1",
       "commit",
     ]);
-    expect(fake.calls[2]?.values).toEqual([JSON.stringify(CONTEXT.claims)]);
-    expect(fake.calls[3]?.values).toEqual([99]);
+    expect(fake.calls[1]?.values).toEqual([JSON.stringify(CONTEXT.claims)]);
+    expect(fake.calls[2]?.values).toEqual([99]);
     expect(fake.release).toHaveBeenCalledTimes(1);
   });
 
@@ -91,8 +90,7 @@ describe("PgRlsTransactionRunner", () => {
     ).rejects.toThrow("business failure");
 
     expect(fake.calls.map((call) => call.text)).toEqual([
-      "begin",
-      "set local role authenticated",
+      "begin; set local role authenticated",
       "select set_config('request.jwt.claims', $1, true)",
       "rollback",
     ]);
@@ -122,6 +120,37 @@ describe("PgRlsTransactionRunner", () => {
 
     await runner.onModuleDestroy();
     expect(end).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PgRlsTransactionRunner claims scoping", () => {
+  it("narrows workspace_ids claim to the request-selected workspace", async () => {
+    const fake = createFakeClient();
+    const { runner } = createRunner(fake.client);
+    const multiWorkspaceContext: RequestContext = {
+      ...CONTEXT,
+      workspaceId: "aaaaaaaa-0000-4000-8000-000000000001",
+      workspaceIds: [
+        "aaaaaaaa-0000-4000-8000-000000000001",
+        "bbbbbbbb-0000-4000-8000-000000000002",
+      ],
+      claims: {
+        sub: CONTEXT.userId,
+        workspace_ids: [
+          "aaaaaaaa-0000-4000-8000-000000000001",
+          "bbbbbbbb-0000-4000-8000-000000000002",
+        ],
+        role: "authenticated",
+      },
+    };
+
+    await runner.run(multiWorkspaceContext, async () => undefined);
+
+    const rawClaims = fake.calls[1]?.values?.[0];
+    expect(typeof rawClaims).toBe("string");
+    const parsed = JSON.parse(String(rawClaims)) as Record<string, unknown>;
+    expect(parsed.workspace_ids).toEqual(["aaaaaaaa-0000-4000-8000-000000000001"]);
+    expect(parsed.sub).toBe(CONTEXT.userId);
   });
 });
 

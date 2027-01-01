@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 
 import type { RlsTransaction, RowData } from "./rls-transaction";
+import { readNumber, readString } from "./row-mapping";
 
 export interface RetrievalMatch {
   chunkId: string;
@@ -41,18 +42,15 @@ function formatVectorLiteral(values: readonly number[]): string {
 
 function parseMatches(rows: RowData[]): RetrievalMatch[] {
   return rows.map((row) => {
-    const chunkId = row.chunk_id;
-    const rank = row.rank;
-    const score = row.score;
-    if (typeof chunkId !== "string" || chunkId.length === 0) {
+    const chunkId = readString(row, "chunk_id");
+    if (chunkId.length === 0) {
       throw new Error('Unexpected RPC result column "chunk_id"');
     }
-    if (typeof rank !== "number" || !Number.isInteger(rank) || rank < 1) {
+    const rank = readNumber(row, "rank");
+    if (!Number.isInteger(rank) || rank < 1) {
       throw new Error('Unexpected RPC result column "rank"');
     }
-    if (typeof score !== "number" || !Number.isFinite(score)) {
-      throw new Error('Unexpected RPC result column "score"');
-    }
+    const score = readNumber(row, "score");
     return { chunkId, rank, score };
   });
 }

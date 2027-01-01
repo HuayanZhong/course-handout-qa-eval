@@ -5,6 +5,7 @@ import { BizTraceRepository } from "../../src/database/biz-trace.repository";
 import { QaPersistenceService } from "../../src/database/qa-persistence.service";
 import { QaRecordRepository } from "../../src/database/qa-record.repository";
 import type {
+  RlsContext,
   RlsTransaction,
   RlsTransactionRunner,
   RowData,
@@ -99,7 +100,7 @@ function traceRow(): RowData {
 function createHarness(options?: { lookupEmpty?: boolean }) {
   const calls: { text: string; values: readonly unknown[] | undefined }[] = [];
   let runs = 0;
-  let lastContext: RequestContext | undefined;
+  let lastContext: RlsContext | undefined;
   const tx: RlsTransaction = {
     query: async (text, values) => {
       calls.push({ text, values });

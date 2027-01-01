@@ -1,14 +1,15 @@
 import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
 
-import type { RequestContext } from "../access/request-context";
 import { PG_POOL_FACTORY, type PgPoolFactory, type PgPoolLike } from "./pg-pool";
-import type { RlsTransaction, RlsTransactionRunner } from "./rls-transaction";
+import type { RlsContext, RlsTransaction, RlsTransactionRunner } from "./rls-transaction";
 
 /**
  * PostgreSQL 请求级 RLS 事务上下文（Q-08 方案 C）：
  * - 每请求事务 `BEGIN` 后 `SET LOCAL role authenticated`；
  * - 以 `set_config('request.jwt.claims', <已验证 claims JSON>, true)` 注入请求级 claims
  *   （仅事务内生效，仅传已验证 JWT payload，不传原始 token）；
+ * - claims 的 `workspace_ids` 在边界收敛为本次选定的单个 `workspaceId`，使 RLS 按选中
+ *   workspace 强制隔离（多 workspace 身份不会在本次请求内读到他选 workspace 行）；
  * - 仓储查询同时显式带 `workspace_id = ctx.workspaceId` 过滤（纵深防御）。
  */
 @Injectable()
@@ -24,13 +25,13 @@ export class PgRlsTransactionRunner implements RlsTransactionRunner, OnModuleDes
     return this.pool;
   }
 
-  async run<T>(ctx: RequestContext, work: (tx: RlsTransaction) => Promise<T>): Promise<T> {
+  async run<T>(ctx: RlsContext, work: (tx: RlsTransaction) => Promise<T>): Promise<T> {
     const client = await this.getPool().connect();
+    const scopedClaims = { ...ctx.claims, workspace_ids: [ctx.workspaceId] };
     try {
-      await client.query("begin");
-      await client.query("set local role authenticated");
+      await client.query("begin; set local role authenticated");
       await client.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify(ctx.claims),
+        JSON.stringify(scopedClaims),
       ]);
       const tx: RlsTransaction = {
         query: async (text, values) => {
@@ -38,7 +39,6 @@ export class PgRlsTransactionRunner implements RlsTransactionRunner, OnModuleDes
           return { rows: result.rows, rowCount: result.rowCount };
         },
       };
-
       const result = await work(tx);
       await client.query("commit");
       return result;

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { z } from "zod";
+
 import { ApiError } from "./api-error";
 
 /** 请求级身份上下文（由 Supabase JWT 守卫产出；不信任客户端自报身份）。 */
@@ -25,6 +27,10 @@ export interface HttpRequestLike {
   headers?: Record<string, string | string[] | undefined>;
   route?: { path?: string };
   path?: string;
+}
+
+export interface HttpResponseLike {
+  statusCode?: number;
 }
 
 const stateByRequest = new WeakMap<object, RequestState>();
@@ -56,10 +62,14 @@ export function getRequestContext(request: object): RequestContext | undefined {
   return stateByRequest.get(request)?.context;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function asRequestObject(value: unknown): object {
+  return typeof value === "object" && value !== null ? value : {};
+}
+
+const uuidSchema = z.string().uuid();
 
 function isUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID_PATTERN.test(value);
+  return uuidSchema.safeParse(value).success;
 }
 
 export function readSingleHeader(value: string | string[] | undefined): string | undefined {
@@ -90,15 +100,14 @@ export function resolveRequestContext(
   if (!Array.isArray(rawWorkspaceIds)) {
     throw new ApiError("FORBIDDEN");
   }
-  const workspaceIds: string[] = [];
+  const workspaceIdSet = new Set<string>();
   for (const value of rawWorkspaceIds) {
     if (!isUuid(value)) {
       throw new ApiError("FORBIDDEN");
     }
-    if (!workspaceIds.includes(value)) {
-      workspaceIds.push(value);
-    }
+    workspaceIdSet.add(value);
   }
+  const workspaceIds = [...workspaceIdSet];
   if (workspaceIds.length === 0) {
     throw new ApiError("FORBIDDEN");
   }
@@ -106,7 +115,7 @@ export function resolveRequestContext(
   let workspaceId: string | undefined;
   if (workspaceHeader !== undefined) {
     const requested = workspaceHeader.trim();
-    if (!isUuid(requested) || !workspaceIds.includes(requested)) {
+    if (!isUuid(requested) || !workspaceIdSet.has(requested)) {
       throw new ApiError("FORBIDDEN");
     }
     workspaceId = requested;
@@ -114,7 +123,7 @@ export function resolveRequestContext(
     workspaceId = workspaceIds[0];
   } else {
     const primary = claims.primary_workspace_id;
-    if (isUuid(primary) && workspaceIds.includes(primary)) {
+    if (isUuid(primary) && workspaceIdSet.has(primary)) {
       workspaceId = primary;
     }
   }
@@ -122,16 +131,16 @@ export function resolveRequestContext(
     throw new ApiError("FORBIDDEN");
   }
 
-  const roles: string[] = [];
+  const roleSet = new Set<string>();
   const rawRoles = claims.roles;
   if (Array.isArray(rawRoles)) {
     for (const role of rawRoles) {
-      if (typeof role === "string" && role.length > 0 && !roles.includes(role)) {
-        roles.push(role);
+      if (typeof role === "string" && role.length > 0) {
+        roleSet.add(role);
       }
     }
   } else if (typeof claims.role === "string" && claims.role.length > 0) {
-    roles.push(claims.role);
+    roleSet.add(claims.role);
   }
 
   return {
@@ -139,7 +148,7 @@ export function resolveRequestContext(
     userId,
     workspaceId,
     workspaceIds,
-    roles,
+    roles: [...roleSet],
     claims,
   };
 }

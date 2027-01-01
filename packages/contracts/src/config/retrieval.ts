@@ -29,33 +29,20 @@ export const retrievalConfigSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (value.vectorCandidateLimit < value.topK) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["vectorCandidateLimit"],
-        message: "vectorCandidateLimit 必须 >= topK",
-      });
-    }
-    if (value.ftsCandidateLimit < value.topK) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["ftsCandidateLimit"],
-        message: "ftsCandidateLimit 必须 >= topK",
-      });
-    }
-    if (value.fusionTopN < value.topK) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["fusionTopN"],
-        message: "fusionTopN 必须 >= topK",
-      });
-    }
-    if (value.rerankTopN < value.topK) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["rerankTopN"],
-        message: "rerankTopN 必须 >= topK",
-      });
+    const candidateLimits = [
+      "vectorCandidateLimit",
+      "ftsCandidateLimit",
+      "fusionTopN",
+      "rerankTopN",
+    ] as const;
+    for (const key of candidateLimits) {
+      if (value[key] < value.topK) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: `${key} 必须 >= topK`,
+        });
+      }
     }
     if (Math.abs(value.compositeAlpha + value.compositeBeta - 1) > COMPOSITE_WEIGHT_EPSILON) {
       ctx.addIssue({

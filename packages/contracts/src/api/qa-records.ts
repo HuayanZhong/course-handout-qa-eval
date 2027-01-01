@@ -2,15 +2,20 @@ import { z } from "zod";
 
 import { citationFailureReasonSchema, errorCodeSchema } from "../errors/error-codes.ts";
 import { outcomeSchema } from "../errors/outcome.ts";
-import { qaCitationSchema, qaDroppedSummaryItemSchema } from "./qa.ts";
+import {
+  addAnswerCitationIssues,
+  addGenerationCountIssues,
+  generationCallCountSchema,
+  qaCitationSchema,
+  qaDroppedSummaryItemSchema,
+  regeneratedCountSchema,
+} from "./qa.ts";
 
 const finiteNumberSchema = z.number().refine(Number.isFinite, {
   message: "必须是有限数值",
 });
 
 const attemptSchema = z.union([z.literal(1), z.literal(2)]);
-const regeneratedCountSchema = z.union([z.literal(0), z.literal(1)]);
-const generationCallCountSchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 const timestampSchema = z.string().min(1);
 
 export const qaRecordSourceSchema = z.enum(["online", "replay"]);
@@ -27,70 +32,6 @@ export const qaRetrievalResultItemSchema = z
     compositeScore: finiteNumberSchema.optional(),
   })
   .strict();
-
-type OutcomeValue = z.infer<typeof outcomeSchema>;
-type CountsValue = {
-  outcome: OutcomeValue;
-  answer: string | null;
-  citations: readonly unknown[];
-  regeneratedCount: 0 | 1;
-  generationCallCount: 0 | 1 | 2;
-};
-
-function checkOutcomeConsistency(value: CountsValue, ctx: z.RefinementCtx): void {
-  if ((value.outcome === "no_retrieval") !== (value.generationCallCount === 0)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["generationCallCount"],
-      message: "generationCallCount=0 当且仅当 outcome=no_retrieval",
-    });
-  }
-  if ((value.regeneratedCount === 1) !== (value.generationCallCount === 2)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["regeneratedCount"],
-      message: "regeneratedCount=1 当且仅当 generationCallCount=2",
-    });
-  }
-  if (value.outcome === "citation_check_failed" && value.regeneratedCount !== 1) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["regeneratedCount"],
-      message: "outcome=citation_check_failed 时 regeneratedCount 必须为 1",
-    });
-  }
-  if (value.outcome === "answered") {
-    if (value.answer === null || value.answer.trim().length === 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["answer"],
-        message: "outcome=answered 时 answer 必须非空",
-      });
-    }
-    if (value.citations.length === 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["citations"],
-        message: "outcome=answered 时 citations 至少 1 条",
-      });
-    }
-    return;
-  }
-  if (value.answer !== null) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["answer"],
-      message: `outcome=${value.outcome} 时 answer 必须为 null`,
-    });
-  }
-  if (value.citations.length !== 0) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["citations"],
-      message: `outcome=${value.outcome} 时 citations 必须为空`,
-    });
-  }
-}
 
 const qaRecordFields = {
   workspaceId: z.string().uuid(),
@@ -114,7 +55,8 @@ export const qaRecordCreateSchema = z
   .object(qaRecordFields)
   .strict()
   .superRefine((value, ctx) => {
-    checkOutcomeConsistency(value, ctx);
+    addGenerationCountIssues(value, ctx);
+    addAnswerCitationIssues(value, ctx);
   });
 
 /** `qa_record` 行 schema（camelCase 映射 DB snake_case）。 */
@@ -126,7 +68,8 @@ export const qaRecordSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    checkOutcomeConsistency(value, ctx);
+    addGenerationCountIssues(value, ctx);
+    addAnswerCitationIssues(value, ctx);
   });
 
 export const schemaCheckIssueSchema = z
@@ -159,31 +102,22 @@ export const validationCitationCheckSchema = z
   })
   .strict();
 
-function checkValidationConsistency(
-  value: {
-    outcome: OutcomeValue;
-    regeneratedCount: 0 | 1;
-    generationCallCount: 0 | 1 | 2;
-    schemaChecks: readonly unknown[];
-    citationChecks: readonly unknown[];
-    droppedItems: readonly unknown[];
-  },
+const validationRecordFields = {
+  workspaceId: z.string().uuid(),
+  qaRecordId: z.string().uuid(),
+  outcome: outcomeSchema,
+  regeneratedCount: regeneratedCountSchema,
+  generationCallCount: generationCallCountSchema,
+  schemaChecks: z.array(validationSchemaCheckSchema),
+  citationChecks: z.array(validationCitationCheckSchema),
+  droppedItems: z.array(qaDroppedSummaryItemSchema),
+};
+
+function addValidationRecordIssues(
+  value: z.infer<z.ZodObject<typeof validationRecordFields>>,
   ctx: z.RefinementCtx,
 ): void {
-  if ((value.outcome === "no_retrieval") !== (value.generationCallCount === 0)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["generationCallCount"],
-      message: "generationCallCount=0 当且仅当 outcome=no_retrieval",
-    });
-  }
-  if ((value.regeneratedCount === 1) !== (value.generationCallCount === 2)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["regeneratedCount"],
-      message: "regeneratedCount=1 当且仅当 generationCallCount=2",
-    });
-  }
+  addGenerationCountIssues(value, ctx);
   if (value.schemaChecks.length !== value.generationCallCount) {
     ctx.addIssue({
       code: "custom",
@@ -209,23 +143,12 @@ function checkValidationConsistency(
   }
 }
 
-const validationRecordFields = {
-  workspaceId: z.string().uuid(),
-  qaRecordId: z.string().uuid(),
-  outcome: outcomeSchema,
-  regeneratedCount: regeneratedCountSchema,
-  generationCallCount: generationCallCountSchema,
-  schemaChecks: z.array(validationSchemaCheckSchema),
-  citationChecks: z.array(validationCitationCheckSchema),
-  droppedItems: z.array(qaDroppedSummaryItemSchema),
-};
-
 /** 写入 `validation_record` 的入参（与 `qa_record` 1—1 同事务写入）。 */
 export const validationRecordCreateSchema = z
   .object(validationRecordFields)
   .strict()
   .superRefine((value, ctx) => {
-    checkValidationConsistency(value, ctx);
+    addValidationRecordIssues(value, ctx);
   });
 
 export const validationRecordSchema = z
@@ -236,7 +159,7 @@ export const validationRecordSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    checkValidationConsistency(value, ctx);
+    addValidationRecordIssues(value, ctx);
   });
 
 const bizTraceFields = {

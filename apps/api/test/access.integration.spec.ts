@@ -12,7 +12,7 @@ import {
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { errorResponseSchema } from "@handout/contracts";
@@ -148,11 +148,6 @@ describe("access layer integration", () => {
   });
 
   beforeEach(() => {
-    verifiedTokens.length = 0;
-    capturedLogs.length = 0;
-  });
-
-  afterEach(() => {
     verifiedTokens.length = 0;
     capturedLogs.length = 0;
   });

@@ -9,12 +9,17 @@ import type {
   ValidationRecordCreate,
 } from "@handout/contracts";
 
-import type { RequestContext } from "../access/request-context";
 import { BizTraceRepository } from "./biz-trace.repository";
 import { QaRecordRepository } from "./qa-record.repository";
-import type { RlsTransactionRunner } from "./rls-transaction";
+import type { RlsContext, RlsTransactionRunner } from "./rls-transaction";
 import { RLS_TRANSACTION_RUNNER } from "./rls-transaction";
 import { ValidationRecordRepository } from "./validation-record.repository";
+
+/** 问答持久化所需的最小请求上下文（`RequestContext` 结构兼容，不反向依赖接入层）。 */
+export interface QaPersistenceContext extends RlsContext {
+  requestId: string;
+  userId: string;
+}
 
 export type QaOutcomeQaRecordInput = Omit<QaRecordCreate, "workspaceId" | "requestId" | "userId">;
 export type QaOutcomeValidationInput = Omit<ValidationRecordCreate, "workspaceId" | "qaRecordId">;
@@ -22,7 +27,7 @@ export type QaOutcomeTraceInput = Omit<
   BizTraceCreate,
   "workspaceId" | "requestId" | "userId" | "qaRecordId"
 >;
-export type FailureTraceInput = QaOutcomeTraceInput & { userId?: string | null };
+export type FailureTraceInput = QaOutcomeTraceInput;
 
 export interface SaveQaOutcomeInput {
   qaRecord: QaOutcomeQaRecordInput;
@@ -60,7 +65,7 @@ export class QaPersistenceService {
     private readonly traces: BizTraceRepository,
   ) {}
 
-  async saveOutcome(ctx: RequestContext, input: SaveQaOutcomeInput): Promise<SavedQaOutcome> {
+  async saveOutcome(ctx: QaPersistenceContext, input: SaveQaOutcomeInput): Promise<SavedQaOutcome> {
     return this.runner.run(ctx, async (tx) => {
       const qaRecord = await this.qaRecords.insert(tx, {
         ...input.qaRecord,
@@ -84,19 +89,19 @@ export class QaPersistenceService {
     });
   }
 
-  async saveFailureTrace(ctx: RequestContext, input: FailureTraceInput): Promise<BizTrace> {
+  async saveFailureTrace(ctx: QaPersistenceContext, input: FailureTraceInput): Promise<BizTrace> {
     return this.runner.run(ctx, async (tx) =>
       this.traces.insert(tx, {
         ...input,
         workspaceId: ctx.workspaceId,
         requestId: ctx.requestId,
-        userId: input.userId === undefined ? ctx.userId : input.userId,
+        userId: ctx.userId,
         qaRecordId: null,
       }),
     );
   }
 
-  async findByRequestId(ctx: RequestContext, requestId: string): Promise<QaOutcomeLookup> {
+  async findByRequestId(ctx: QaPersistenceContext, requestId: string): Promise<QaOutcomeLookup> {
     return this.runner.run(ctx, async (tx) => {
       const qaRecord = await this.qaRecords.findByRequestId(tx, ctx.workspaceId, requestId);
       const validationRecord =

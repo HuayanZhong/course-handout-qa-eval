@@ -8,7 +8,15 @@ import {
 } from "@handout/contracts";
 
 import type { RlsTransaction, RowData } from "./rls-transaction";
-import { readJson, readNullableString, readNumber, readString, readTimestamp } from "./row-mapping";
+import {
+  mapFirstRow,
+  readJson,
+  readNullableString,
+  readNumber,
+  readString,
+  readTimestamp,
+  requireInsertedRow,
+} from "./row-mapping";
 
 function mapQaRecordRow(row: RowData): QaRecord {
   return qaRecordSchema.parse({
@@ -71,11 +79,7 @@ export class QaRecordRepository {
         record.generationCallCount,
       ],
     );
-    const row = result.rows[0];
-    if (!row) {
-      throw new Error("qa_record insert returned no row");
-    }
-    return mapQaRecordRow(row);
+    return mapQaRecordRow(requireInsertedRow(result.rows, "qa_record"));
   }
 
   async findByRequestId(
@@ -89,7 +93,6 @@ export class QaRecordRepository {
        limit 1`,
       [workspaceId, requestId],
     );
-    const row = result.rows[0];
-    return row ? mapQaRecordRow(row) : null;
+    return mapFirstRow(result.rows, mapQaRecordRow);
   }
 }

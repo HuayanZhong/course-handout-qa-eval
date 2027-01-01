@@ -8,7 +8,14 @@ import {
 } from "@handout/contracts";
 
 import type { RlsTransaction, RowData } from "./rls-transaction";
-import { readJson, readNumber, readString, readTimestamp } from "./row-mapping";
+import {
+  mapFirstRow,
+  readJson,
+  readNumber,
+  readString,
+  readTimestamp,
+  requireInsertedRow,
+} from "./row-mapping";
 
 function mapValidationRecordRow(row: RowData): ValidationRecord {
   return validationRecordSchema.parse({
@@ -53,11 +60,7 @@ export class ValidationRecordRepository {
         JSON.stringify(record.droppedItems),
       ],
     );
-    const row = result.rows[0];
-    if (!row) {
-      throw new Error("validation_record insert returned no row");
-    }
-    return mapValidationRecordRow(row);
+    return mapValidationRecordRow(requireInsertedRow(result.rows, "validation_record"));
   }
 
   async findByQaRecordId(
@@ -71,7 +74,6 @@ export class ValidationRecordRepository {
        limit 1`,
       [workspaceId, qaRecordId],
     );
-    const row = result.rows[0];
-    return row ? mapValidationRecordRow(row) : null;
+    return mapFirstRow(result.rows, mapValidationRecordRow);
   }
 }
