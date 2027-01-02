@@ -1,9 +1,9 @@
 import type { RequestContext } from "../../access/request-context";
 import type {
   FailureTraceInput,
-  QaOutcomeQaRecordInput,
-  QaOutcomeTraceInput,
-  QaOutcomeValidationInput,
+  QaPersistenceContext,
+  SaveQaOutcomeInput,
+  SavedQaOutcome,
 } from "../../database/qa-persistence.service";
 
 /**
@@ -14,15 +14,8 @@ import type {
 export const QA_PERSISTENCE = "HANDOUT_QA_PERSISTENCE";
 
 export interface QaPersistencePort {
-  saveOutcome(
-    ctx: RequestContext,
-    input: {
-      qaRecord: QaOutcomeQaRecordInput;
-      validationRecord: QaOutcomeValidationInput;
-      trace: QaOutcomeTraceInput;
-    },
-  ): Promise<unknown>;
-  saveFailureTrace(ctx: RequestContext, input: FailureTraceInput): Promise<unknown>;
+  saveOutcome(ctx: QaPersistenceContext, input: SaveQaOutcomeInput): Promise<SavedQaOutcome>;
+  saveFailureTrace(ctx: QaPersistenceContext, input: FailureTraceInput): Promise<unknown>;
 }
 
 /** 配置快照（`retrieval` / `qa` 两组；完整快照其余分组由模块 6 组装）。 */

@@ -24,7 +24,7 @@ import type {
   QueryRewriteProvider,
   RerankProvider,
 } from "../../model/provider.types";
-import { executeModelCall, type ModelRetryPolicy } from "../../model/retry";
+import { executeModelCall, retryPolicyFromConfig, type ModelRetryPolicy } from "../../model/retry";
 import type { ModelAttemptCounters } from "../model-attempts";
 import {
   RETRIEVAL_DATA_SOURCE,
@@ -144,13 +144,6 @@ const EMPTY_RERANK_TRACE: RetrievalRoundTrace["rerank"] = {
   after: [],
 };
 
-function retryPolicyFor(qa: QaConfig): ModelRetryPolicy {
-  return {
-    maxTransportRetries: qa.maxTransportRetries,
-    transportRetryBackoffMs: qa.transportRetryBackoffMs,
-  };
-}
-
 function normalizeChannelHits(
   hits: readonly RetrievalRpcHit[],
   limit: number,
@@ -215,7 +208,7 @@ export class RetrievalService {
 
   async runRetrieval(input: RetrievalRunInput): Promise<RetrievalRunResult> {
     const { ctx, handoutVersionId, retrieval, qa, counters } = input;
-    const policy = retryPolicyFor(qa);
+    const policy = retryPolicyFromConfig(qa);
 
     const firstRound = await this.runRound(1, input.question, {
       ctx,
@@ -313,6 +306,19 @@ export class RetrievalService {
   ): Promise<RoundExecution> {
     const { ctx, handoutVersionId, retrieval, policy, counters } = params;
 
+    // 全文通道只依赖查询文本，与 embedding 调用并行（避免串行等待一次网络往返）。
+    const tsquery = buildTsquery(query);
+    const ftsCalled = tsquery.length > 0;
+    const ftsPromise: Promise<RetrievalRpcHit[]> = ftsCalled
+      ? this.dataSource.matchChunksFts(ctx, {
+          handoutVersionId,
+          queryTsquery: tsquery,
+          matchCount: retrieval.ftsCandidateLimit,
+        })
+      : Promise.resolve([]);
+    // embedding 失败提前退出时避免未处理的 rejection。
+    ftsPromise.catch(() => undefined);
+
     const vectorResult = await executeModelCall({
       stage: "embedding",
       policy,
@@ -327,9 +333,6 @@ export class RetrievalService {
     });
     const queryEmbedding = vectorResult.value;
 
-    const tsquery = buildTsquery(query);
-    const ftsCalled = tsquery.length > 0;
-
     const [rawVectorHits, rawFtsHits] = await Promise.all([
       this.dataSource.matchChunksVector(ctx, {
         handoutVersionId,
@@ -337,13 +340,7 @@ export class RetrievalService {
         matchCount: retrieval.vectorCandidateLimit,
         minSimilarity: retrieval.minVectorSimilarity,
       }),
-      ftsCalled
-        ? this.dataSource.matchChunksFts(ctx, {
-            handoutVersionId,
-            queryTsquery: tsquery,
-            matchCount: retrieval.ftsCandidateLimit,
-          })
-        : Promise.resolve<RetrievalRpcHit[]>([]),
+      ftsPromise,
     ]);
 
     // 向量通道仅保留 cosine 相似度 ≥ minVectorSimilarity；全文通道仅保留 ts_rank > 0。
@@ -358,24 +355,36 @@ export class RetrievalService {
       (score) => score > 0,
     );
 
-    const emptyTrace = (): RetrievalRoundTrace => ({
-      round,
-      query,
-      vector: {
-        called: true,
-        candidateCount: vectorHits.length,
-        candidates: toTraceCandidates(vectorHits),
+    const vectorTrace = {
+      called: true,
+      candidateCount: vectorHits.length,
+      candidates: toTraceCandidates(vectorHits),
+    };
+    const ftsTrace = {
+      called: ftsCalled,
+      tsquery,
+      candidateCount: ftsHits.length,
+      candidates: toTraceCandidates(ftsHits),
+    };
+    const emptyResult = (
+      overrides: Partial<Pick<RoundExecution, "filteredFused" | "composed">> = {},
+    ): RoundExecution => ({
+      trace: {
+        round,
+        query,
+        vector: vectorTrace,
+        fts: ftsTrace,
+        fused: [],
+        composed: [],
+        rerank: { ...EMPTY_RERANK_TRACE, modelVersion: retrieval.rerankModelVersion ?? null },
+        topK: { count: 0, chunkIds: [] },
       },
-      fts: {
-        called: ftsCalled,
-        tsquery,
-        candidateCount: ftsHits.length,
-        candidates: toTraceCandidates(ftsHits),
-      },
-      fused: [],
+      found: false,
+      topKChunks: [],
+      retrievalResult: [],
+      filteredFused: [],
       composed: [],
-      rerank: { ...EMPTY_RERANK_TRACE, modelVersion: retrieval.rerankModelVersion ?? null },
-      topK: { count: 0, chunkIds: [] },
+      ...overrides,
     });
 
     const fused = rrfFuse({
@@ -385,14 +394,7 @@ export class RetrievalService {
       fusionTopN: retrieval.fusionTopN,
     });
     if (fused.length === 0) {
-      return {
-        trace: emptyTrace(),
-        found: false,
-        topKChunks: [],
-        retrievalResult: [],
-        filteredFused: [],
-        composed: [],
-      };
+      return emptyResult();
     }
 
     const chunkRecords = await this.dataSource.findChunks(ctx, {
@@ -408,14 +410,7 @@ export class RetrievalService {
     // 防御性过滤：仅保留属于请求讲义版本且可读取到元数据 / ready 的候选。
     const filteredFused = fused.filter((candidate) => chunkById.has(candidate.chunkId));
     if (filteredFused.length === 0) {
-      return {
-        trace: emptyTrace(),
-        found: false,
-        topKChunks: [],
-        retrievalResult: [],
-        filteredFused: [],
-        composed: [],
-      };
+      return emptyResult();
     }
 
     const composed = composeRanking({
@@ -426,14 +421,7 @@ export class RetrievalService {
       fusionTopN: retrieval.fusionTopN,
     });
     if (composed.length === 0) {
-      return {
-        trace: emptyTrace(),
-        found: false,
-        topKChunks: [],
-        retrievalResult: [],
-        filteredFused,
-        composed,
-      };
+      return emptyResult({ filteredFused, composed });
     }
     const composedById = new Map<string, RankedCandidate>();
     for (const candidate of composed) {
@@ -546,17 +534,8 @@ export class RetrievalService {
     const trace: RetrievalRoundTrace = {
       round,
       query,
-      vector: {
-        called: true,
-        candidateCount: vectorHits.length,
-        candidates: toTraceCandidates(vectorHits),
-      },
-      fts: {
-        called: ftsCalled,
-        tsquery,
-        candidateCount: ftsHits.length,
-        candidates: toTraceCandidates(ftsHits),
-      },
+      vector: vectorTrace,
+      fts: ftsTrace,
       fused: filteredFused.map((candidate) => ({
         chunkId: candidate.chunkId,
         rrfScore: candidate.rrfScore,

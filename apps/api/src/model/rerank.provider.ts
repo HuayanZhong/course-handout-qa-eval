@@ -1,4 +1,5 @@
 import { classifyModelError, ModelCallError } from "./model-error";
+import { runWithTimeout } from "./timeout";
 import type {
   ModelRuntimeConfig,
   RerankCallOptions,
@@ -51,16 +52,6 @@ function parseRerankPayload(payload: unknown): ParsedRerankItem[] | null {
   return null;
 }
 
-function statusToError(status: number): ModelCallError {
-  if (status === 429) {
-    return new ModelCallError("RATE_LIMITED", "rerank");
-  }
-  if (status >= 500) {
-    return new ModelCallError("MODEL_UNAVAILABLE", "rerank", { transportRetryable: true });
-  }
-  return new ModelCallError("MODEL_UNAVAILABLE", "rerank");
-}
-
 /**
  * `bge-reranker-v2-m3` 托管 API 适配器（供应商 HTTP 仅存在于 `src/model/**`，架构师 C8-2）。
  * 请求：`POST <BGE_RERANKER_BASE_URL>`，`{ model, query, documents: string[], top_n }`；
@@ -88,25 +79,32 @@ export class HttpRerankProvider implements RerankProvider {
       throw new ModelCallError("MODEL_UNAVAILABLE", "rerank");
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs);
     try {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (this.config.apiKey !== null) {
         headers.authorization = `Bearer ${this.config.apiKey}`;
       }
-      const response = await this.fetchImpl(this.config.baseURL, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model: options.modelVersion,
-          query,
-          documents: documents.map((document) => document.text),
-          top_n: options.topN,
+      const response = await runWithTimeout(
+        this.fetchImpl(this.config.baseURL, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model: options.modelVersion,
+            query,
+            documents: documents.map((document) => document.text),
+            top_n: options.topN,
+          }),
+          signal: controller.signal,
         }),
-        signal: controller.signal,
-      });
+        options.timeoutMs,
+        "rerank",
+        () => controller.abort(),
+      );
       if (!response.ok) {
-        throw statusToError(response.status);
+        throw classifyModelError(
+          Object.assign(new Error("rerank upstream error"), { status: response.status }),
+          "rerank",
+        );
       }
       const payload: unknown = await response.json();
       const parsed = parseRerankPayload(payload);
@@ -148,8 +146,6 @@ export class HttpRerankProvider implements RerankProvider {
         throw error;
       }
       throw classifyModelError(error, "rerank");
-    } finally {
-      clearTimeout(timer);
     }
   }
 }

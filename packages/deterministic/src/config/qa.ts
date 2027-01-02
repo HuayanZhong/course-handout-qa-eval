@@ -39,12 +39,5 @@ export function buildDefaultQaConfig(
 export function mergeQaConfigDefaults(
   raw: Readonly<Record<string, unknown>> | null | undefined,
 ): Record<string, unknown> {
-  return {
-    promptVersion: DEFAULT_PROMPT_VERSION,
-    generationModelVersion: DEFAULT_GENERATION_MODEL_VERSION,
-    queryRewriteModelVersion: null,
-    queryRewritePromptVersion: null,
-    ...QA_DEFAULTS,
-    ...stripUndefinedEntries(raw),
-  };
+  return buildDefaultQaConfig(raw);
 }

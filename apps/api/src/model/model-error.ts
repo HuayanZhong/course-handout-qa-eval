@@ -74,12 +74,7 @@ function readStatus(error: unknown): number | undefined {
   return undefined;
 }
 
-function isTimeoutLike(
-  error: unknown,
-  name: string,
-  code: string | undefined,
-  message: string,
-): boolean {
+function isTimeoutLike(name: string, code: string | undefined, message: string): boolean {
   if (
     name === "AbortError" ||
     name === "TimeoutError" ||
@@ -139,7 +134,7 @@ export function classifyModelError(error: unknown, stage: ModelStage): ModelCall
   if (status === 408 || status === 504) {
     return new ModelCallError("MODEL_TIMEOUT", stage);
   }
-  if (isTimeoutLike(error, name, code, message)) {
+  if (isTimeoutLike(name, code, message)) {
     return new ModelCallError("MODEL_TIMEOUT", stage);
   }
   if (isRateLimitLike(status, message)) {

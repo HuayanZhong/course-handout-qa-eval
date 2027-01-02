@@ -23,6 +23,7 @@ import type {
   QaOutcomeQaRecordInput,
   QaOutcomeTraceInput,
   QaOutcomeValidationInput,
+  QaPersistenceContext,
 } from "../../src/database/qa-persistence.service";
 import {
   MockChatProvider,
@@ -30,7 +31,6 @@ import {
   MockQueryRewriteProvider,
   MockRerankProvider,
   deterministicEmbedding,
-  type ScriptedBehavior,
 } from "../../src/model/mock-providers";
 import type {
   ChatProvider,
@@ -173,11 +173,6 @@ export const ALL_CHUNKS: RetrievalChunkRecord[] = [
   CHUNK_E,
 ];
 
-export type ScriptedOrFn<T> =
-  | readonly ScriptedBehavior<T>[]
-  | ScriptedBehavior<T>
-  | ((...args: never[]) => ScriptedBehavior<T>);
-
 export class FixtureRetrievalDataSource implements RetrievalDataSourcePort {
   readonly vectorCalls: VectorCandidateInput[] = [];
   readonly ftsCalls: FtsCandidateInput[] = [];
@@ -224,7 +219,7 @@ export class FixtureRetrievalDataSource implements RetrievalDataSourcePort {
 
 export class InMemoryQaPersistence implements QaPersistencePort {
   readonly outcomes: {
-    ctx: RequestContext;
+    ctx: QaPersistenceContext;
     qaRecord: QaRecord;
     validationRecord: ValidationRecord;
     trace: BizTrace;
@@ -234,7 +229,7 @@ export class InMemoryQaPersistence implements QaPersistencePort {
   readonly failureTracePayloads: Record<string, unknown>[] = [];
 
   async saveOutcome(
-    ctx: RequestContext,
+    ctx: QaPersistenceContext,
     input: {
       qaRecord: QaOutcomeQaRecordInput;
       validationRecord: QaOutcomeValidationInput;
@@ -284,7 +279,7 @@ export class InMemoryQaPersistence implements QaPersistencePort {
     return { qaRecord, validationRecord, trace };
   }
 
-  async saveFailureTrace(ctx: RequestContext, input: FailureTraceInput): Promise<BizTrace> {
+  async saveFailureTrace(ctx: QaPersistenceContext, input: FailureTraceInput): Promise<BizTrace> {
     const payload = input.payload;
     const traceCreate = bizTraceCreateSchema.parse({
       ...input,

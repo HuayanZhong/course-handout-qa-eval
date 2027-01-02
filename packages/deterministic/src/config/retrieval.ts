@@ -53,12 +53,6 @@ export function stripUndefinedEntries(
   return result;
 }
 
-export type RetrievalConfigWithDefaults = typeof RETRIEVAL_DEFAULTS & {
-  embeddingModelVersion: string;
-  tokenizerVersion: string;
-  rerankModelVersion: string | null;
-};
-
 /** 构造默认检索配置（可覆盖；覆盖值为 `undefined` 时忽略）。 */
 export function buildDefaultRetrievalConfig(
   overrides: Readonly<Record<string, unknown>> | null | undefined = undefined,
@@ -76,13 +70,7 @@ export function buildDefaultRetrievalConfig(
 export function mergeRetrievalConfigDefaults(
   raw: Readonly<Record<string, unknown>> | null | undefined,
 ): Record<string, unknown> {
-  return {
-    embeddingModelVersion: DEFAULT_EMBEDDING_MODEL_VERSION,
-    tokenizerVersion: DEFAULT_TOKENIZER_VERSION,
-    rerankModelVersion: null,
-    ...RETRIEVAL_DEFAULTS,
-    ...stripUndefinedEntries(raw),
-  };
+  return buildDefaultRetrievalConfig(raw);
 }
 
 export interface IndexVersionPair {

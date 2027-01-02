@@ -14,7 +14,7 @@
  *    `schema_invalid` 是整答级失败，不进 `droppedItems`。
  */
 
-import { OUTCOMES, type CitationFailureReason, type Outcome } from "@handout/contracts";
+import type { CitationFailureReason, Outcome } from "@handout/contracts";
 
 import type { CitationValidationItem, ValidationResult } from "./validate.ts";
 
@@ -43,8 +43,6 @@ export interface DecideAfterValidationResult {
   keptItems: CitationValidationItem[];
   /** 仅 V2 校验后删除的结论—引用对。 */
   droppedItems: DroppedCitationItem[];
-  /** 是否由模型显式判定未覆盖（`model_judged_not_covered`）。 */
-  modelJudgedNotCovered: boolean;
 }
 
 function answerFrom(
@@ -58,9 +56,8 @@ function answerFrom(
     needsRegeneration: false,
     regeneratedCount,
     generationCallCount,
-    keptItems: outcome === "answered" ? items.filter((item) => item.passed) : [],
+    keptItems: outcome === "answered" ? [...items] : [],
     droppedItems: [],
-    modelJudgedNotCovered: outcome === "model_judged_not_covered",
   };
 }
 
@@ -98,7 +95,7 @@ export function decideAfterValidation(
   if (v1.passed) {
     return answerFrom("answered", v1.items, 0, 1);
   }
-  // 3. V1 不通过且尚未重生成。
+  // 3. V1 不通过且尚未重生成（上一条 guard 保证 regenerated=true 时 v2 已提供）。
   if (!input.regenerated || input.v2 === undefined || input.v2 === null) {
     return {
       outcome: null,
@@ -107,7 +104,6 @@ export function decideAfterValidation(
       generationCallCount: 1,
       keptItems: [],
       droppedItems: [],
-      modelJudgedNotCovered: false,
     };
   }
 
@@ -132,7 +128,6 @@ export function decideAfterValidation(
       generationCallCount: 2,
       keptItems,
       droppedItems,
-      modelJudgedNotCovered: false,
     };
   }
   return {
@@ -142,11 +137,5 @@ export function decideAfterValidation(
     generationCallCount: 2,
     keptItems: [],
     droppedItems,
-    modelJudgedNotCovered: false,
   };
-}
-
-/** 断言结果 outcome 属于 `OUTCOMES` 四值（测试 / 编排防御用）。 */
-export function isOutcome(value: string): value is Outcome {
-  return (OUTCOMES as readonly string[]).includes(value);
 }

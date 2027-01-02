@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_TOKENIZER_VERSION } from "@handout/deterministic";
 
-import { CHUNK_A, CHUNK_A2, CHUNK_B, CHUNK_C, CHUNK_D, makeCtx } from "../support/qa-fixtures";
+import {
+  CHUNK_A,
+  CHUNK_A2,
+  CHUNK_B,
+  CHUNK_C,
+  CHUNK_D,
+  HANDOUT_ID,
+  makeCtx,
+} from "../support/qa-fixtures";
 import {
   MockEmbeddingProvider,
   MockQueryRewriteProvider,
@@ -50,7 +58,7 @@ describe("RetrievalService", () => {
 
     const result = await service.runRetrieval({
       ctx,
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "进程调度算法",
       retrieval,
       qa,
@@ -96,7 +104,7 @@ describe("RetrievalService", () => {
     const service = makeService(dataSource);
     const input = {
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "调度与分页",
       retrieval: defaultRetrievalConfig(),
       qa: defaultQaConfig(),
@@ -120,7 +128,7 @@ describe("RetrievalService", () => {
       const service = makeService(dataSource);
       const result = await service.runRetrieval({
         ctx: makeCtx(),
-        handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+        handoutVersionId: HANDOUT_ID,
         question: "q",
         retrieval: defaultRetrievalConfig({ compositeAlpha: alpha, compositeBeta: beta }),
         qa: defaultQaConfig(),
@@ -137,7 +145,7 @@ describe("RetrievalService", () => {
     ]);
     const highBeta = await makeService(crossChapterFirst).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "q",
       retrieval: defaultRetrievalConfig({ compositeAlpha: 0.1, compositeBeta: 0.9 }),
       qa: defaultQaConfig(),
@@ -159,7 +167,7 @@ describe("RetrievalService", () => {
       const dataSource = new FixtureRetrievalDataSource().setVectorHits(hits);
       return makeService(dataSource).runRetrieval({
         ctx: makeCtx(),
-        handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+        handoutVersionId: HANDOUT_ID,
         question: "q",
         retrieval: defaultRetrievalConfig({ topK }),
         qa: defaultQaConfig(),
@@ -184,7 +192,7 @@ describe("RetrievalService", () => {
       .setFtsHits([{ chunkId: "chunk-c", rank: 1, score: 0 }]);
     const result = await makeService(dataSource).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "q",
       retrieval: defaultRetrievalConfig(),
       qa: defaultQaConfig(),
@@ -197,7 +205,7 @@ describe("RetrievalService", () => {
     const dataSource = new FixtureRetrievalDataSource();
     const result = await makeService(dataSource).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "无召回问题",
       retrieval: defaultRetrievalConfig(),
       qa: defaultQaConfig(),
@@ -216,7 +224,7 @@ describe("RetrievalService", () => {
     ]);
     const result = await makeService(dataSource).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "，。！？",
       retrieval: defaultRetrievalConfig(),
       qa: defaultQaConfig(),
@@ -239,7 +247,7 @@ describe("RetrievalService", () => {
       rerank: disabledRerank,
     }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "q",
       retrieval: defaultRetrievalConfig({ rerankEnabled: false }),
       qa: defaultQaConfig(),
@@ -262,7 +270,7 @@ describe("RetrievalService", () => {
       rerank: enabledRerank,
     }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "q",
       retrieval: defaultRetrievalConfig({
         rerankEnabled: true,
@@ -296,7 +304,7 @@ describe("RetrievalService", () => {
     const disabledRewrite = new MockQueryRewriteProvider();
     const disabled = await makeService(noHitsSource, { rewrite: disabledRewrite }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "无召回问题",
       retrieval: defaultRetrievalConfig({ queryRewriteEnabled: false }),
       qa: defaultQaConfig(),
@@ -312,7 +320,7 @@ describe("RetrievalService", () => {
     const recallRewrite = new MockQueryRewriteProvider([{ value: "不应被调用" }]);
     const recall = await makeService(recallSource, { rewrite: recallRewrite }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "进程调度",
       retrieval: defaultRetrievalConfig({ queryRewriteEnabled: true }),
       qa: defaultQaConfig({
@@ -330,7 +338,7 @@ describe("RetrievalService", () => {
       rewrite: stillEmpty,
     }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "无召回问题",
       retrieval: defaultRetrievalConfig({ queryRewriteEnabled: true }),
       qa: defaultQaConfig({
@@ -365,7 +373,7 @@ describe("RetrievalService", () => {
     const rewrite = new MockQueryRewriteProvider([{ value: "文件的物理结构" }]);
     const recovered = await makeService(source, { rewrite, embedding }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "文件的物理结构有哪些？",
       retrieval: defaultRetrievalConfig({ queryRewriteEnabled: true }),
       qa: defaultQaConfig({
@@ -399,7 +407,7 @@ describe("RetrievalService", () => {
         options,
       ).runRetrieval({
         ctx,
-        handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+        handoutVersionId: HANDOUT_ID,
         question: "q",
         retrieval: defaultRetrievalConfig(options.retrieval ?? {}),
         qa: defaultQaConfig({
@@ -452,7 +460,7 @@ describe("RetrievalService", () => {
       .setFtsHits([{ chunkId: "chunk-b", rank: 1, score: 0.7 }]);
     const result = await makeService(dataSource).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "q",
       retrieval: defaultRetrievalConfig(),
       qa: defaultQaConfig(),
@@ -465,9 +473,7 @@ describe("RetrievalService", () => {
     expect(dataSource.vectorCalls[0]?.minSimilarity).toBe(0.35);
     expect(dataSource.vectorCalls[0]?.matchCount).toBe(30);
     expect(dataSource.ftsCalls[0]?.matchCount).toBe(30);
-    expect(dataSource.vectorCalls[0]?.handoutVersionId).toBe(
-      "dddddddd-0000-4000-8000-000000000004",
-    );
+    expect(dataSource.vectorCalls[0]?.handoutVersionId).toBe(HANDOUT_ID);
   });
 
   it("passes embedding model version and tokenizer version from config", async () => {
@@ -477,7 +483,7 @@ describe("RetrievalService", () => {
     ]);
     const result = await makeService(dataSource, { embedding }).runRetrieval({
       ctx: makeCtx(),
-      handoutVersionId: "dddddddd-0000-4000-8000-000000000004",
+      handoutVersionId: HANDOUT_ID,
       question: "q",
       retrieval: defaultRetrievalConfig({ embeddingModelVersion: "qwen3-embedding-8b-custom" }),
       qa: defaultQaConfig(),

@@ -44,11 +44,11 @@ import {
   FixtureHandoutStatusProvider,
   FixtureRetrievalDataSource,
   GOOD_CITATION_A,
-  HANDOUT_ID,
   InMemoryQaPersistence,
   USER_ID,
   WORKSPACE_A,
   WORKSPACE_B,
+  defaultAskRequest,
   makeRawOutput,
 } from "./support/qa-fixtures";
 
@@ -68,10 +68,7 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
   let rewrite: MockQueryRewriteProvider;
   let chatDelegate: ChatProvider;
 
-  const validBody = {
-    handoutVersionId: HANDOUT_ID,
-    question: "进程调度有哪些算法？",
-  };
+  const validBody = defaultAskRequest();
 
   beforeAll(async () => {
     persistence = new InMemoryQaPersistence();

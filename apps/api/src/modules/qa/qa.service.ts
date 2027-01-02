@@ -14,7 +14,6 @@ import {
   type ValidationSchemaCheck,
 } from "@handout/contracts";
 import {
-  buildDefaultConfigSnapshot,
   compareIndexVersions,
   decideAfterValidation,
   mergeQaConfigDefaults,
@@ -38,13 +37,14 @@ import {
   renderRegenerateFeedbackMessage,
   resolvePromptBundle,
 } from "../../model/prompts/registry";
-import { executeModelCall, type ModelRetryPolicy } from "../../model/retry";
+import { executeModelCall, retryPolicyFromConfig, type ModelRetryPolicy } from "../../model/retry";
 import {
   createModelAttemptCounters,
   totalModelAttempts,
   type ModelAttemptCounters,
 } from "../model-attempts";
 import { RetrievalService } from "../retrieval/retrieval.service";
+import { buildDefaultSnapshotRecord } from "./default-ports";
 import {
   CONFIG_SNAPSHOT_PORT,
   HANDOUT_STATUS_PORT,
@@ -116,30 +116,11 @@ function buildEffectiveConfigTrace(
 ): { retrieval: Record<string, unknown>; qa: Record<string, unknown> } {
   return {
     retrieval: {
-      topK: retrieval.topK,
-      vectorCandidateLimit: retrieval.vectorCandidateLimit,
-      ftsCandidateLimit: retrieval.ftsCandidateLimit,
-      fusionTopN: retrieval.fusionTopN,
-      rrfK: retrieval.rrfK,
-      compositeAlpha: retrieval.compositeAlpha,
-      compositeBeta: retrieval.compositeBeta,
-      minVectorSimilarity: retrieval.minVectorSimilarity,
-      rerankEnabled: retrieval.rerankEnabled,
-      rerankTopN: retrieval.rerankTopN,
+      ...retrieval,
       rerankModelVersion: retrieval.rerankModelVersion ?? null,
-      queryRewriteEnabled: retrieval.queryRewriteEnabled,
-      embeddingModelVersion: retrieval.embeddingModelVersion,
-      tokenizerVersion: retrieval.tokenizerVersion,
-      embeddingTimeoutMs: retrieval.embeddingTimeoutMs,
-      rerankTimeoutMs: retrieval.rerankTimeoutMs,
-      queryRewriteTimeoutMs: retrieval.queryRewriteTimeoutMs,
     },
     qa: {
-      promptVersion: qa.promptVersion,
-      generationModelVersion: qa.generationModelVersion,
-      generationTimeoutMs: qa.generationTimeoutMs,
-      maxTransportRetries: qa.maxTransportRetries,
-      transportRetryBackoffMs: qa.transportRetryBackoffMs,
+      ...qa,
       queryRewriteModelVersion: qa.queryRewriteModelVersion ?? null,
       queryRewritePromptVersion: qa.queryRewritePromptVersion ?? null,
     },
@@ -231,10 +212,7 @@ export class QaService {
       if (promptBundle === null) {
         throw new ApiError("VALIDATION_ERROR", "配置快照中的提示词版本未注册");
       }
-      const policy: ModelRetryPolicy = {
-        maxTransportRetries: qa.maxTransportRetries,
-        transportRetryBackoffMs: qa.transportRetryBackoffMs,
-      };
+      const policy: ModelRetryPolicy = retryPolicyFromConfig(qa);
       const effectiveConfigTrace = buildEffectiveConfigTrace(retrieval, qa);
       const promptTrace = {
         qa: { version: promptBundle.qa.version, contentHash: promptBundle.qa.contentHash },
@@ -572,16 +550,9 @@ export class QaService {
         throw new ApiError("FORBIDDEN");
       }
     } else {
-      record = await this.configSnapshots.findEffective(ctx);
-      if (record === null) {
-        const fallback = buildDefaultConfigSnapshot();
-        record = {
-          id: fallback.id,
-          workspaceId: ctx.workspaceId,
-          retrieval: fallback.retrieval,
-          qa: fallback.qa,
-        };
-      }
+      record =
+        (await this.configSnapshots.findEffective(ctx)) ??
+        buildDefaultSnapshotRecord(ctx.workspaceId);
     }
     if (record.workspaceId !== ctx.workspaceId) {
       throw new ApiError("FORBIDDEN");

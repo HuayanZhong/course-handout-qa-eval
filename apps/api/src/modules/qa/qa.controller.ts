@@ -1,10 +1,9 @@
 import { Body, Controller, HttpCode, Post, Req } from "@nestjs/common";
 
-import { qaAskRequestSchema, type QaAskRequest, type QaAskResponse } from "@handout/contracts";
+import type { QaAskResponse } from "@handout/contracts";
 
 import { ApiError } from "../../access/api-error";
 import { getRequestContext } from "../../access/request-context";
-import { ZodValidationPipe } from "../../access/zod-validation.pipe";
 import { QaService, type RunQaInput } from "./qa.service";
 
 /**
@@ -17,10 +16,7 @@ export class QaController {
 
   @Post("ask")
   @HttpCode(200)
-  async ask(
-    @Body(new ZodValidationPipe(qaAskRequestSchema)) request: QaAskRequest,
-    @Req() rawRequest: object,
-  ): Promise<QaAskResponse> {
+  async ask(@Body() request: unknown, @Req() rawRequest: object): Promise<QaAskResponse> {
     const ctx = getRequestContext(rawRequest);
     if (ctx === undefined) {
       throw new ApiError("UNAUTHORIZED");

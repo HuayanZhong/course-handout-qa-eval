@@ -1,6 +1,7 @@
 import type { PageSpan } from "@handout/deterministic";
 
 import type { RequestContext } from "../../access/request-context";
+import type { RetrievalMatch } from "../../database/retrieval-rpc";
 
 /** 片段与定位元数据（字段沿用计划 §3.5 `chunk` 字段假设清单，归属模块 2 / 同步索引变更）。 */
 export interface RetrievalChunkRecord {
@@ -19,12 +20,8 @@ export interface RetrievalChunkRecord {
   subsectionId: string | null;
 }
 
-export interface RetrievalRpcHit {
-  chunkId: string;
-  /** 1-based 名次（RPC 按 score DESC, chunk_id ASC 生成）。 */
-  rank: number;
-  score: number;
-}
+/** RPC 候选命中（复用数据库层 `RetrievalMatch` 形状：1-based 名次 + 分数）。 */
+export type RetrievalRpcHit = RetrievalMatch;
 
 export interface VectorCandidateInput {
   handoutVersionId: string;
@@ -55,8 +52,3 @@ export interface RetrievalDataSourcePort {
 }
 
 export const RETRIEVAL_DATA_SOURCE = "HANDOUT_RETRIEVAL_DATA_SOURCE";
-
-/** 请求级检索端口输入：显式携带请求上下文（RLS 事务与 workspace 过滤只取上下文）。 */
-export interface RequestScopedPort {
-  ctx: RequestContext;
-}

@@ -10,6 +10,18 @@ import type {
   HandoutStatusPort,
 } from "./qa.ports";
 
+const DEFAULT_CONFIG_SNAPSHOT = buildDefaultConfigSnapshot();
+
+/** 构造内置默认配置快照记录（缺省快照 / 模块 6 未配置生效快照时共用）。 */
+export function buildDefaultSnapshotRecord(workspaceId: string): ConfigSnapshotRecord {
+  return {
+    id: DEFAULT_CONFIG_SNAPSHOT.id,
+    workspaceId,
+    retrieval: DEFAULT_CONFIG_SNAPSHOT.retrieval,
+    qa: DEFAULT_CONFIG_SNAPSHOT.qa,
+  };
+}
+
 /**
  * 默认配置快照提供者：workspace 生效快照 / 显式快照由模块 6 `ConfigModule` 落库后替换本提供者；
  * 在模块 6 合入前，缺省请求使用内置默认快照（默认值单一来源 `@handout/deterministic/src/config/`，
@@ -18,7 +30,7 @@ import type {
 @Injectable()
 export class DefaultConfigSnapshotProvider implements ConfigSnapshotPort {
   async findEffective(ctx: RequestContext): Promise<ConfigSnapshotRecord> {
-    return this.buildDefaultRecord(ctx);
+    return buildDefaultSnapshotRecord(ctx.workspaceId);
   }
 
   async findById(
@@ -28,17 +40,7 @@ export class DefaultConfigSnapshotProvider implements ConfigSnapshotPort {
     if (configSnapshotId !== DEFAULT_CONFIG_SNAPSHOT_ID) {
       return null;
     }
-    return this.buildDefaultRecord(ctx);
-  }
-
-  private buildDefaultRecord(ctx: RequestContext): ConfigSnapshotRecord {
-    const snapshot = buildDefaultConfigSnapshot();
-    return {
-      id: snapshot.id,
-      workspaceId: ctx.workspaceId,
-      retrieval: snapshot.retrieval,
-      qa: snapshot.qa,
-    };
+    return buildDefaultSnapshotRecord(ctx.workspaceId);
   }
 }
 

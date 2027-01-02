@@ -35,14 +35,8 @@ export function loadModelRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Mo
     DEFAULT_MODEL_BASE_URL;
   const chatApiKey = readEnv(env, "OPENCODE_GO_API_KEY") ?? readEnv(env, "MODEL_API_KEY");
   const sessionId = readEnv(env, "OPENCODE_SESSION_ID") ?? PROCESS_SESSION_ID;
-  const embeddingBaseURL =
-    readEnv(env, "EMBEDDING_BASE_URL") ??
-    readEnv(env, "OPENCODE_GO_BASE_URL") ??
-    readEnv(env, "MODEL_BASE_URL");
-  const embeddingApiKey =
-    readEnv(env, "EMBEDDING_API_KEY") ??
-    readEnv(env, "OPENCODE_GO_API_KEY") ??
-    readEnv(env, "MODEL_API_KEY");
+  const embeddingBaseURL = readEnv(env, "EMBEDDING_BASE_URL") ?? chatBaseURL;
+  const embeddingApiKey = readEnv(env, "EMBEDDING_API_KEY") ?? chatApiKey;
   return {
     chat: {
       apiKey: chatApiKey,
@@ -52,8 +46,8 @@ export function loadModelRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Mo
     },
     embedding: {
       // 未显式配置向量端点时复用生成端点（同一 OpenCode Go OpenAI 兼容端点）。
-      baseURL: embeddingBaseURL ?? chatBaseURL,
-      apiKey: embeddingApiKey ?? chatApiKey,
+      baseURL: embeddingBaseURL,
+      apiKey: embeddingApiKey,
       sessionId,
       userAgent: MODEL_USER_AGENT,
     },

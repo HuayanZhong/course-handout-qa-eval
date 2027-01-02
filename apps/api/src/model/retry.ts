@@ -51,4 +51,15 @@ export async function executeModelCall<T>(
   }
 }
 
+/** 由配置快照字段构造重试策略（`qa.maxTransportRetries` / `qa.transportRetryBackoffMs`）。 */
+export function retryPolicyFromConfig(config: {
+  maxTransportRetries: 0 | 1;
+  transportRetryBackoffMs: number;
+}): ModelRetryPolicy {
+  return {
+    maxTransportRetries: config.maxTransportRetries,
+    transportRetryBackoffMs: config.transportRetryBackoffMs,
+  };
+}
+
 export { ModelCallError };

@@ -29,6 +29,7 @@ import {
   GOOD_CITATION_B,
   HANDOUT_ID,
   REQUEST_ID,
+  USER_ID,
   WORKSPACE_A,
   WORKSPACE_B,
   createHarness,
@@ -125,7 +126,7 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
     expect(saved?.qaRecord.regeneratedCount).toBe(0);
     expect(saved?.qaRecord.source).toBe("online");
     expect(saved?.qaRecord.workspaceId).toBe(WORKSPACE_A);
-    expect(saved?.qaRecord.userId).toBe("11111111-1111-4111-8111-111111111111");
+    expect(saved?.qaRecord.userId).toBe(USER_ID);
     expect(saved?.qaRecord.retrievalResult.map((item) => item.chunkId)).toEqual([
       "chunk-a",
       "chunk-a2",

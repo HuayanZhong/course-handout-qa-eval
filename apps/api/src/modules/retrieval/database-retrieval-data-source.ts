@@ -4,6 +4,7 @@ import type { PageSpan } from "@handout/deterministic";
 
 import type { RequestContext } from "../../access/request-context";
 import { RetrievalRpcClient } from "../../database/retrieval-rpc";
+import { readJson, readNullableString, readNumber, readString } from "../../database/row-mapping";
 import {
   RLS_TRANSACTION_RUNNER,
   type RlsTransaction,
@@ -19,19 +20,7 @@ import type {
   VectorCandidateInput,
 } from "./retrieval.ports";
 
-function parseJsonField(value: unknown): unknown {
-  if (typeof value !== "string") {
-    return value;
-  }
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return value;
-  }
-}
-
-function parsePageSpans(value: unknown): PageSpan[] {
-  const parsed = parseJsonField(value);
+function parsePageSpans(parsed: unknown): PageSpan[] {
   if (!Array.isArray(parsed)) {
     throw new Error("chunk.page_spans is not an array");
   }
@@ -42,9 +31,16 @@ function parsePageSpans(value: unknown): PageSpan[] {
     }
     const record = entry as Record<string, unknown>;
     const page = record.page;
-    const charStart = record.charStart ?? record.char_start;
-    const charEnd = record.charEnd ?? record.char_end;
-    if (typeof page !== "number" || typeof charStart !== "number" || typeof charEnd !== "number") {
+    const charStart = record.charStart;
+    const charEnd = record.charEnd;
+    if (
+      typeof page !== "number" ||
+      typeof charStart !== "number" ||
+      typeof charEnd !== "number" ||
+      !Number.isFinite(page) ||
+      !Number.isFinite(charStart) ||
+      !Number.isFinite(charEnd)
+    ) {
       throw new Error("chunk.page_spans item missing page/charStart/charEnd");
     }
     spans.push({ page, charStart, charEnd });
@@ -52,45 +48,23 @@ function parsePageSpans(value: unknown): PageSpan[] {
   return spans;
 }
 
-function parseHeadingPath(value: unknown): string[] {
-  const parsed = parseJsonField(value);
+function parseHeadingPath(parsed: unknown): string[] {
   if (!Array.isArray(parsed)) {
     return [];
   }
   return parsed.filter((entry): entry is string => typeof entry === "string");
 }
 
-function readRequiredString(row: RowData, key: string): string {
-  const value = row[key];
-  if (typeof value !== "string") {
-    throw new Error(`Unexpected chunk column "${key}"`);
-  }
-  return value;
-}
-
-function readRequiredNumber(row: RowData, key: string): number {
-  const value = row[key];
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new Error(`Unexpected chunk column "${key}"`);
-  }
-  return value;
-}
-
-function readNullableString(row: RowData, key: string): string | null {
-  const value = row[key];
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
 function mapChunkRow(row: RowData): RetrievalChunkRecord {
   return {
-    chunkId: readRequiredString(row, "chunk_id"),
-    text: readRequiredString(row, "text"),
-    headingPath: parseHeadingPath(row.heading_path),
-    pageStart: readRequiredNumber(row, "page_start"),
-    pageEnd: readRequiredNumber(row, "page_end"),
-    charStart: readRequiredNumber(row, "char_start"),
-    charEnd: readRequiredNumber(row, "char_end"),
-    pageSpans: parsePageSpans(row.page_spans),
+    chunkId: readString(row, "chunk_id"),
+    text: readString(row, "text"),
+    headingPath: parseHeadingPath(readJson(row, "heading_path")),
+    pageStart: readNumber(row, "page_start"),
+    pageEnd: readNumber(row, "page_end"),
+    charStart: readNumber(row, "char_start"),
+    charEnd: readNumber(row, "char_end"),
+    pageSpans: parsePageSpans(readJson(row, "page_spans")),
     chapterId: readNullableString(row, "chapter_id"),
     sectionId: readNullableString(row, "section_id"),
     subsectionId: readNullableString(row, "subsection_id"),

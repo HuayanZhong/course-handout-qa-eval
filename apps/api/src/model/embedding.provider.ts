@@ -47,17 +47,12 @@ export class LangChainEmbeddingProvider implements EmbeddingProvider {
   constructor(private readonly config: ModelRuntimeConfig["embedding"]) {}
 
   async embedQuery(text: string, options: EmbeddingCallOptions): Promise<number[]> {
-    if (this.config.baseURL === null) {
-      throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
-    }
-    const controller = new AbortController();
     try {
       const embeddings = createEmbeddingModel(this.config, options);
       const vector = await runWithTimeout(
         embeddings.embedQuery(text),
         options.timeoutMs,
         "embedding",
-        () => controller.abort(),
       );
       if (!isValidEmbedding(vector)) {
         throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
