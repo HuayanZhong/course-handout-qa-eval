@@ -3,7 +3,7 @@
  *
  * 规则（`structureRuleVersion v1` / `textNormalizationVersion v1`）：
  * - 提取块按 `order` 升序处理；规范化后为空的块确定性丢弃（不建节点，不触发层级伪造）；
- * - 标题块：`headingLevelHint` 1 → 章（L1）、2 → 节（L2）、3～6 / 缺省 → 小节（L3），
+ * - 标题块：`headingLevelHint` 1 → 章（L1）、2 → 节（L2）、3～6 → 小节（L3）、null / 缺省 → 章（L1），
  *   按层级栈挂到最近的更高级标题下 / 虚拟根（允许缺级跳级）；
  * - 段落块：挂到当前层级栈顶标题下，无标题时挂虚拟根（AC-07，不伪造章节标题）；
  * - 节点 ID 按类型在本次解析内从 1 递增（`node-<typeToken>-0001`，最小 4 位不截断）；
@@ -42,7 +42,7 @@ const NODE_TYPE_BY_LEVEL: Readonly<Record<1 | 2 | 3, NodeType>> = {
   3: "subsection",
 };
 
-/** `headingLevelHint`（1..6 / null / undefined）→ 结构层级：1 → 章，2 → 节，3～6 或缺省 → 小节。 */
+/** `headingLevelHint`（1..6 / null / undefined）→ 结构层级：1 → 章，2 → 节，3～6 → 小节，null / 缺省 → 章。 */
 export function resolveHeadingLevel(headingLevelHint: number | null | undefined): 1 | 2 | 3 {
   if (headingLevelHint === null || headingLevelHint === undefined) {
     return 1;
