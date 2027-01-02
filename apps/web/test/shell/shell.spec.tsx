@@ -191,6 +191,30 @@ describe("全局壳（AppShell）", () => {
       });
     });
   });
+
+  it("URL 同步后用户通过顶栏改选版本不被 URL 值改回", async () => {
+    navigation.pathname = "/knowledge-base";
+    navigation.searchParams = new URLSearchParams(`handoutVersionId=${FIXTURE_IDS.versionDocx}`);
+    render(
+      <AppShell>
+        <div>主体</div>
+      </AppShell>,
+    );
+    const versionSelect = (await screen.findByLabelText("选择版本")) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionDocx);
+    });
+    fireEvent.change(versionSelect, { target: { value: FIXTURE_IDS.versionPdf } });
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionPdf);
+    });
+    await waitFor(() => {
+      const raw = window.sessionStorage.getItem(APP_CONTEXT_STORAGE_KEY);
+      expect(JSON.parse(raw ?? "{}")).toMatchObject({
+        selectedHandoutVersionId: FIXTURE_IDS.versionPdf,
+      });
+    });
+  });
 });
 
 describe("Sidebar 高亮与路径匹配", () => {

@@ -92,7 +92,15 @@ function isZodIssueError(error: unknown): boolean {
   return candidate.name === "ZodError" || Array.isArray(candidate.issues);
 }
 
-/** 校验入参：失败抛 `RouteError(VALIDATION_ERROR)`，`detail.field` 为字段路径（不含值）。 */
+function hasIssueList(error: unknown): boolean {
+  return isRecord(error) && Array.isArray(error.issues) && error.issues.length > 0;
+}
+
+/**
+ * 校验入参：失败抛 `RouteError(VALIDATION_ERROR)`，`detail.field` 为字段路径（不含值）。
+ * 结构化 Zod 校验错误只上报首个带路径的字段；`unrecognized_keys`（路径为空）等无路径问题不上报误导性字段。
+ * `fallbackField` 仅在抛出物不是结构化校验错误时使用。
+ */
 export function parseInput<T>(
   schema: SafeParseSchema<T>,
   input: unknown,
@@ -103,7 +111,9 @@ export function parseInput<T>(
   if (result.success) {
     return result.data;
   }
-  const field = extractFirstIssueField(result.error) ?? fallbackField;
+  const structuredIssues = hasIssueList(result.error);
+  const field =
+    extractFirstIssueField(result.error) ?? (structuredIssues ? undefined : fallbackField);
   throw new RouteError(
     createAppError("VALIDATION_ERROR", {
       message,

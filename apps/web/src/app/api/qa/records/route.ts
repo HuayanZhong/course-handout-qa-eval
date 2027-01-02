@@ -29,7 +29,9 @@ export function GET(request: Request): Promise<Response> {
       "handoutVersionId",
     );
     if (isServerFixtureMode()) {
-      const records = fixtureQaRecords().slice(query.offset, query.offset + query.limit);
+      const records = fixtureQaRecords()
+        .filter((record) => record.handoutVersionId === query.handoutVersionId)
+        .slice(query.offset, query.offset + query.limit);
       return jsonResponse(qaRecordsResponseSchema.parse({ records }));
     }
     const upstreamQuery = new URLSearchParams({

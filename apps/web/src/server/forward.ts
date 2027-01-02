@@ -191,6 +191,44 @@ async function prepareUpstreamRequest(
   };
 }
 
+/** 上游 JSON 请求：超时覆盖「响应头 + 读取完整响应体」（防上游发完 200 头后挂起导致 BFF 挂死）。 */
+async function requestJsonWithinTimeout<T>(
+  url: string,
+  init: { method: string; headers: Record<string, string>; body?: string },
+  timeoutMs: number,
+  fetchImpl: typeof fetch,
+  consume: (response: Response) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, {
+      method: init.method,
+      headers: init.headers,
+      ...(init.body === undefined ? {} : { body: init.body }),
+      signal: controller.signal,
+    });
+    return await consume(response);
+  } catch (error) {
+    if (error instanceof RouteError) {
+      throw error;
+    }
+    if (controller.signal.aborted || isAbortError(error)) {
+      throwRouteError("SERVICE_UNAVAILABLE", {
+        message: "上游服务响应超时，请稍后重试",
+        retryable: true,
+      });
+    }
+    throwRouteError("NETWORK_ERROR", {
+      message: "无法连接上游服务，请检查网络或服务状态",
+      retryable: true,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 上游二进制流请求：超时覆盖到响应头返回（导出流式下载的大文件不设整体截止时间）。 */
 async function requestUpstream(
   url: string,
   init: { method: string; headers: Record<string, string>; body?: string },
@@ -235,7 +273,7 @@ export async function forwardJson<T>(options: ForwardJsonOptions<T>): Promise<T>
     "application/json",
     options.body !== undefined,
   );
-  const response = await requestUpstream(
+  return requestJsonWithinTimeout(
     url,
     {
       method: options.method,
@@ -244,16 +282,18 @@ export async function forwardJson<T>(options: ForwardJsonOptions<T>): Promise<T>
     },
     options.timeoutMs ?? DEFAULT_FORWARD_TIMEOUT_MS,
     fetchImpl,
+    async (response) => {
+      const payload = await readJsonSafely(response);
+      if (!response.ok) {
+        throw new RouteError(toUpstreamAppError(payload, response.status));
+      }
+      const parsed = options.responseSchema.safeParse(payload);
+      if (!parsed.success) {
+        throwRouteError("INVALID_RESPONSE");
+      }
+      return parsed.data;
+    },
   );
-  const payload = await readJsonSafely(response);
-  if (!response.ok) {
-    throw new RouteError(toUpstreamAppError(payload, response.status));
-  }
-  const parsed = options.responseSchema.safeParse(payload);
-  if (!parsed.success) {
-    throwRouteError("INVALID_RESPONSE");
-  }
-  return parsed.data;
 }
 
 export type ForwardStreamOptions = UpstreamRequestBase;

@@ -177,7 +177,7 @@ describe("qa 路由", () => {
       },
       {
         body: { handoutVersionId: VERSION_ID, question: "什么是栈？", unexpected: true },
-        field: "question",
+        field: undefined,
       },
       { rawBody: "{ invalid json", field: undefined },
     ];
@@ -233,6 +233,15 @@ describe("qa 路由", () => {
       { parse: (input) => input as { records: unknown[] } },
     );
     expect(firstPage.records.length).toBe(1);
+
+    // fixture 模式按 handoutVersionId 过滤（非夹具讲义版本返回空列表，与真实模式语义一致）
+    const otherVersion = await expectJson(
+      await getQaRecords(
+        jsonRequest("/api/qa/records?handoutVersionId=b3333333-3333-4333-8333-333333333399"),
+      ),
+      { parse: (input) => input as { records: unknown[] } },
+    );
+    expect(otherVersion.records).toEqual([]);
 
     const missing = await getQaRecords(jsonRequest("/api/qa/records"));
     expect((await expectErrorEnvelope(missing, 400, "VALIDATION_ERROR")).detail?.field).toBe(

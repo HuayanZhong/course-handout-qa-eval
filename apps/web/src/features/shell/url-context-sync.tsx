@@ -16,7 +16,8 @@ const STRUCTURE_PATH_PATTERN = /^\/handouts\/([^/]+)\/structure\/?$/;
 export function UrlContextSync(): null {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { ready, selectVersion, selectedHandoutVersionId } = useAppContext();
+  const { ready, selectVersion } = useAppContext();
+  const lastSyncedRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     if (!ready || pathname === null) {
@@ -29,10 +30,14 @@ export function UrlContextSync(): null {
     } else if (pathname === "/knowledge-base") {
       versionId = searchParams.get("handoutVersionId");
     }
-    if (versionId !== null && versionId !== "" && versionId !== selectedHandoutVersionId) {
-      selectVersion(versionId);
+    // 仅在 URL 来源变化时写入上下文（不在依赖里跟随 selectedHandoutVersionId，
+    // 否则用户在该路由上通过顶栏改选版本会被立即改回 URL 值）；同 URL 只同步一次。
+    if (versionId === null || versionId === "" || versionId === lastSyncedRef.current) {
+      return;
     }
-  }, [ready, pathname, searchParams, selectVersion, selectedHandoutVersionId]);
+    lastSyncedRef.current = versionId;
+    selectVersion(versionId);
+  }, [ready, pathname, searchParams, selectVersion]);
 
   return null;
 }

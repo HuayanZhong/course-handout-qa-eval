@@ -59,7 +59,9 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
   const [loadingCourses, setLoadingCourses] = React.useState(false);
   const [loadingHandouts, setLoadingHandouts] = React.useState(false);
   const [loadingVersions, setLoadingVersions] = React.useState(false);
-  const [error, setError] = React.useState<DisplayAppError | null>(null);
+  const [coursesError, setCoursesError] = React.useState<DisplayAppError | null>(null);
+  const [handoutsError, setHandoutsError] = React.useState<DisplayAppError | null>(null);
+  const [versionsError, setVersionsError] = React.useState<DisplayAppError | null>(null);
   const coursesRequest = React.useRef(0);
   const handoutsRequest = React.useRef(0);
   const versionsRequest = React.useRef(0);
@@ -82,12 +84,12 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
       const result = await desktop.course.list();
       if (request === coursesRequest.current) {
         setCourses(result.courses);
-        setError(null);
+        setCoursesError(null);
       }
     } catch (loadError) {
       if (request === coursesRequest.current) {
         setCourses([]);
-        setError(toDisplayAppError(loadError));
+        setCoursesError(toDisplayAppError(loadError));
       }
     } finally {
       if (request === coursesRequest.current) {
@@ -102,6 +104,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
       if (courseId === null) {
         setHandouts([]);
         setLoadingHandouts(false);
+        setHandoutsError(null);
         return;
       }
       setLoadingHandouts(true);
@@ -109,11 +112,12 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
         const result = await desktop.handout.list({ courseId });
         if (request === handoutsRequest.current) {
           setHandouts(result.handouts);
+          setHandoutsError(null);
         }
       } catch (loadError) {
         if (request === handoutsRequest.current) {
           setHandouts([]);
-          setError(toDisplayAppError(loadError));
+          setHandoutsError(toDisplayAppError(loadError));
         }
       } finally {
         if (request === handoutsRequest.current) {
@@ -135,11 +139,12 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
         });
         if (request === versionsRequest.current) {
           setVersions(result.versions);
+          setVersionsError(null);
         }
       } catch (loadError) {
         if (request === versionsRequest.current) {
           setVersions([]);
-          setError(toDisplayAppError(loadError));
+          setVersionsError(toDisplayAppError(loadError));
         }
       } finally {
         if (request === versionsRequest.current) {
@@ -153,6 +158,8 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
   const selectedCourseId = selection.selectedCourseId ?? null;
   const selectedHandoutId = selection.selectedHandoutId ?? null;
   const selectedHandoutVersionId = selection.selectedHandoutVersionId ?? null;
+  /** 任一加载器失败即展示上下文不可用（各加载器成功只清除自身错误，避免互相覆盖）。 */
+  const error: DisplayAppError | null = coursesError ?? handoutsError ?? versionsError ?? null;
 
   React.useEffect(() => {
     if (ready) {

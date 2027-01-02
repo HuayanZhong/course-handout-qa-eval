@@ -265,6 +265,31 @@ describe("forwardJson", () => {
       retryable: true,
     });
   });
+
+  it("上游返回 200 响应头后响应体挂起同样按超时归一 SERVICE_UNAVAILABLE（不挂死 BFF）", async () => {
+    const hangingBodyFetch = vi.fn<typeof fetch>((_input, init) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener("abort", () => {
+            controller.error(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          });
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
+    });
+    const error = await catchRouteError(
+      forwardJson({
+        method: "GET",
+        apiPath: NEST_API_ROUTES.evaluationBatches(),
+        responseSchema: qaAskResponseSchema,
+        accessToken: null,
+        timeoutMs: 5,
+        fetchImpl: hangingBodyFetch,
+      }),
+    );
+    expect(error.appError).toMatchObject({ code: "SERVICE_UNAVAILABLE", retryable: true });
+  });
 });
 
 describe("toUpstreamAppError", () => {

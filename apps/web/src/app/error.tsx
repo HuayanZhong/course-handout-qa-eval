@@ -12,7 +12,8 @@ interface ErrorBoundaryProps {
 
 /**
  * 路由错误边界（FOMA-33 T3 / AC-01）：捕获页面渲染异常，显示可读提示与重试 / 返回，不白屏。
- * 只展示契约错误码 / 通用文案与错误边界 digest（错误标识），不展示堆栈、正文或原始错误对象。
+ * Next.js 16 错误边界传入 `{ error, reset, retry }`（见 node_modules/next/dist/docs error.md 与运行时 error-boundary），
+ * 这里使用推荐的 `retry()` 重新拉取并渲染；只展示契约错误码 / 通用文案与错误边界 digest，不展示堆栈、正文或原始错误对象。
  */
 export default function ErrorPage({ error, retry }: ErrorBoundaryProps): React.ReactNode {
   const digest = readStringField(error, "digest");

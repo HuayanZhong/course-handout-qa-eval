@@ -51,6 +51,7 @@ import {
   buildChartPngFileName,
   exportChartAsPng,
   renderChartPngDataUrl,
+  type SvgToPngRasterizer,
 } from "../../src/components/charts/chart-export";
 import { ensureHandoutChartModulesRegistered } from "../../src/components/charts/chart-setup";
 import {
@@ -134,22 +135,42 @@ describe("ECharts 封装（EChart）", () => {
 });
 
 describe("图表导出（PNG / 文件名）", () => {
-  it("renderChartPngDataUrl 使用 2x 像素比与白底；空结果抛可读错误", () => {
+  it("renderChartPngDataUrl：PNG 直通；SVG 图表经光栅化转真实 PNG（2x 像素比 + 白底）", async () => {
     const chart = {
       getDataURL: vi.fn<(options?: unknown) => string>(() => "data:image/png;base64,AAAA"),
     };
-    expect(renderChartPngDataUrl(chart)).toBe("data:image/png;base64,AAAA");
+    await expect(renderChartPngDataUrl(chart)).resolves.toBe("data:image/png;base64,AAAA");
     expect(chart.getDataURL).toHaveBeenCalledWith({
       type: "png",
       pixelRatio: 2,
       backgroundColor: "#ffffff",
     });
 
+    const svgDataUrl = "data:image/svg+xml;charset=UTF-8,%3Csvg%3E%3C%2Fsvg%3E";
+    const svgChart = { getDataURL: vi.fn<(options?: unknown) => string>(() => svgDataUrl) };
+    const rasterizer = vi.fn<SvgToPngRasterizer>(async () => "data:image/png;base64,BBBB");
+    await expect(renderChartPngDataUrl(svgChart, {}, rasterizer)).resolves.toBe(
+      "data:image/png;base64,BBBB",
+    );
+    expect(rasterizer).toHaveBeenCalledWith(svgDataUrl, {
+      pixelRatio: 2,
+      backgroundColor: "#ffffff",
+    });
+
+    // 光栅化结果仍非 PNG 或未知格式：拒绝导出
+    await expect(
+      renderChartPngDataUrl(svgChart, {}, async () => "data:image/svg+xml,still-svg"),
+    ).rejects.toThrow(/不是 PNG/);
+    const jpegChart = {
+      getDataURL: vi.fn<(options?: unknown) => string>(() => "data:image/jpeg;base64,J"),
+    };
+    await expect(renderChartPngDataUrl(jpegChart)).rejects.toThrow(/不支持的图表导出格式/);
+
     const emptyChart = { getDataURL: vi.fn<(options?: unknown) => string>(() => "") };
-    expect(() => renderChartPngDataUrl(emptyChart)).toThrow(/无法导出 PNG/);
+    await expect(renderChartPngDataUrl(emptyChart)).rejects.toThrow(/无法导出 PNG/);
   });
 
-  it("exportChartAsPng 触发本地下载（零网络），文件名清理并补 .png", () => {
+  it("exportChartAsPng 触发本地下载（零网络），文件名清理并补 .png", async () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     let captured: { download?: string; href?: string } = {};
     const originalCreate = document.createElement.bind(document);
@@ -169,7 +190,7 @@ describe("图表导出（PNG / 文件名）", () => {
     const chart = {
       getDataURL: vi.fn<(options?: unknown) => string>(() => "data:image/png;base64,AAAA"),
     };
-    const fileName = exportChartAsPng(chart, { fileName: "报告: 概览" });
+    const fileName = await exportChartAsPng(chart, { fileName: "报告: 概览" });
     expect(fileName).toBe("报告_ 概览.png");
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(captured.download).toBe("报告_ 概览.png");
