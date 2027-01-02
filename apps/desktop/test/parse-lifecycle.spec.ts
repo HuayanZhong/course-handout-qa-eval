@@ -306,21 +306,19 @@ describe("parse lifecycle: timeout / cancel / crash / state machine / progress",
   });
 
   it("parses a real file after a failed attempt succeeds on retry", async () => {
-    const switchable = new SwitchableExecutor(new HangingExecutor());
-    harness = await createTestRuntime({
-      configOverrides: { parseTimeoutMs: 800 },
-      executor: switchable,
-    });
+    const switchable = new SwitchableExecutor(new AdapterErrorExecutor("CORRUPTED_FILE"));
+    harness = await createTestRuntime({ executor: switchable });
     const file = harness.writeSource(
       "retry.pdf",
       buildPdf([[{ size: 12, text: "Retry sample." }]]),
     );
     const versionId = await pickAndImport(harness, file);
-    // 首次使用挂起执行器 → 超时失败
+    // 首次解析失败
     await harness.runtime.parseService.startParse({ handoutVersionId: versionId });
     await harness.runtime.parseService.waitForParseCompletion(versionId);
     let meta = await harness.runtime.store.readMeta(versionId);
     expect(meta.versionStatus).toBe("failed");
+    expect(meta.lastParseAttempt?.error?.detail?.errorType).toBe("CORRUPTED_FILE");
 
     // 恢复真实执行器重试（同版本允许重试）
     switchable.current = new InProcessParseExecutor();

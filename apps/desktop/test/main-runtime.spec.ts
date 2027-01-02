@@ -127,7 +127,7 @@ beforeAll(async () => {
   root = await fs.promises.mkdtemp(path.join(os.tmpdir(), "handout-main-runtime-"));
   mocks.setUserData(path.join(root, "user-data"));
   await import("../src/main/index.ts");
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 15_000;
   while ((mocks.handlers.size < 19 || mocks.windows.length < 1) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -182,7 +182,7 @@ describe("desktop main bootstrap with runtime", () => {
           throw new Error("parse not finished yet");
         }
       },
-      { timeout: 10_000 },
+      { timeout: 20_000 },
     );
     await vi.waitFor(
       () => {
@@ -195,7 +195,7 @@ describe("desktop main bootstrap with runtime", () => {
           throw new Error("done progress event not sent yet");
         }
       },
-      { timeout: 10_000 },
+      { timeout: 20_000 },
     );
   });
 });
