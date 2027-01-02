@@ -6,7 +6,10 @@ export interface ModelChatMessage {
   content: string;
 }
 
-export type ModelStage = "embedding" | "rerank" | "generation" | "regenerate" | "query_rewrite";
+/** 经 `ChatProvider.generateStructured` 调用的结构化输出阶段（问答生成 / 重生成 / 支持度初判 / 忠实度初判）。 */
+export type ChatModelStage = "generation" | "regenerate" | "support_judge" | "faithfulness";
+
+export type ModelStage = "embedding" | "rerank" | "query_rewrite" | ChatModelStage;
 
 export interface EmbeddingCallOptions {
   modelVersion: string;
@@ -16,6 +19,8 @@ export interface EmbeddingCallOptions {
 export interface EmbeddingProvider {
   /** 查询向量化（Qwen3-Embedding-8B，1024 维）。 */
   embedQuery(text: string, options: EmbeddingCallOptions): Promise<number[]>;
+  /** 批量文档向量化（批次隔离索引构建；每条 1024 维；模型 / 超时取快照 `retrieval.*`）。 */
+  embedDocuments(texts: readonly string[], options: EmbeddingCallOptions): Promise<number[][]>;
 }
 
 export interface RerankDocument {
@@ -45,7 +50,7 @@ export interface RerankProvider {
 export interface GenerateStructuredInput {
   modelVersion: string;
   promptVersion: string;
-  stage: "generation" | "regenerate";
+  stage: ChatModelStage;
   messages: readonly ModelChatMessage[];
   schema: ZodType;
   timeoutMs: number;

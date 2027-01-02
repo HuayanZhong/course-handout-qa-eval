@@ -1,5 +1,6 @@
 import { ModelCallError } from "./model-error";
 import type {
+  ChatModelStage,
   ChatProvider,
   EmbeddingCallOptions,
   EmbeddingProvider,
@@ -61,6 +62,7 @@ export function deterministicEmbedding(seed: string, dimension = 1024): number[]
 
 export class MockEmbeddingProvider implements EmbeddingProvider {
   readonly calls: { text: string; options: EmbeddingCallOptions }[] = [];
+  readonly batchCalls: { texts: string[]; options: EmbeddingCallOptions }[] = [];
   private index = 0;
 
   constructor(
@@ -69,8 +71,7 @@ export class MockEmbeddingProvider implements EmbeddingProvider {
     private readonly sleep: SleepFn = defaultSleep,
   ) {}
 
-  async embedQuery(text: string, options: EmbeddingCallOptions): Promise<number[]> {
-    this.calls.push({ text, options });
+  private async embedOne(text: string, options: EmbeddingCallOptions): Promise<number[]> {
     const entry = this.script[this.index];
     this.index += 1;
     const behavior =
@@ -80,6 +81,26 @@ export class MockEmbeddingProvider implements EmbeddingProvider {
       throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
     }
     return runScripted(behavior, options.timeoutMs, "embedding", this.sleep);
+  }
+
+  async embedQuery(text: string, options: EmbeddingCallOptions): Promise<number[]> {
+    this.calls.push({ text, options });
+    return this.embedOne(text, options);
+  }
+
+  async embedDocuments(
+    texts: readonly string[],
+    options: EmbeddingCallOptions,
+  ): Promise<number[][]> {
+    if (texts.length === 0) {
+      return [];
+    }
+    this.batchCalls.push({ texts: [...texts], options });
+    const vectors: number[][] = [];
+    for (const text of texts) {
+      vectors.push(await this.embedOne(text, options));
+    }
+    return vectors;
   }
 }
 
@@ -112,20 +133,35 @@ export class MockRerankProvider implements RerankProvider {
   }
 }
 
+/** 按阶段脚本化（支持度初判 / 忠实度 / 生成 / 重生成各自独立序列；未配置阶段回退到通用脚本）。 */
+export type ChatStageScripts = Partial<
+  Record<ChatModelStage, readonly ScriptedBehavior<unknown>[]>
+>;
+
 export class MockChatProvider implements ChatProvider {
   readonly calls: GenerateStructuredInput[] = [];
   private index = 0;
+  private readonly stageIndexes = new Map<ChatModelStage, number>();
 
   constructor(
     private readonly script: readonly ScriptedBehavior<unknown>[] = [],
     private readonly fallback?: ScriptedBehavior<unknown>,
     private readonly sleep: SleepFn = defaultSleep,
+    private readonly stageScripts: ChatStageScripts = {},
   ) {}
 
   async generateStructured(input: GenerateStructuredInput): Promise<unknown> {
     this.calls.push(input);
-    const behavior = nextBehavior(this.script, this.index, this.fallback);
-    this.index += 1;
+    const stageScript = this.stageScripts[input.stage];
+    let behavior: ScriptedBehavior<unknown> | undefined;
+    if (stageScript !== undefined) {
+      const stageIndex = this.stageIndexes.get(input.stage) ?? 0;
+      this.stageIndexes.set(input.stage, stageIndex + 1);
+      behavior = nextBehavior(stageScript, stageIndex, this.fallback);
+    } else {
+      behavior = nextBehavior(this.script, this.index, this.fallback);
+      this.index += 1;
+    }
     if (behavior === undefined) {
       throw new ModelCallError("MODEL_UNAVAILABLE", input.stage);
     }

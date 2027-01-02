@@ -8,6 +8,9 @@ import { runWithTimeout } from "./timeout";
 /** 向量维度（Qwen3-Embedding-8B `dimensions: 1024`）。 */
 export const EMBEDDING_DIMENSION = 1024;
 
+/** 批量向量化每批文档数上限（避免单次 `/embeddings` 请求超 token 上限或整体超时）。 */
+export const EMBEDDING_BATCH_SIZE = 64;
+
 function isValidEmbedding(vector: unknown): vector is number[] {
   if (!Array.isArray(vector) || vector.length !== EMBEDDING_DIMENSION) {
     return false;
@@ -61,6 +64,42 @@ export class LangChainEmbeddingProvider implements EmbeddingProvider {
         throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
       }
       return vector;
+    } catch (error) {
+      if (error instanceof ModelCallError) {
+        throw error;
+      }
+      throw classifyModelError(error, "embedding");
+    }
+  }
+
+  async embedDocuments(
+    texts: readonly string[],
+    options: EmbeddingCallOptions,
+  ): Promise<number[][]> {
+    if (texts.length === 0) {
+      return [];
+    }
+    try {
+      const embeddings = createEmbeddingModel(this.config, options);
+      const vectors: number[][] = [];
+      // 按 `EMBEDDING_BATCH_SIZE` 分批顺序请求，每批独立受 `timeoutMs` 约束。
+      for (let start = 0; start < texts.length; start += EMBEDDING_BATCH_SIZE) {
+        const batch = texts.slice(start, start + EMBEDDING_BATCH_SIZE);
+        const batchVectors = await runWithTimeout(
+          embeddings.embedDocuments(batch),
+          options.timeoutMs,
+          "embedding",
+        );
+        if (
+          !Array.isArray(batchVectors) ||
+          batchVectors.length !== batch.length ||
+          !batchVectors.every((vector) => isValidEmbedding(vector))
+        ) {
+          throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
+        }
+        vectors.push(...batchVectors);
+      }
+      return vectors;
     } catch (error) {
       if (error instanceof ModelCallError) {
         throw error;

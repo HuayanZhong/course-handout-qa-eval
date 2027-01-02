@@ -74,19 +74,27 @@ export function buildRegenerateFailureEntries(
   return entries;
 }
 
+/** 渲染失败条目清单（不含片段全文与模型原始输出；供 `regenerate/v1` 与 `regenerate/v2` 共用）。 */
+export function formatRegenerateFailureLines(entries: readonly RegenerateFailureEntry[]): string {
+  return entries
+    .map((entry) => {
+      const citationLabel = entry.citationId === null ? "缺失" : entry.citationId;
+      const reasonLabels = entry.reasons.map((reason) => {
+        const description = describeFailureReason(reason);
+        if (reason === "schema_invalid" && entry.schemaIssueSummary !== undefined) {
+          return `${reason}（${description}：${entry.schemaIssueSummary}）`;
+        }
+        return `${reason}（${description}）`;
+      });
+      return `${entry.ordinal}. 条目序号 ${entry.ordinal}；引用编号：${citationLabel}；失败原因：${reasonLabels.join("、")}`;
+    })
+    .join("\n");
+}
+
 export function renderRegenerateFeedbackText(entries: readonly RegenerateFailureEntry[]): string {
-  const lines = entries.map((entry) => {
-    const citationLabel = entry.citationId === null ? "缺失" : entry.citationId;
-    const reasonLabels = entry.reasons.map((reason) => {
-      const description = describeFailureReason(reason);
-      if (reason === "schema_invalid" && entry.schemaIssueSummary !== undefined) {
-        return `${reason}（${description}：${entry.schemaIssueSummary}）`;
-      }
-      return `${reason}（${description}）`;
-    });
-    return `${entry.ordinal}. 条目序号 ${entry.ordinal}；引用编号：${citationLabel}；失败原因：${reasonLabels.join("、")}`;
-  });
-  return REGENERATE_V1_TEMPLATE.replace("{{failures}}", () => lines.join("\n"));
+  return REGENERATE_V1_TEMPLATE.replace("{{failures}}", () =>
+    formatRegenerateFailureLines(entries),
+  );
 }
 
 /** 追加给重生成请求的反馈消息（以 user 角色附加在原问答提示之后）。 */

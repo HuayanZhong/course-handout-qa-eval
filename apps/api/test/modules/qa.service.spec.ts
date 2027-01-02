@@ -328,7 +328,7 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
 
   it("rejects unregistered promptVersion with VALIDATION_ERROR and records it in the failure trace (AC-27)", async () => {
     const harness = makeHarness([{ value: validOutput() }], {
-      snapshot: { qa: { promptVersion: "qa/v2" } },
+      snapshot: { qa: { promptVersion: "qa/v9" } },
     });
     await expect(ask(harness)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     expect(harness.chat.calls).toHaveLength(0);
@@ -336,7 +336,7 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
     expect(harness.persistence.failureTracePayloads[0]).toMatchObject({
       stage: "config_snapshot",
       errorCode: "VALIDATION_ERROR",
-      promptVersion: "qa/v2",
+      promptVersion: "qa/v9",
       outcomeWritten: false,
     });
   });
