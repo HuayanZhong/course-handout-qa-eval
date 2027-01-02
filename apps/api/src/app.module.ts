@@ -7,9 +7,10 @@ import { RedactedLoggingInterceptor } from "./access/redacted-logging.intercepto
 import { SupabaseAuthGuard } from "./access/supabase-auth.guard";
 import { UnifiedExceptionFilter } from "./access/unified-exception.filter";
 import { DatabaseModule } from "./database/database.module";
+import { QaModule } from "./modules/qa/qa.module";
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, QaModule],
   controllers: [HealthController],
   providers: [
     {
