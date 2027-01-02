@@ -45,19 +45,21 @@ describe("status-copy 状态文案唯一映射（§3.5.4）", () => {
     expect(SYNC_STATE_COPY).toMatchObject({
       not_synced: { label: "未同步" },
       pending: { label: "待同步" },
+      syncing: { label: "同步中" },
       synced: { label: "已同步" },
       failed: { label: "同步失败" },
-      unknown: { label: "未知状态" },
+      stale: { label: "同步已过期" },
     });
+    expect(Object.keys(SYNC_STATE_COPY)).toHaveLength(6);
     expect(getSyncStateCopy("mystery").label).toBe("未知状态");
 
     expect(INDEX_STATUS_COPY).toMatchObject({
-      not_indexed: { label: "未建索引" },
+      absent: { label: "未建索引" },
       pendingIndex: { label: "索引待建" },
       ready: { label: "索引就绪" },
       failed: { label: "索引失败" },
-      unknown: { label: "未知状态" },
     });
+    expect(Object.keys(INDEX_STATUS_COPY)).toHaveLength(4);
     expect(getIndexStatusCopy("bogus").label).toBe("未知状态");
 
     expect(getSyncToggleCopy("on").label).toBe("同步已开启");
