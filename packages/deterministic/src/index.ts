@@ -30,3 +30,18 @@ export * from "./structure/recompute-ranges.ts";
 export * from "./structure/build-structure-tree.ts";
 export * from "./structure/header-footer-candidates.ts";
 export * from "./structure/apply-correction.ts";
+export * from "./text/visible-chars.ts";
+export * from "./text/grapheme.ts";
+export * from "./config/chunking.ts";
+export { sha256Bytes, sha256HexBytes, utf8Encode } from "./citation/sha256.ts";
+// 根出口的 `sha256Hex` 由 `structure/content-hash.ts`（FOMA-30）导出；切分侧同名实现以别名导出，
+// 避免 `export *` 歧义（模块内部仍直接从 `citation/sha256.ts` 引用）。
+export { sha256Hex as chunkSha256Hex } from "./citation/sha256.ts";
+export * from "./citation/chunk-id.ts";
+export * from "./split/sentence.ts";
+export * from "./split/oversize-split.ts";
+export * from "./split/balance.ts";
+export * from "./split/page-spans.ts";
+export * from "./split/chunk-stats.ts";
+export * from "./split/stale.ts";
+export * from "./split/chunk-engine.ts";
