@@ -15,7 +15,7 @@
 --   PG-02 index_rebuild 队列存在；消息结构 { taskId, workspaceId, handoutVersionId, chunkIds?, reason } 可入队 / 读取；
 --   PG-03 maintenance_policy 默认 90 / 30 / 30 天；RLS 启用；anon / authenticated 无访问权限；
 --   PG-04 清理边界：过期 biz_trace / idempotency_key 被删，未过期保留；
---   PG-05 每小时扫描超时 pendingIndex：超 30 分钟标记 failed + MODEL_TIMEOUT，未超时保持 pendingIndex；
+--   PG-05 每小时扫描超时 pendingIndex：超 30 分钟写 index_error_code=MODEL_TIMEOUT（index_status 保持 pendingIndex → 派生 failed），未超时不变；
 --   PG-06 维护函数均 SECURITY DEFINER + 固定 search_path + 无 public / anon / authenticated 执行权限 +
 --         源码无外部 HTTP / 模型调用；
 --   PG-07 pg_cron 任务清单包含三项维护任务且不包含悬空导出清理 job。
@@ -207,14 +207,14 @@ begin
     raise exception 'PG-05 failed: expected at least 1 stale pendingIndex chunk marked, got %', v_updated;
   end if;
 
-  select index_state, index_error_code into v_state, v_error
+  select index_status, index_error_code into v_state, v_error
   from public.chunk
   where chunk_id = 'chk_0000000000000901';
-  if v_state <> 'failed' or v_error <> 'MODEL_TIMEOUT' then
-    raise exception 'PG-05 failed: stale chunk expected failed/MODEL_TIMEOUT, got % / %', v_state, v_error;
+  if v_state <> 'pendingIndex' or v_error <> 'MODEL_TIMEOUT' then
+    raise exception 'PG-05 failed: stale chunk expected pendingIndex + MODEL_TIMEOUT (derived failed), got % / %', v_state, v_error;
   end if;
 
-  select index_state into v_state
+  select index_status into v_state
   from public.chunk
   where chunk_id = 'chk_0000000000000902';
   if v_state <> 'pendingIndex' then

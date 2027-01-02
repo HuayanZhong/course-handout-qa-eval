@@ -12,25 +12,27 @@
 
 ### 迁移清单（只前进，不回改）
 
-| 文件                                             | 内容                                                                                                                                                        |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20270102000000_qa_records.sql`                  | 问答记录 / 在线校验记录 / 业务 trace 三表 + RLS + `current_workspace_ids()`（FOMA-32）                                                                      |
-| `20270102010000_workspace_members_auth_hook.sql` | `workspace` / `workspace_members` + RLS + 默认工作区触发器 + `custom_access_token_hook`                                                                     |
-| `20270102020000_sync_index_tables.sql`           | `handout` / `handout_version` / `structure_node` / `normalized_paragraph` / `chunk` / `sync_record` / `idempotency_key` + RLS + 方案 B 角色 / 触发器 / 索引 |
-| `20270102030000_queue_cron.sql`                  | pgmq `index_rebuild` + `maintenance_policy`（90/30/30）+ 维护函数 + pg_cron 任务                                                                            |
-| `20270102040000_storage_realtime_policies.sql`   | 私有桶 `report-exports` + `storage.objects` 策略 + `realtime.messages` 策略                                                                                 |
+| 文件                                             | 内容                                                                                                                                                                                                                                                |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20270102000000_qa_records.sql`                  | 问答记录 / 在线校验记录 / 业务 trace 三表 + RLS + `current_workspace_ids()`（FOMA-32）                                                                                                                                                              |
+| `20270102010000_workspace_members_auth_hook.sql` | `workspace` / `workspace_members` + RLS + 默认工作区触发器 + `custom_access_token_hook`                                                                                                                                                             |
+| `20270102020000_sync_index_tables.sql`           | `handout` / `handout_version` / `structure_node` / `normalized_paragraph` / `chunk` / `sync_record` / `idempotency_key` + RLS + 方案 B 角色 / 触发器 / 索引；`index_status` 唯一规范名、partial unique（`where is_active`）、`sync_record` 一批一行 |
+| `20270102025000_retrieval_rpc.sql`               | 检索候选召回 RPC `match_chunks_fts` / `match_chunks_vector`（A-3；SECURITY INVOKER + 固定 `search_path`，过滤 `index_status='ready'` 与 `is_active`）                                                                                               |
+| `20270102030000_queue_cron.sql`                  | pgmq `index_rebuild` + `maintenance_policy`（90/30/30）+ 维护函数 + pg_cron 任务                                                                                                                                                                    |
+| `20270102040000_storage_realtime_policies.sql`   | 私有桶 `report-exports` + `storage.objects` 策略 + `realtime.messages` 策略                                                                                                                                                                         |
 
 ### 校验脚本（状态：待执行）
 
 本地 / CI 无真实 Supabase 连接，全部校验脚本状态为「**待执行**」；真实执行证据在 **T15 受控联调**（Supabase 测试项目，非生产）补录并在 PR / 验收记录留「日期 + 执行人 + 人工签字」。**不得在 PR 中声称已在真实库运行。**
 
-| 脚本                              | 覆盖                                                                                                                                              | 执行依赖迁移                                     |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `tests/rls_qa_records.sql`        | 问答三表 RLS / append-only / 复合外键（FOMA-32）                                                                                                  | `20270102000000_qa_records.sql`                  |
-| `tests/rls_workspace_members.sql` | workspace / workspace_members RLS、默认工作区触发器、Custom Access Token Hook 行为与权限                                                          | `…_qa_records` → `…_workspace_members_auth_hook` |
-| `tests/rls_sync_tables.sql`       | 同步 / 索引表 RLS、复合外键、append-only、`page_spans` 校验、`authenticated` 索引列禁写、`handout_indexer` 策略 / 触发器 / `has_column_privilege` | 上述 + `…_sync_index_tables`                     |
-| `tests/rls_pgmq_cron.sql`         | pgmq 权限与消息、`maintenance_policy`、清理边界、超时 `pendingIndex` 扫描、维护函数断言、cron 任务清单                                            | 上述 + `…_queue_cron`                            |
-| `tests/rls_storage_realtime.sql`  | `report-exports` 私有桶、对象路径解析、storage.objects / realtime.messages 策略与权限                                                             | 上述 + `…_storage_realtime_policies`             |
+| 脚本                              | 覆盖                                                                                                                                                                                                             | 执行依赖迁移                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `tests/rls_qa_records.sql`        | 问答三表 RLS / append-only / 复合外键（FOMA-32）                                                                                                                                                                 | `20270102000000_qa_records.sql`                  |
+| `tests/rls_workspace_members.sql` | workspace / workspace_members RLS、默认工作区触发器、Custom Access Token Hook 行为与权限                                                                                                                         | `…_qa_records` → `…_workspace_members_auth_hook` |
+| `tests/rls_sync_tables.sql`       | 同步 / 索引表 RLS、复合外键、append-only、`page_spans` / 版面坐标校验、`authenticated` 索引列与 INSERT 伪造禁写（A-6）、partial unique 重切替换（A-7）、`handout_indexer` 策略 / 触发器 / `has_column_privilege` | 上述 + `…_sync_index_tables`                     |
+| `tests/rls_retrieval_rpc.sql`     | 检索 RPC 属性 / 权限、FTS `ts_rank` 与排序 / 截断 / 空查询防御、向量 cosine 评分 / 阈值 / 排序、`ready + is_active` 与同等 workspace 过滤、跨 workspace 0 行（A-3）                                              | 上述 + `…_retrieval_rpc`                         |
+| `tests/rls_pgmq_cron.sql`         | pgmq 权限与消息、`maintenance_policy`、清理边界、超时 `pendingIndex` 扫描、维护函数断言、cron 任务清单                                                                                                           | 上述 + `…_queue_cron`                            |
+| `tests/rls_storage_realtime.sql`  | `report-exports` 私有桶、对象路径解析、storage.objects / realtime.messages 策略与权限                                                                                                                            | 上述 + `…_storage_realtime_policies`             |
 
 执行步骤（T15，测试项目）：
 
@@ -52,45 +54,51 @@
 
 - **pgmq**：`20270102030000_queue_cron.sql` 以 `create extension if not exists pgmq` + `pgmq.create('index_rebuild')` 安装队列，并撤销 `public` / `anon` / `authenticated` 对 `pgmq` schema、表、序列、函数的全部权限（仅服务端数据库角色可访问）。Supabase 托管项目的扩展安装方式与 schema 名以 **T15 测试项目确认结果** 为准并回写迁移注释与 `rls_pgmq_cron.sql`。
 - **消息结构**：`{ taskId, workspaceId, handoutVersionId, chunkIds?, reason }`；仅 `IndexModule` 消费；入队与同步写入同事务；在线问答与同步写入不走队列。
-- **pg_cron**（UTC，仅库内 SQL、无外部 HTTP / 模型调用）：`handout_cleanup_biz_trace`（每日）、`handout_cleanup_idempotency`（每日）、`handout_scan_stale_pending_index`（每小时）；`handout_cleanup_export_artifacts` **不创建悬空 job**，随模块 5 导出表迁移再建。
-- **pgvector**：`20270102020000_sync_index_tables.sql` 以 `create extension if not exists vector with schema extensions` 与 `extensions.vector(1024)` 建列 / HNSW 索引；T15 确认测试项目扩展 schema。
+- **pg_cron**（UTC，仅库内 SQL、无外部 HTTP / 模型调用）：`handout_cleanup_biz_trace`（每日）、`handout_cleanup_idempotency`（每日）、`handout_scan_stale_pending_index`（每小时；超 30 分钟 `pendingIndex` 写 `index_error_code='MODEL_TIMEOUT'`，`index_status` 保持 `pendingIndex` → 契约派生 `failed`）；`handout_cleanup_export_artifacts` **不创建悬空 job**，随模块 5 导出表迁移再建。
+- **pgvector**：`20270102020000_sync_index_tables.sql` 以 `create extension if not exists vector with schema extensions` 与 `extensions.vector(1024)` 建列 / HNSW 索引；`match_chunks_vector` 使用 `OPERATOR(extensions.<=>)`；T15 确认测试项目扩展 schema 与调用方 `$3::vector` 强转的 search_path。
 - **Storage / Realtime**：`storage.objects` 仅 `authenticated` SELECT 本 workspace 前缀（服务端生成路径 + 扩展名白名单）；`realtime.messages` 仅 `authenticated` SELECT 本 workspace 严格 topic（无 INSERT 策略，仅服务端发布）；T15 确认 Realtime Authorization 表列与策略生效。
 
 ## 函数 / 触发器登记表
 
 ### SECURITY DEFINER
 
-| 函数                                         | 用途                                                                      | 固定 `search_path` | 执行授权                                                           | 复核人                |
-| -------------------------------------------- | ------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------ | --------------------- |
-| `public.handle_new_user_default_workspace()` | `auth.users` after insert 建默认 workspace + owner 成员（异常不阻塞注册） | `''`               | 仅触发器调用；撤销 `public` / `anon` / `authenticated`             | 服务端与数据 + 架构师 |
-| `public.custom_access_token_hook(jsonb)`     | 签发 JWT 注入 `workspace_ids` / `primary_workspace_id` / `roles`          | `''`               | 仅 `supabase_auth_admin`；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
-| `public.handout_cleanup_biz_trace()`         | 按 `maintenance_policy.trace_retention_days` 清理过期 `biz_trace`         | `''`               | 仅 `postgres`（pg_cron）；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
-| `public.handout_cleanup_idempotency()`       | 按 `idempotency_retention_days` 清理过期幂等键                            | `''`               | 同上                                                               | 服务端与数据 + 架构师 |
-| `public.handout_scan_stale_pending_index()`  | 每小时扫描超 30 分钟 `pendingIndex` → `failed` + `MODEL_TIMEOUT`          | `''`               | 同上                                                               | 服务端与数据 + 架构师 |
+| 函数                                         | 用途                                                                                                                             | 固定 `search_path` | 执行授权                                                           | 复核人                |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------ | --------------------- |
+| `public.handle_new_user_default_workspace()` | `auth.users` after insert 建默认 workspace + owner 成员（异常不阻塞注册）                                                        | `''`               | 仅触发器调用；撤销 `public` / `anon` / `authenticated`             | 服务端与数据 + 架构师 |
+| `public.custom_access_token_hook(jsonb)`     | 签发 JWT 注入 `workspace_ids` / `primary_workspace_id` / `roles`                                                                 | `''`               | 仅 `supabase_auth_admin`；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
+| `public.handout_cleanup_biz_trace()`         | 按 `maintenance_policy.trace_retention_days` 清理过期 `biz_trace`                                                                | `''`               | 仅 `postgres`（pg_cron）；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
+| `public.handout_cleanup_idempotency()`       | 按 `idempotency_retention_days` 清理过期幂等键                                                                                   | `''`               | 同上                                                               | 服务端与数据 + 架构师 |
+| `public.handout_scan_stale_pending_index()`  | 每小时扫描超 30 分钟 `pendingIndex` → 写 `index_error_code='MODEL_TIMEOUT'`（派生 `failed`，保持 `index_status='pendingIndex'`） | `''`               | 同上                                                               | 服务端与数据 + 架构师 |
 
 ### SECURITY INVOKER（纯函数 / RLS 辅助 / 触发器 / 校验）
 
-| 函数                                       | 用途                                                                        | 授权 / 说明                                            | 复核人                |
-| ------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------- |
-| `public.current_workspace_ids()`           | 从 `request.jwt.claims.workspace_ids` 取当前请求 workspace 集合             | `authenticated`（撤销 `public` / `anon`）              | FOMA-32 已登记        |
-| `public.current_index_workspace_id()`      | 读取事务内 `app.index_workspace_id`（缺失 / 非法 → null → 0 行）            | `handout_indexer`（撤销 `public` / `anon`）            | 服务端与数据 + 架构师 |
-| `public.page_spans_valid(jsonb)`           | `chunk.page_spans` CHECK 校验（仅 `{page,charStart,charEnd}`）              | 默认 PUBLIC 执行（纯校验，无 I/O）                     | 服务端与数据 + 架构师 |
-| `public.guard_chunk_index_columns()`       | `chunk` BEFORE INSERT/UPDATE 按 `current_user` 校验可改列集合               | 仅触发器调用；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
-| `public.storage_object_workspace_id(text)` | 解析服务端对象路径 `workspace/<uuid>/exports/<uuid>/<file.(png\|csv\|pdf)>` | `authenticated`（RLS 策略使用）                        | 服务端与数据 + 架构师 |
-| `public.realtime_topic_workspace(text)`    | 解析 topic `^workspace:<uuid>:(sync\|eval)$`                                | `authenticated`（RLS 策略使用）                        | 服务端与数据 + 架构师 |
+| 函数                                          | 用途                                                                                      | 授权 / 说明                                            | 复核人                |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------- |
+| `public.current_workspace_ids()`              | 从 `request.jwt.claims.workspace_ids` 取当前请求 workspace 集合                           | `authenticated`（撤销 `public` / `anon`）              | FOMA-32 已登记        |
+| `public.current_index_workspace_id()`         | 读取事务内 `app.index_workspace_id`（缺失 / 非法 → null → 0 行）                          | `handout_indexer`（撤销 `public` / `anon`）            | 服务端与数据 + 架构师 |
+| `public.page_spans_valid(jsonb)`              | `chunk.page_spans` CHECK 校验（仅 `{page,charStart,charEnd}`）                            | 默认 PUBLIC 执行（纯校验，无 I/O）                     | 服务端与数据 + 架构师 |
+| `public.jsonb_layout_coordinates_free(jsonb)` | `structure_node.payload` / `normalized_paragraph.page_segments` 拒绝版面坐标键（bbox 等） | 默认 PUBLIC 执行（纯校验，无 I/O）                     | 服务端与数据 + 架构师 |
+| `public.guard_chunk_index_columns()`          | `chunk` BEFORE INSERT/UPDATE 按 `current_user` 校验可改列集合                             | 仅触发器调用；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
+| `public.storage_object_workspace_id(text)`    | 解析服务端对象路径 `workspace/<uuid>/exports/<uuid>/<file.(png\|csv\|pdf)>`               | `authenticated`（RLS 策略使用）                        | 服务端与数据 + 架构师 |
+| `public.realtime_topic_workspace(text)`       | 解析 topic `^workspace:<uuid>:(sync\|eval)$`                                              | `authenticated`（RLS 策略使用）                        | 服务端与数据 + 架构师 |
 
 ### 角色
 
-| 角色              | 属性                                                                            | 权限                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `authenticated`   | Supabase JWT 请求角色                                                           | 租户表 RLS + 最小 GRANT；`chunk` 索引列零写权限；`idempotency_key` / `maintenance_policy` / `pgmq` 零权限 |
-| `handout_indexer` | `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`（非 owner） | 仅 `chunk` 索引列 + `index_state` / `index_error_code` / `indexed_at` 列级 UPDATE；无 INSERT / DELETE     |
+| 角色              | 属性                                                                                                                             | 权限                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `authenticated`   | Supabase JWT 请求角色                                                                                                            | 租户表 RLS + 最小 GRANT；`chunk` 索引列零写权限；`idempotency_key` / `maintenance_policy` / `pgmq` 零权限 |
+| `handout_indexer` | `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`（非 owner）；条件性 `grant handout_indexer to authenticator` | 仅 `chunk` 索引列 + `index_status` / `index_error_code` / `indexed_at` 列级 UPDATE；无 INSERT / DELETE    |
 
-### RPC 登记（随检索 / 评测模块接入）
+### RPC 登记（A-3 裁决：随切片 2 落地）
 
-| RPC                                                      | 用途                                      | security                                | 授权                                    | 复核人       |
-| -------------------------------------------------------- | ----------------------------------------- | --------------------------------------- | --------------------------------------- | ------------ |
-| `public.match_chunks_vector` / `public.match_chunks_fts` | 检索候选召回（随检索 / 索引模块切片落地） | `SECURITY INVOKER` + 固定 `search_path` | `authenticated`；撤销 `public` / `anon` | 待接入时登记 |
+| RPC                                                                                | 用途 / 评分口径                                                                                                                                                            | security                                   | 授权                                    | 复核人                             |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- | ---------------------------------- |
+| `public.match_chunks_fts(uuid,uuid,text,integer)`                                  | 全文检索候选召回：`to_tsquery('simple')` + `ts_rank` 默认权重 / norm 0，过滤 `@@` 且 score > 0，`order by score desc, chunk_id asc`，空查询 / `p_match_count<=0` 返回 0 行 | `SECURITY INVOKER` + 固定 `search_path=''` | `authenticated`；撤销 `public` / `anon` | 服务端与数据 + 架构师 + RAG 与评测 |
+| `public.match_chunks_vector(uuid,uuid,extensions.vector,integer,double precision)` | 向量候选召回：`score = 1 - (embedding OPERATOR(extensions.<=>) query)`，阈值 `score >= p_min_similarity`，`order by dist asc, chunk_id asc`                                | `SECURITY INVOKER` + 固定 `search_path=''` | `authenticated`；撤销 `public` / `anon` | 服务端与数据 + 架构师 + RAG 与评测 |
+
+> 两 RPC 共同过滤 `workspace_id = p_workspace_id and handout_version_id = p_handout_version_id and index_status = 'ready' and is_active`；不写 RRF / 综合排序 / 重排。T8 须同步将 `DatabaseRetrievalDataSource.selectChunks` 加 `and is_active`、`mapChunkRow` 放宽页字段可空，`HandoutStatusPort.pendingIndexCount` 只计 `is_active and index_status='pendingIndex'`。
+>
+> 契约字段与 DB 映射（A-1）：`chunk.index_status` DB 只存 `pendingIndex | ready`，契约 `indexStatus` 取值 `absent | pendingIndex | ready | failed`（`absent` = 无活跃片段 / 未同步；`failed` = `pendingIndex` 且 `index_error_code is not null`）。`index_status` 与 `sync_record` 一批一行（`object_counts` / `pending_index_count` / `index_task_enqueued`；去 `object_type/object_id/action`）均为 A-7 定稿。
 
 ## 约束
 

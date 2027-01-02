@@ -100,7 +100,9 @@ begin
 end;
 $$;
 
--- 每小时扫描超时 pendingIndex（超过 30 分钟未完成索引）→ 标记 failed + MODEL_TIMEOUT，供重试 / 观测。
+-- 每小时扫描超时 pendingIndex（超过 30 分钟未完成索引）：保持 index_status='pendingIndex' 并写
+-- index_error_code='MODEL_TIMEOUT'（契约派生 indexStatus='failed' = pendingIndex 且 index_error_code is not null，
+-- 见 FOMA-37 A-1 / A-4）；updated_at 刷新，避免重复标记；供重试 / 观测。
 create or replace function public.handout_scan_stale_pending_index()
 returns integer
 language plpgsql
@@ -111,11 +113,10 @@ declare
   v_updated integer;
 begin
   update public.chunk c
-  set index_state = 'failed',
-      index_error_code = 'MODEL_TIMEOUT',
+  set index_error_code = 'MODEL_TIMEOUT',
       updated_at = pg_catalog.now()
   where c.is_active
-    and c.index_state = 'pendingIndex'
+    and c.index_status = 'pendingIndex'
     and c.updated_at < pg_catalog.now() - interval '30 minutes';
   get diagnostics v_updated = row_count;
   return v_updated;

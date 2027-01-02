@@ -21,13 +21,15 @@
 --   ST-07 append-only：sync_record UPDATE / DELETE 被拒；handout 无 DELETE；
 --   ST-08 sync_record 幂等：同 (workspace, client_batch_key) 第二条 succeeded 被唯一索引拒绝，failed 历史可追加；
 --   ST-09 page_spans 仅允许 {page,charStart,charEnd}（bbox 被 CHECK 拒绝）；
---   ST-10 authenticated 列级权限：索引列无 INSERT / UPDATE，index_state 不得置 ready（触发器双保险），
---         只能置 pendingIndex；新插入行默认 pendingIndex；
+--   ST-10 authenticated 列级权限：索引列无 INSERT / UPDATE（含 INSERT 伪造 embedding / ready 被拒，A-6），
+--         index_status 不得置 ready（触发器双保险），只能置 pendingIndex；新插入行默认 pendingIndex；
 --   ST-11 idempotency_key 对 authenticated / anon 零权限；
 --   ST-12 handout_indexer 角色属性（NOLOGIN / NOBYPASSRLS / NOINHERIT）与最小权限（无 INSERT / DELETE / 非索引列写）；
 --   ST-13 handout_indexer 上下文 app.index_workspace_id：缺失 0 行；指定 A 只见 / 只写 A；跨 workspace 0 行；
 --   	   可写索引列至 ready，不得改非索引列；
---   ST-14 has_column_privilege / has_table_privilege 静态断言。
+--   ST-14 has_column_privilege / has_table_privilege 静态断言；
+--   ST-15 重切替换：partial unique（where is_active）允许同 chunk_id 新 active 行、拒绝重复 active；
+--   ST-16 structure_node.payload / normalized_paragraph.page_segments 含版面坐标键被 CHECK 拒绝。
 -- 数据均为合成 UUID / 合成文本，不包含真实讲义 / 用户信息。
 
 begin;
@@ -95,14 +97,14 @@ values
    false, 'SHORT_CHAPTER', null, null);
 
 insert into public.sync_record (
-  workspace_id, client_batch_key, handout_version_id, object_type, object_id,
-  action, status, error_code, object_counts, payload_hash, duration_ms
+  workspace_id, client_batch_key, handout_version_id,
+  status, error_code, object_counts, pending_index_count, index_task_enqueued, payload_hash, duration_ms
 )
 values
   ('aaaaaaaa-0000-4000-8000-000000000001', 'batch-a-1', '20000000-0000-4000-8000-000000000101',
-   'chunks', null, 'sync_batch', 'succeeded', null, '{"chunks":1}'::jsonb, repeat('c', 64), 12),
+   'succeeded', null, '{"chunks":1}'::jsonb, 1, true, repeat('c', 64), 12),
   ('bbbbbbbb-0000-4000-8000-000000000002', 'batch-b-1', '20000000-0000-4000-8000-000000000102',
-   'chunks', null, 'sync_batch', 'failed', 'VALIDATION_ERROR', '{}'::jsonb, null, 3);
+   'failed', 'VALIDATION_ERROR', '{}'::jsonb, 0, false, null, 3);
 
 -- ST-01：七张表均启用 RLS
 do $$
@@ -275,7 +277,7 @@ begin
     '20000000-0000-4000-8000-000000000103', 'node-p-2', 'aaaaaaaa-0000-4000-8000-000000000001',
     '合成段落二', 0, 5, 1, 1, '[{"page":1,"charStart":0,"charEnd":5}]'::jsonb, 0, '["node-p-2"]'::jsonb
   );
-  -- chunk 插入不含 index_state / 索引列：列级 GRANT 排除，默认 pendingIndex
+  -- chunk 插入不含 index_status / 索引列：列级 GRANT 排除，默认 pendingIndex
   insert into public.chunk (
     workspace_id, handout_version_id, chunk_id, order_index, text, char_start, char_end,
     char_count, chapter_boundary_kind, chapter_boundary_node_id, start_node_id, end_node_id,
@@ -294,13 +296,13 @@ begin
     false, 'SHORT_CHAPTER'
   );
   insert into public.sync_record (
-    workspace_id, client_batch_key, handout_version_id, object_type, object_id,
-    action, status, error_code, object_counts, payload_hash, duration_ms
+    workspace_id, client_batch_key, handout_version_id,
+    status, error_code, object_counts, pending_index_count, index_task_enqueued, payload_hash, duration_ms
   )
   values (
     'aaaaaaaa-0000-4000-8000-000000000001', 'batch-a-2',
-    '20000000-0000-4000-8000-000000000103', 'chunks', null,
-    'sync_batch', 'succeeded', null, '{"chunks":1}'::jsonb, repeat('f', 64), 5
+    '20000000-0000-4000-8000-000000000103',
+    'succeeded', null, '{"chunks":1}'::jsonb, 1, true, repeat('f', 64), 5
   );
 exception
   when others then
@@ -314,12 +316,12 @@ declare
   v_tsvector text;
   v_embedding text;
 begin
-  select index_state, tsvector::text, embedding::text
+  select index_status, tsvector::text, embedding::text
   into v_state, v_tsvector, v_embedding
   from public.chunk
   where chunk_id = 'chk_0000000000000003';
   if v_state <> 'pendingIndex' then
-    raise exception 'ST-04 failed: new chunk index_state must default to pendingIndex, got %', v_state;
+    raise exception 'ST-04 failed: new chunk index_status must default to pendingIndex, got %', v_state;
   end if;
   if v_tsvector is not null or v_embedding is not null then
     raise exception 'ST-04 failed: new chunk index columns must be null';
@@ -351,10 +353,10 @@ begin
 
   begin
     insert into public.sync_record (
-      workspace_id, client_batch_key, action, status, error_code, object_counts
+      workspace_id, client_batch_key, status, error_code, object_counts
     )
     values (
-      'bbbbbbbb-0000-4000-8000-000000000002', 'batch-a-cross', 'sync_batch', 'failed',
+      'bbbbbbbb-0000-4000-8000-000000000002', 'batch-a-cross', 'failed',
       'VALIDATION_ERROR', '{}'::jsonb
     );
     raise exception 'ST-05 failed: cross-workspace sync_record insert was NOT rejected';
@@ -389,19 +391,19 @@ do $$
 begin
   -- failed 记录与已存在 succeeded 同 key：允许追加
   insert into public.sync_record (
-    workspace_id, client_batch_key, action, status, error_code, object_counts
+    workspace_id, client_batch_key, status, error_code, object_counts
   )
   values (
-    'aaaaaaaa-0000-4000-8000-000000000001', 'batch-a-1', 'sync_batch', 'failed',
+    'aaaaaaaa-0000-4000-8000-000000000001', 'batch-a-1', 'failed',
     'VALIDATION_ERROR', '{}'::jsonb
   );
 
   begin
     insert into public.sync_record (
-      workspace_id, client_batch_key, action, status, object_counts, payload_hash
+      workspace_id, client_batch_key, status, object_counts, payload_hash
     )
     values (
-      'aaaaaaaa-0000-4000-8000-000000000001', 'batch-a-1', 'sync_batch', 'succeeded',
+      'aaaaaaaa-0000-4000-8000-000000000001', 'batch-a-1', 'succeeded',
       '{}'::jsonb, repeat('9', 64)
     );
     raise exception 'ST-08 failed: duplicate succeeded sync_record was NOT rejected';
@@ -413,10 +415,10 @@ $$;
 -- ST-10：authenticated 索引列写入被拒（列级 GRANT + 触发器）
 do $$
 begin
-  -- 直接改 index_state='ready'：列级授权允许更新 index_state，但触发器拒绝
+  -- 直接改 index_status='ready'：列级授权允许更新 index_status，但触发器拒绝
   begin
-    update public.chunk set index_state = 'ready' where chunk_id = 'chk_0123456789abcdef';
-    raise exception 'ST-10 failed: authenticated set index_state=ready was NOT rejected';
+    update public.chunk set index_status = 'ready' where chunk_id = 'chk_0123456789abcdef';
+    raise exception 'ST-10 failed: authenticated set index_status=ready was NOT rejected';
   exception when insufficient_privilege then null;
   end;
 
@@ -443,7 +445,7 @@ begin
       char_count, chapter_boundary_kind, chapter_boundary_node_id, start_node_id, end_node_id,
       start_paragraph_id, end_paragraph_id, start_path, end_path, covered_node_ids,
       page_status, page_start, page_end, page_spans, page_unavailable_reason,
-      oversized_split, short_chunk_reason, index_state
+      oversized_split, short_chunk_reason, index_status
     )
     values (
       'aaaaaaaa-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000103',
@@ -455,7 +457,31 @@ begin
       'available', 1, 1, '[{"page":1,"charStart":0,"charEnd":5}]'::jsonb, null,
       false, 'SHORT_CHAPTER', 'ready'
     );
-    raise exception 'ST-10 failed: authenticated insert with index_state was NOT rejected';
+    raise exception 'ST-10 failed: authenticated insert with index_status was NOT rejected';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- 插入时显式带 embedding / tsvector：列级授权拒绝（A-6 INSERT 封堵）
+  begin
+    insert into public.chunk (
+      workspace_id, handout_version_id, chunk_id, order_index, text, char_start, char_end,
+      char_count, chapter_boundary_kind, chapter_boundary_node_id, start_node_id, end_node_id,
+      start_paragraph_id, end_paragraph_id, start_path, end_path, covered_node_ids,
+      page_status, page_start, page_end, page_spans, page_unavailable_reason,
+      oversized_split, short_chunk_reason, embedding
+    )
+    values (
+      'aaaaaaaa-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000103',
+      'chk_0000000000000005', 2, '合成段落二', 0, 5, 5,
+      'unattached', '__unattached__', 'p-2', 'p-2', 'p-2', 'p-2',
+      '[{"nodeId":"p-2","nodeType":"paragraph","title":null}]'::jsonb,
+      '[{"nodeId":"p-2","nodeType":"paragraph","title":null}]'::jsonb,
+      '["p-2"]'::jsonb,
+      'available', 1, 1, '[{"page":1,"charStart":0,"charEnd":5}]'::jsonb, null,
+      false, 'SHORT_CHAPTER',
+      ('[' || repeat('0,', 1023) || '0]')::extensions.vector(1024)
+    );
+    raise exception 'ST-10 failed: authenticated insert with forged embedding was NOT rejected';
   exception when insufficient_privilege then null;
   end;
 
@@ -463,7 +489,7 @@ begin
   update public.chunk
   set text = '合成段落二改', char_end = 6, char_count = 6,
       page_spans = '[{"page":1,"charStart":0,"charEnd":6}]'::jsonb,
-      index_state = 'pendingIndex'
+      index_status = 'pendingIndex'
   where chunk_id = 'chk_0000000000000003';
   if not found then
     raise exception 'ST-10 failed: authenticated allowed update did not affect row';
@@ -534,7 +560,7 @@ begin
   end if;
   if not has_column_privilege('handout_indexer', 'public.chunk', 'embedding', 'UPDATE')
      or not has_column_privilege('handout_indexer', 'public.chunk', 'tsvector', 'UPDATE')
-     or not has_column_privilege('handout_indexer', 'public.chunk', 'index_state', 'UPDATE')
+     or not has_column_privilege('handout_indexer', 'public.chunk', 'index_status', 'UPDATE')
      or not has_column_privilege('handout_indexer', 'public.chunk', 'index_error_code', 'UPDATE')
      or not has_column_privilege('handout_indexer', 'public.chunk', 'indexed_at', 'UPDATE') then
     raise exception 'ST-12 failed: handout_indexer missing index column UPDATE grants';
@@ -577,7 +603,7 @@ begin
 
   -- 跨 workspace 更新：RLS 过滤 → 0 行受影响
   update public.chunk
-  set index_state = 'ready',
+  set index_status = 'ready',
       tsvector = to_tsvector('simple', '合成段落'),
       embedding = ('[' || repeat('0,', 1023) || '0]')::extensions.vector(1024),
       embedding_model_version = 'qwen3-embedding-8b',
@@ -592,7 +618,7 @@ begin
 
   -- 本 workspace 写索引列至 ready
   update public.chunk
-  set index_state = 'ready',
+  set index_status = 'ready',
       tsvector = to_tsvector('simple', '合成段落'),
       embedding = ('[' || repeat('0,', 1023) || '0]')::extensions.vector(1024),
       embedding_model_version = 'qwen3-embedding-8b',
@@ -625,16 +651,103 @@ $$;
 reset role;
 select set_config('app.index_workspace_id', '', true);
 
+-- ST-15：重切替换 partial unique（旧行 is_active=false，新行复用同 chunk_id 允许；活跃集唯一）
+reset role;
+do $
+begin
+  -- owner: 旧 chunk 置 is_active=false（模拟重切替换）
+  update public.chunk
+  set is_active = false
+  where workspace_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+    and chunk_id = 'chk_0000000000000003';
+
+  -- 新行复用同 chunk_id（active）：partial unique 允许
+  insert into public.chunk (
+    workspace_id, handout_version_id, chunk_id, order_index, text, char_start, char_end,
+    char_count, chapter_boundary_kind, chapter_boundary_node_id, start_node_id, end_node_id,
+    start_paragraph_id, end_paragraph_id, start_path, end_path, covered_node_ids,
+    page_status, page_start, page_end, page_spans, page_unavailable_reason,
+    oversized_split, short_chunk_reason, heading_path, chapter_id, section_id, subsection_id
+  )
+  values (
+    'aaaaaaaa-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000103',
+    'chk_0000000000000003', 1, '合成段落二', 0, 5, 5,
+    'unattached', '__unattached__', 'p-2', 'p-2', 'p-2', 'p-2',
+    '[{"nodeId":"p-2","nodeType":"paragraph","title":null}]'::jsonb,
+    '[{"nodeId":"p-2","nodeType":"paragraph","title":null}]'::jsonb,
+    '["p-2"]'::jsonb,
+    'available', 1, 1, '[{"page":1,"charStart":0,"charEnd":5}]'::jsonb, null,
+    false, 'SHORT_CHAPTER', '[]'::jsonb, null, null, null
+  );
+
+  -- 再插一条同 chunk_id 的 active 行：活跃集唯一冲突
+  begin
+    insert into public.chunk (
+      workspace_id, handout_version_id, chunk_id, order_index, text, char_start, char_end,
+      char_count, chapter_boundary_kind, chapter_boundary_node_id, start_node_id, end_node_id,
+      start_paragraph_id, end_paragraph_id, start_path, end_path, covered_node_ids,
+      page_status, page_start, page_end, page_spans, page_unavailable_reason,
+      oversized_split, short_chunk_reason
+    )
+    values (
+      'aaaaaaaa-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000103',
+      'chk_0000000000000003', 2, '合成段落二', 0, 5, 5,
+      'unattached', '__unattached__', 'p-2', 'p-2', 'p-2', 'p-2',
+      '[{"nodeId":"p-2","nodeType":"paragraph","title":null}]'::jsonb,
+      '[{"nodeId":"p-2","nodeType":"paragraph","title":null}]'::jsonb,
+      '["p-2"]'::jsonb,
+      'available', 1, 1, '[{"page":1,"charStart":0,"charEnd":5}]'::jsonb, null,
+      false, 'SHORT_CHAPTER'
+    );
+    raise exception 'ST-15 failed: duplicate active chunk_id was NOT rejected';
+  exception when unique_violation then null;
+  end;
+end
+$;
+
+-- ST-16：版面坐标类键被 CHECK 拒绝（structure_node.payload / normalized_paragraph.page_segments）
+do $
+begin
+  begin
+    insert into public.structure_node (
+      handout_version_id, id, workspace_id, parent_id, node_type, title, text,
+      char_start, char_end, page_start, page_end, order_index, payload
+    )
+    values (
+      '20000000-0000-4000-8000-000000000101', 'node-bbox', 'aaaaaaaa-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000101', 'paragraph', null, '合成段落', 0, 4, 1, 1, 9,
+      '{"bbox":[0,0,1,1]}'::jsonb
+    );
+    raise exception 'ST-16 failed: structure_node.payload with bbox was NOT rejected';
+  exception when check_violation then null;
+  end;
+
+  begin
+    insert into public.normalized_paragraph (
+      handout_version_id, id, workspace_id, text, char_start, char_end,
+      page_start, page_end, page_segments, order_index, path_node_ids
+    )
+    values (
+      '20000000-0000-4000-8000-000000000101', 'node-bbox-p', 'aaaaaaaa-0000-4000-8000-000000000001',
+      '合成段落', 0, 4, 1, 1, '[{"page":1,"charStart":0,"charEnd":4,"layout-coordinates":[0,0]}]'::jsonb,
+      9, '["node-bbox-p"]'::jsonb
+    );
+    raise exception 'ST-16 failed: normalized_paragraph.page_segments with layout-coordinates was NOT rejected';
+  exception when check_violation then null;
+  end;
+end
+$;
+
 -- 收尾：owner 核对远端 workspace B 的 chunk 未被 handout_indexer 改动
 do $$
 declare
   v_state text;
 begin
-  select index_state into v_state
+  select index_status into v_state
   from public.chunk
   where chunk_id = 'chk_fedcba9876543210';
   if v_state <> 'pendingIndex' then
-    raise exception 'post-check failed: workspace B chunk index_state changed to %', v_state;
+    raise exception 'post-check failed: workspace B chunk index_status changed to %', v_state;
   end if;
 end
 $$;
