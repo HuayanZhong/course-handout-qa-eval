@@ -4,17 +4,81 @@ import { app, BrowserWindow, session } from "electron";
 
 import { registerIpcHandlers } from "./ipc";
 
-export const CONTENT_SECURITY_POLICY =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'";
+/**
+ * 桌面端 CSP 基线（FOMA-33 计划 v2 §3.7 / B4；主进程为唯一权威，`next.config.ts` 不设第二份 CSP）。
+ *
+ * 生产常量：不含 `'unsafe-eval'`、不含任何外域；`connect-src 'self'` 保持渲染端只同源请求本机 BFF。
+ * `script-src` 的 `'unsafe-inline'` 为 Next.js App Router 内联引导脚本所需（P1 可评估 nonce 收紧）。
+ */
+export const PRODUCTION_CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
+/**
+ * 开发期 `next dev` 专用 CSP：仅在生产常量基础上追加 HMR（`ws://localhost:<运行期端口>` 与 `'unsafe-eval'`）。
+ * 端口由运行期环境变量 `MULTICA_PORT` 提供（不写死），且只在显式开发模式下命中。
+ */
+export function buildDevContentSecurityPolicy(port: number): string {
+  return `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://localhost:${port}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
+}
+
+/** 解析运行期 `MULTICA_PORT`（仅接受 1..65535 的纯数字端口，否则视为未配置）。 */
+export function parseDevServerPort(raw: string | undefined): number | null {
+  if (raw === undefined) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+  const port = Number(trimmed);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
+}
+
+export interface ContentSecurityPolicyEnvironment {
+  /** `app.isPackaged`：打包产物恒为 true，不命中开发分支。 */
+  isPackaged: boolean;
+  /** 缺省读取 `process.env`（测试可注入）。 */
+  env?: Record<string, string | undefined>;
+}
+
+/**
+ * 解析当前运行的 CSP：
+ * - 仅「未打包」且 `NODE_ENV !== "production"` 且运行期 `MULTICA_PORT` 为合法端口（对齐 `next dev`）时走开发常量；
+ * - 打包 / 生产（即使误设 `MULTICA_PORT`）一律返回生产常量，生产常量与打包产物不含 `'unsafe-eval'` 与 HMR 外域。
+ */
+export function resolveContentSecurityPolicy(options: ContentSecurityPolicyEnvironment): string {
+  const env = options.env ?? process.env;
+  if (!options.isPackaged && env.NODE_ENV !== "production") {
+    const port = parseDevServerPort(env.MULTICA_PORT);
+    if (port !== null) {
+      return buildDevContentSecurityPolicy(port);
+    }
+  }
+  return PRODUCTION_CONTENT_SECURITY_POLICY;
+}
+
+/**
+ * 大小写不敏感删除已存在的 CSP 响应头后写入唯一值，避免重复头 / 双策略取交集。
+ */
+export function withSingleContentSecurityPolicy(
+  responseHeaders: Record<string, string[]> | undefined,
+  policy: string,
+): Record<string, string[]> {
+  const next: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(responseHeaders ?? {})) {
+    if (key.toLowerCase() === "content-security-policy") {
+      continue;
+    }
+    next[key] = [...value];
+  }
+  next["Content-Security-Policy"] = [policy];
+  return next;
+}
 
 function applyContentSecurityPolicy(): void {
+  const policy = resolveContentSecurityPolicy({ isPackaged: app.isPackaged });
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        "Content-Security-Policy": [CONTENT_SECURITY_POLICY],
-      },
-    });
+    callback({ responseHeaders: withSingleContentSecurityPolicy(details.responseHeaders, policy) });
   });
 }
 

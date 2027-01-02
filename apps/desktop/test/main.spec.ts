@@ -76,6 +76,7 @@ vi.mock("electron", () => {
 
   return {
     app: {
+      isPackaged: false,
       getName: vi.fn<() => string>(() => "course-handout-qa-eval"),
       getVersion: vi.fn<() => string>(() => "0.0.0"),
       whenReady: mocks.whenReady,
@@ -98,6 +99,9 @@ vi.mock("electron", () => {
   };
 });
 
+const EXPECTED_PRODUCTION_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
 describe("desktop main process", () => {
   it("bootstraps a hardened window and registers the whitelisted IPC handler", async () => {
     const mainModule = await import("../src/main/index");
@@ -113,7 +117,7 @@ describe("desktop main process", () => {
       sandbox: true,
       nodeIntegration: false,
     });
-    expect(mainModule.CONTENT_SECURITY_POLICY).toContain("default-src 'self'");
+    expect(mainModule.PRODUCTION_CONTENT_SECURITY_POLICY).toBe(EXPECTED_PRODUCTION_CSP);
     expect(mocks.onHeadersReceived).toHaveBeenCalledTimes(1);
 
     const mainWindow = mocks.windows[0];
@@ -159,7 +163,7 @@ describe("desktop main process", () => {
     ).toThrow(/untrusted sender/i);
   });
 
-  it("guards navigation, new windows and applies key CSP directives", async () => {
+  it("guards navigation, new windows and applies the production CSP baseline", async () => {
     const mainModule = await import("../src/main/index");
 
     await vi.waitFor(() => {
@@ -177,25 +181,123 @@ describe("desktop main process", () => {
       action: "deny",
     });
 
+    const production = mainModule.PRODUCTION_CONTENT_SECURITY_POLICY;
     for (const directive of [
       "default-src 'self'",
-      "script-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
+      "font-src 'self'",
       "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
     ]) {
-      expect(mainModule.CONTENT_SECURITY_POLICY).toContain(directive);
+      expect(production).toContain(directive);
     }
+    expect(production).not.toContain("unsafe-eval");
+    expect(production).not.toMatch(/https?:\/\//);
+    expect(production).not.toMatch(/wss?:\/\//);
+    expect(production).not.toContain("*");
+  });
+
+  it("removes existing CSP headers case-insensitively and writes a single policy", async () => {
+    const mainModule = await import("../src/main/index");
+    await vi.waitFor(() => {
+      expect(mocks.windows.length).toBe(1);
+    });
 
     const onHeadersReceived = mocks.securityHeaderListeners[0];
     expect(onHeadersReceived).toBeTypeOf("function");
     const callback = vi.fn<(details: { responseHeaders: Record<string, string[]> }) => void>();
-    onHeadersReceived?.({ responseHeaders: { "X-Test": ["1"] } }, callback);
-    expect(callback).toHaveBeenCalledWith({
-      responseHeaders: {
-        "X-Test": ["1"],
-        "Content-Security-Policy": [mainModule.CONTENT_SECURITY_POLICY],
+    onHeadersReceived?.(
+      {
+        responseHeaders: {
+          "X-Test": ["1"],
+          "content-security-policy": ["script-src 'none'"],
+          "Content-Security-Policy": ["default-src *"],
+          "CONTENT-SECURITY-POLICY": ["img-src *"],
+        },
       },
+      callback,
+    );
+
+    const result = callback.mock.calls[0]?.[0];
+    expect(result).toBeDefined();
+    const headers = result?.responseHeaders ?? {};
+    const cspKeys = Object.keys(headers).filter(
+      (key) => key.toLowerCase() === "content-security-policy",
+    );
+    expect(cspKeys).toEqual(["Content-Security-Policy"]);
+    expect(headers["Content-Security-Policy"]).toEqual([
+      mainModule.PRODUCTION_CONTENT_SECURITY_POLICY,
+    ]);
+    expect(headers["X-Test"]).toEqual(["1"]);
+  });
+
+  it("resolves production CSP unless explicitly running next dev with a runtime port", async () => {
+    const mainModule = await import("../src/main/index");
+
+    // 打包产物 / 生产环境：即使误设 MULTICA_PORT 也不命中开发分支
+    expect(
+      mainModule.resolveContentSecurityPolicy({
+        isPackaged: true,
+        env: { NODE_ENV: "development", MULTICA_PORT: "3100" },
+      }),
+    ).toBe(EXPECTED_PRODUCTION_CSP);
+    expect(
+      mainModule.resolveContentSecurityPolicy({
+        isPackaged: false,
+        env: { NODE_ENV: "production", MULTICA_PORT: "3100" },
+      }),
+    ).toBe(EXPECTED_PRODUCTION_CSP);
+
+    // 未设置 / 非法端口：保持生产常量
+    for (const env of [
+      { NODE_ENV: "development" },
+      { NODE_ENV: "development", MULTICA_PORT: "" },
+      { NODE_ENV: "development", MULTICA_PORT: "abc" },
+      { NODE_ENV: "development", MULTICA_PORT: "70000" },
+      { MULTICA_PORT: undefined },
+    ]) {
+      expect(mainModule.resolveContentSecurityPolicy({ isPackaged: false, env })).toBe(
+        EXPECTED_PRODUCTION_CSP,
+      );
+    }
+
+    // Electron dev（未打包、NODE_ENV 未设）显式注入运行期端口也命中开发分支
+    expect(
+      mainModule.resolveContentSecurityPolicy({
+        isPackaged: false,
+        env: { MULTICA_PORT: "3100" },
+      }),
+    ).toContain("ws://localhost:3100");
+
+    // 显式开发模式（未打包 + 非 production + 运行期端口）：追加 HMR 与 unsafe-eval
+    const devA = mainModule.resolveContentSecurityPolicy({
+      isPackaged: false,
+      env: { NODE_ENV: "development", MULTICA_PORT: "3100" },
     });
+    expect(devA).toContain("ws://localhost:3100");
+    expect(devA).toContain("'unsafe-eval'");
+    expect(devA).toContain("connect-src 'self' ws://localhost:3100");
+    expect(devA).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");
+    // 生产常量的其余指令保持不变
+    expect(mainModule.resolveContentSecurityPolicy({ isPackaged: false, env: {} })).not.toContain(
+      "unsafe-eval",
+    );
+
+    // 端口取自运行期实际端口，不写死
+    const devB = mainModule.resolveContentSecurityPolicy({
+      isPackaged: false,
+      env: { NODE_ENV: "development", MULTICA_PORT: "4123" },
+    });
+    expect(devB).toContain("ws://localhost:4123");
+    expect(devB).not.toContain("3100");
+    expect(mainModule.parseDevServerPort("4123")).toBe(4123);
+    expect(mainModule.parseDevServerPort("0")).toBeNull();
+    expect(mainModule.parseDevServerPort("-1")).toBeNull();
+    expect(mainModule.parseDevServerPort(" 3100 ")).toBe(3100);
+    expect(mainModule.parseDevServerPort(undefined)).toBeNull();
   });
 });
