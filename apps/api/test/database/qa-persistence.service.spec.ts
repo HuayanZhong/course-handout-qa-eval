@@ -75,7 +75,20 @@ function validationRow(): RowData {
     regenerated_count: 0,
     generation_call_count: 1,
     schema_checks: [{ attempt: 1, schemaOk: true, issues: [] }],
-    citation_checks: [],
+    citation_checks: [
+      {
+        attempt: 1,
+        index: 0,
+        citationId: "chunk-001",
+        claimText: "RRF 融合按名次求和",
+        citationIdInRetrieval: true,
+        quotedTextLocated: true,
+        citedPage: 3,
+        pageMatches: true,
+        failureReasons: [],
+        kept: true,
+      },
+    ],
     dropped_items: [],
     created_at: "2027-01-02T00:00:00.000Z",
   };
@@ -180,7 +193,20 @@ describe("QaPersistenceService", () => {
         regeneratedCount: 0,
         generationCallCount: 1,
         schemaChecks: [{ attempt: 1, schemaOk: true, issues: [] }],
-        citationChecks: [],
+        citationChecks: [
+          {
+            attempt: 1,
+            index: 0,
+            citationId: "chunk-001",
+            claimText: "RRF 融合按名次求和",
+            citationIdInRetrieval: true,
+            quotedTextLocated: true,
+            citedPage: 3,
+            pageMatches: true,
+            failureReasons: [],
+            kept: true,
+          },
+        ],
         droppedItems: [],
       },
       trace: {
@@ -239,6 +265,50 @@ describe("QaPersistenceService", () => {
     expect(lookup.trace?.requestId).toBe(IDS.requestId);
     expect(harness.calls.every((call) => call.text.includes("workspace_id = $1"))).toBe(true);
     expect(harness.calls[0]?.values).toEqual([IDS.workspaceId, IDS.requestId]);
+  });
+
+  it("rejects mismatched qa_record / validation_record outcome metadata before writing", async () => {
+    const harness = createHarness();
+    await expect(
+      harness.service.saveOutcome(CONTEXT, {
+        qaRecord: {
+          handoutVersionId: IDS.handoutVersionId,
+          configSnapshotId: IDS.configSnapshotId,
+          question: "合成问题",
+          source: "online",
+          batchId: null,
+          retrievalResult: [],
+          outcome: "answered",
+          answer: "合成回答",
+          citations: [citation],
+          regeneratedCount: 0,
+          generationCallCount: 1,
+        },
+        validationRecord: {
+          outcome: "no_retrieval",
+          regeneratedCount: 0,
+          generationCallCount: 0,
+          schemaChecks: [],
+          citationChecks: [],
+          droppedItems: [],
+        },
+        trace: {
+          handoutVersionId: IDS.handoutVersionId,
+          configSnapshotId: IDS.configSnapshotId,
+          errorCode: null,
+          durationMs: 20,
+          payload: { outcome: "answered" },
+        },
+      }),
+    ).rejects.toThrow("outcome metadata mismatch");
+    expect(harness.runs).toBe(0);
+  });
+
+  it("returns empty lookup for a malformed requestId without opening a transaction", async () => {
+    const harness = createHarness();
+    const lookup = await harness.service.findByRequestId(CONTEXT, "not-a-uuid");
+    expect(lookup).toEqual({ qaRecord: null, validationRecord: null, trace: null });
+    expect(harness.runs).toBe(0);
   });
 
   it("returns null entries when no records exist for the requestId", async () => {

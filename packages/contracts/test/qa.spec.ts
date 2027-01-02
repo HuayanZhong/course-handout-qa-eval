@@ -303,6 +303,36 @@ describe("qaAskResponseSchema", () => {
     ).toBe(true);
   });
 
+  it("rejects droppedSummary for outcomes that cannot drop V2 citations and dropped items without regeneration", () => {
+    expect(
+      qaAskResponseSchema.safeParse({
+        requestId: IDS.requestId,
+        qaRecordId: IDS.qaRecordId,
+        createdAt: IDS.createdAt,
+        outcome: "model_judged_not_covered",
+        configSnapshotId: IDS.configSnapshotId,
+        answer: null,
+        citations: [],
+        regeneratedCount: 0,
+        droppedSummary: {
+          count: 1,
+          items: [{ citationId: "chunk-002", reason: "quoted_text_not_found" }],
+        },
+        message: NOT_COVERED_MESSAGE,
+      }).success,
+    ).toBe(false);
+    expect(
+      qaAskResponseSchema.safeParse({
+        ...answeredResponse(),
+        regeneratedCount: 0,
+        droppedSummary: {
+          count: 1,
+          items: [{ citationId: "chunk-002", reason: "quoted_text_not_found" }],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects droppedSummary count mismatch and schema_invalid in items", () => {
     expect(
       qaAskResponseSchema.safeParse({

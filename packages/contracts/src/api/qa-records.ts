@@ -34,13 +34,18 @@ export const qaRetrievalResultItemSchema = z
   })
   .strict();
 
+const nonBlankStringSchema = z
+  .string()
+  .min(1)
+  .refine((value) => value.trim().length > 0, { message: "不能为空白" });
+
 const qaRecordRowFields = {
   workspaceId: z.string().uuid(),
   handoutVersionId: z.string().uuid(),
   configSnapshotId: z.string().uuid(),
   requestId: z.string().uuid(),
   userId: z.string().uuid(),
-  question: z.string().min(1),
+  question: nonBlankStringSchema,
   source: qaRecordSourceSchema,
   batchId: z.string().uuid().nullable(),
   retrievalResult: z.array(qaRetrievalResultItemSchema),
@@ -129,6 +134,42 @@ function addValidationRecordIssues(
       code: "custom",
       path: ["schemaChecks"],
       message: "schemaChecks 每次生成尝试恰有 1 条",
+    });
+  }
+  if (value.schemaChecks.some((check, index) => check.attempt !== index + 1)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["schemaChecks"],
+      message: "schemaChecks.attempt 必须按 1..generationCallCount 递增",
+    });
+  }
+  if (value.citationChecks.some((check) => check.attempt > value.generationCallCount)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["citationChecks"],
+      message: "citationChecks.attempt 不得超过 generationCallCount",
+    });
+  }
+  const hasKeptCitation = value.citationChecks.some((check) => check.kept);
+  if (value.outcome === "answered" && !hasKeptCitation) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["citationChecks"],
+      message: "outcome=answered 时至少 1 条 citationChecks.kept=true",
+    });
+  }
+  if (value.outcome !== "answered" && hasKeptCitation) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["citationChecks"],
+      message: `outcome=${value.outcome} 时不得存在 kept=true 的引用`,
+    });
+  }
+  if (value.droppedItems.length > 0 && value.generationCallCount !== 2) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["droppedItems"],
+      message: "droppedItems 仅来自 V2 校验，非空时 generationCallCount 必须为 2",
     });
   }
   if (value.outcome === "no_retrieval") {

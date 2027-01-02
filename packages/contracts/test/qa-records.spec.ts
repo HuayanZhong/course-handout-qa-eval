@@ -192,6 +192,10 @@ describe("qaRecordCreateSchema / qaRecordRowSchema", () => {
     ).toBe(false);
   });
 
+  it("rejects a whitespace-only question to match the database check constraint", () => {
+    expect(qaRecordCreateSchema.safeParse(qaRecordCreate({ question: "   " })).success).toBe(false);
+  });
+
   it("rejects unknown fields and invalid outcome/source", () => {
     expect(qaRecordCreateSchema.safeParse(qaRecordCreate({ extra: true })).success).toBe(false);
     expect(qaRecordCreateSchema.safeParse(qaRecordCreate({ outcome: "unknown" })).success).toBe(
@@ -239,6 +243,53 @@ describe("validationRecordSchema", () => {
           regeneratedCount: 1,
           generationCallCount: 2,
           schemaChecks: [{ attempt: 1, schemaOk: true, issues: [] }],
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("ties kept citations, attempts and dropped items to outcome and generation counts", () => {
+    const keptCheck = {
+      attempt: 1 as const,
+      index: 0,
+      citationId: "chunk-001",
+      claimText: "RRF 融合按名次求和",
+      citationIdInRetrieval: true,
+      quotedTextLocated: true,
+      citedPage: 3,
+      pageMatches: true,
+      failureReasons: [],
+      kept: true,
+    };
+    expect(
+      validationRecordCreateSchema.safeParse(
+        validationRecordCreate({ citationChecks: [{ ...keptCheck, kept: false }] }),
+      ).success,
+    ).toBe(false);
+    expect(
+      validationRecordCreateSchema.safeParse(
+        validationRecordCreate({
+          outcome: "model_judged_not_covered",
+          regeneratedCount: 0,
+          generationCallCount: 1,
+          citationChecks: [keptCheck],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      validationRecordCreateSchema.safeParse(
+        validationRecordCreate({
+          regeneratedCount: 1,
+          generationCallCount: 2,
+          schemaChecks: [{ attempt: 2, schemaOk: true, issues: [] }],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      validationRecordCreateSchema.safeParse(
+        validationRecordCreate({
+          droppedItems: [{ citationId: "chunk-001", reason: "cited_page_mismatch" }],
+          citationChecks: [{ ...keptCheck, kept: false }],
         }),
       ).success,
     ).toBe(false);

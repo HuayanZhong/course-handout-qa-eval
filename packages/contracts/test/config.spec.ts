@@ -16,7 +16,7 @@ function validRetrieval() {
     rerankTopN: 20,
     rerankModelVersion: null,
     queryRewriteEnabled: false,
-    embeddingModelVersion: "bge-m3@1.0",
+    embeddingModelVersion: "qwen3-embedding-8b@1.0",
     tokenizerVersion: "zh-tokenizer@1.0",
     embeddingTimeoutMs: 15000,
     rerankTimeoutMs: 30000,
@@ -27,7 +27,7 @@ function validRetrieval() {
 function validQa() {
   return {
     promptVersion: "qa/v1+regenerate/v1",
-    generationModelVersion: "deepseek-chat@v1",
+    generationModelVersion: "deepseek-v4.1-flash@v1",
     generationTimeoutMs: 60000,
     maxTransportRetries: 0,
     transportRetryBackoffMs: 500,
@@ -167,7 +167,7 @@ describe("qaConfigSnapshotSchema", () => {
         retrieval: { ...validRetrieval(), queryRewriteEnabled: true },
         qa: {
           ...validQa(),
-          queryRewriteModelVersion: "deepseek-chat@v1",
+          queryRewriteModelVersion: "deepseek-v4.1-flash@v1",
           queryRewritePromptVersion: "queryRewrite/v1",
         },
       }).success,
@@ -175,7 +175,7 @@ describe("qaConfigSnapshotSchema", () => {
     expect(
       qaConfigSnapshotSchema.safeParse({
         retrieval: { ...validRetrieval(), queryRewriteEnabled: true },
-        qa: { ...validQa(), queryRewriteModelVersion: "deepseek-chat@v1" },
+        qa: { ...validQa(), queryRewriteModelVersion: "deepseek-v4.1-flash@v1" },
       }).success,
     ).toBe(false);
   });

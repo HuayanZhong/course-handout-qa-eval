@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { z } from "zod";
 
 import type {
   BizTrace,
@@ -47,6 +48,19 @@ export interface QaOutcomeLookup {
   trace: BizTrace | null;
 }
 
+const requestIdSchema = z.string().uuid();
+
+function assertOutcomeMetadataConsistent(input: SaveQaOutcomeInput): void {
+  const { qaRecord, validationRecord } = input;
+  if (
+    qaRecord.outcome !== validationRecord.outcome ||
+    qaRecord.regeneratedCount !== validationRecord.regeneratedCount ||
+    qaRecord.generationCallCount !== validationRecord.generationCallCount
+  ) {
+    throw new Error("qa_record and validation_record outcome metadata mismatch");
+  }
+}
+
 /**
  * 问答持久化接口（T7 接入与持久化部分，供 `QaService.runQa` 注入使用）：
  * - `saveOutcome`：同一请求级 RLS 事务内写 1 条 `qa_record` + 1 条 `validation_record`（1—1）
@@ -66,6 +80,7 @@ export class QaPersistenceService {
   ) {}
 
   async saveOutcome(ctx: QaPersistenceContext, input: SaveQaOutcomeInput): Promise<SavedQaOutcome> {
+    assertOutcomeMetadataConsistent(input);
     return this.runner.run(ctx, async (tx) => {
       const qaRecord = await this.qaRecords.insert(tx, {
         ...input.qaRecord,
@@ -102,6 +117,9 @@ export class QaPersistenceService {
   }
 
   async findByRequestId(ctx: QaPersistenceContext, requestId: string): Promise<QaOutcomeLookup> {
+    if (!requestIdSchema.safeParse(requestId).success) {
+      return { qaRecord: null, validationRecord: null, trace: null };
+    }
     return this.runner.run(ctx, async (tx) => {
       const qaRecord = await this.qaRecords.findByRequestId(tx, ctx.workspaceId, requestId);
       const validationRecord =

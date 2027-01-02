@@ -264,12 +264,22 @@ export const qaAskResponseSchema = z
         message: "outcome=no_retrieval 时 regeneratedCount 必须为 0",
       });
     }
-    // 未调用生成时不可能产生 V2 删除项；citation_check_failed 可保留删除项展示（schema_invalid 整答失败时 count=0 亦合法）
-    if (value.outcome === "no_retrieval" && value.droppedSummary.count !== 0) {
+    // 未调用生成 / 模型判定未覆盖均不产生 V2 删除项；citation_check_failed 可保留删除项展示（schema_invalid 整答失败时 count=0 亦合法）
+    if (
+      (value.outcome === "no_retrieval" || value.outcome === "model_judged_not_covered") &&
+      value.droppedSummary.count !== 0
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["droppedSummary", "count"],
-        message: "outcome=no_retrieval 时 droppedSummary.count 必须为 0",
+        message: `outcome=${value.outcome} 时 droppedSummary.count 必须为 0`,
+      });
+    }
+    if (value.droppedSummary.count > 0 && value.regeneratedCount !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["droppedSummary", "count"],
+        message: "droppedSummary 仅计 V2 校验后删除项，count>0 时 regeneratedCount 必须为 1",
       });
     }
     if (value.outcome === "citation_check_failed" && value.regeneratedCount !== 1) {
