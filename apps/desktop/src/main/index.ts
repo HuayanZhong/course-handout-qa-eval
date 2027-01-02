@@ -1,8 +1,14 @@
+import fs from "node:fs";
 import path from "node:path";
 
-import { app, BrowserWindow, session } from "electron";
+import { app, BrowserWindow, dialog, session, shell } from "electron";
+import type { OpenDialogOptions, SaveDialogOptions } from "electron";
 
 import { registerIpcHandlers } from "./ipc";
+import { attachParseProgressEmitter } from "./ipc/progress";
+import { InProcessParseExecutor, UtilityProcessParseExecutor } from "./parse/worker-host";
+import { createDesktopRuntime } from "./runtime";
+import type { DesktopRuntime } from "./runtime";
 
 /**
  * 桌面端 CSP 基线（FOMA-33 计划 v2 §3.7 / B4；主进程为唯一权威，`next.config.ts` 不设第二份 CSP）。
@@ -149,18 +155,89 @@ function openMainWindow(): BrowserWindow {
   return window;
 }
 
-function bootstrap(): void {
-  void app.whenReady().then(() => {
-    applyContentSecurityPolicy();
-    registerIpcHandlers(() => mainWindow);
-    openMainWindow();
+function createRuntime(): DesktopRuntime {
+  const workspaceRoot = path.join(app.getPath("userData"), "workspace");
+  const workerEntryPath = path.join(__dirname, "parse", "worker-entry.mjs");
+  const workerAvailable = fs.existsSync(workerEntryPath);
+  if (!workerAvailable && app.isPackaged === true) {
+    throw new Error("parse worker bundle is missing from packaged application");
+  }
+  const executor = workerAvailable
+    ? new UtilityProcessParseExecutor(workerEntryPath)
+    : new InProcessParseExecutor();
 
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        openMainWindow();
+  const runtime = createDesktopRuntime({
+    workspaceRoot,
+    executor,
+    pickFileDialog: async () => {
+      const options: OpenDialogOptions = {
+        properties: ["openFile"],
+        filters: [{ name: "讲义文件", extensions: ["pdf", "pptx", "docx"] }],
+      };
+      const window = mainWindow;
+      const result =
+        window !== null
+          ? await dialog.showOpenDialog(window, options)
+          : await dialog.showOpenDialog(options);
+      if (result.canceled || result.filePaths.length === 0) {
+        return null;
       }
-    });
+      return result.filePaths[0] ?? null;
+    },
+    saveJsonDialog: async (defaultFileName: string) => {
+      const options: SaveDialogOptions = {
+        defaultPath: defaultFileName,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      };
+      const window = mainWindow;
+      const result =
+        window !== null
+          ? await dialog.showSaveDialog(window, options)
+          : await dialog.showSaveDialog(options);
+      if (result.canceled || result.filePath === undefined || result.filePath.length === 0) {
+        return null;
+      }
+      return result.filePath;
+    },
+    openPath: (filePath: string) => shell.openPath(filePath),
   });
+
+  attachParseProgressEmitter(runtime, () => mainWindow);
+  return runtime;
+}
+
+function bootstrap(): void {
+  void app
+    .whenReady()
+    .then(() => {
+      applyContentSecurityPolicy();
+      let runtime: DesktopRuntime | undefined;
+      if (typeof app.getPath === "function") {
+        try {
+          runtime = createRuntime();
+        } catch {
+          dialog.showErrorBox("启动失败", "本地解析组件缺失或损坏，无法启动应用。");
+          app.quit();
+          return;
+        }
+        void runtime.ensureReady().catch(() => {
+          runtime?.logger.error("desktop.runtime_init_failed", {
+            errorCode: "IPC_INTERNAL_ERROR",
+          });
+        });
+      }
+      registerIpcHandlers(() => mainWindow, runtime);
+      openMainWindow();
+
+      app.on("activate", () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          openMainWindow();
+        }
+      });
+    })
+    .catch(() => {
+      app.quit();
+    });
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") {
@@ -169,4 +246,24 @@ function bootstrap(): void {
   });
 }
 
-bootstrap();
+function focusMainWindow(): void {
+  const window = mainWindow;
+  if (window === null || window.isDestroyed()) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.show();
+  window.focus();
+}
+
+// 单实例锁：避免第二个实例启动对账清理首个实例正在使用的 staging / 工作区数据。
+if (app.requestSingleInstanceLock()) {
+  app.on("second-instance", () => {
+    focusMainWindow();
+  });
+  bootstrap();
+} else {
+  app.quit();
+}
