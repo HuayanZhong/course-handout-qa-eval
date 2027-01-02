@@ -66,9 +66,11 @@ describe("ERROR_CODES", () => {
 
 describe("ERROR_CODE_HTTP_STATUS (exhaustive, no fallback)", () => {
   it("maps every error code exactly once and provides default message / retryable", () => {
-    expect(Object.keys(ERROR_CODE_HTTP_STATUS).sort()).toEqual([...ERROR_CODES].sort());
-    expect(Object.keys(ERROR_CODE_DEFAULT_MESSAGES).sort()).toEqual([...ERROR_CODES].sort());
-    expect(Object.keys(ERROR_CODE_RETRYABLE).sort()).toEqual([...ERROR_CODES].sort());
+    expect(Object.keys(ERROR_CODE_HTTP_STATUS).toSorted()).toEqual([...ERROR_CODES].toSorted());
+    expect(Object.keys(ERROR_CODE_DEFAULT_MESSAGES).toSorted()).toEqual(
+      [...ERROR_CODES].toSorted(),
+    );
+    expect(Object.keys(ERROR_CODE_RETRYABLE).toSorted()).toEqual([...ERROR_CODES].toSorted());
     for (const code of ERROR_CODES) {
       const status = ERROR_CODE_HTTP_STATUS[code];
       expect(Number.isInteger(status)).toBe(true);
