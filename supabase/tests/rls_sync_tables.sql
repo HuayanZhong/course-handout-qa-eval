@@ -29,7 +29,8 @@
 --   	   可写索引列至 ready，不得改非索引列；
 --   ST-14 has_column_privilege / has_table_privilege 静态断言；
 --   ST-15 重切替换：partial unique（where is_active）允许同 chunk_id 新 active 行、拒绝重复 active；
---   ST-16 structure_node.payload / normalized_paragraph.page_segments 含版面坐标键被 CHECK 拒绝。
+--   ST-16 structure_node.payload / normalized_paragraph.page_segments 含版面坐标键被 CHECK 拒绝；
+--   ST-17 authenticated 停用已 ready 旧片段（仅 is_active=false）允许，内容变更必须置 pendingIndex。
 -- 数据均为合成 UUID / 合成文本，不包含真实讲义 / 用户信息。
 
 begin;
@@ -558,6 +559,24 @@ begin
      or has_column_privilege('handout_indexer', 'public.chunk', 'workspace_id', 'UPDATE') then
     raise exception 'ST-12 failed: handout_indexer must not update non-index columns';
   end if;
+  -- helper 函数权限：撤销 public / anon，定向授权 authenticated / handout_indexer
+  if has_function_privilege('anon', 'public.page_spans_valid(jsonb)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.jsonb_layout_coordinates_free(jsonb)', 'EXECUTE') then
+    raise exception 'ST-14 failed: anon must NOT execute helper validation functions';
+  end if;
+  if not has_function_privilege('authenticated', 'public.page_spans_valid(jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.jsonb_layout_coordinates_free(jsonb)', 'EXECUTE')
+     or not has_function_privilege('handout_indexer', 'public.page_spans_valid(jsonb)', 'EXECUTE')
+     or not has_function_privilege('handout_indexer', 'public.jsonb_layout_coordinates_free(jsonb)', 'EXECUTE') then
+    raise exception 'ST-14 failed: authenticated / handout_indexer must execute helper validation functions';
+  end if;
+  if exists (
+    select 1
+    from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    where p.oid = 'public.page_spans_valid(jsonb)'::regprocedure and a.grantee = 0
+  ) then
+    raise exception 'ST-14 failed: PUBLIC must NOT execute page_spans_valid';
+  end if;
   if not has_column_privilege('handout_indexer', 'public.chunk', 'embedding', 'UPDATE')
      or not has_column_privilege('handout_indexer', 'public.chunk', 'tsvector', 'UPDATE')
      or not has_column_privilege('handout_indexer', 'public.chunk', 'index_status', 'UPDATE')
@@ -737,6 +756,44 @@ begin
   end;
 end
 $;
+
+-- ST-17：authenticated 停用已 ready 的旧片段（重切标准操作：仅 is_active=false）必须允许；内容变更须置 pendingIndex
+select set_config(
+  'request.jwt.claims',
+  '{"workspace_ids":["aaaaaaaa-0000-4000-8000-000000000001"]}',
+  true
+);
+set local role authenticated;
+
+do $
+declare
+  v_count integer;
+begin
+  -- ST-13 已由 handout_indexer 将 chk_0123456789abcdef 置为 ready；
+  -- 内容变更但不置 pendingIndex（保持 ready）→ 触发器拒绝
+  begin
+    update public.chunk
+    set text = '合成段落改', char_end = 5, char_count = 5,
+        page_spans = '[{"page":1,"charStart":0,"charEnd":5}]'::jsonb
+    where workspace_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+      and chunk_id = 'chk_0123456789abcdef';
+    raise exception 'ST-17 failed: content change without pendingIndex was NOT rejected';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- authenticated 仅置 is_active=false 停用已 ready 旧片段（重切标准操作）应通过
+  update public.chunk
+  set is_active = false
+  where workspace_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+    and chunk_id = 'chk_0123456789abcdef';
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then
+    raise exception 'ST-17 failed: authenticated deactivate ready chunk expected 1 row, got %', v_count;
+  end if;
+end
+$;
+
+reset role;
 
 -- 收尾：owner 核对远端 workspace B 的 chunk 未被 handout_indexer 改动
 do $$

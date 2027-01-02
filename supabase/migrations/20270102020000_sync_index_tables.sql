@@ -57,7 +57,8 @@ create table public.handout (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint handout_id_workspace_key unique (id, workspace_id),
-  constraint handout_business_key unique (workspace_id, course_id, title),
+  -- course_id 可空：NULLS NOT DISTINCT（PG15+）使同 workspace 下无课程归属的相同标题也只能有一条
+  constraint handout_business_key unique nulls not distinct (workspace_id, course_id, title),
   constraint handout_title_chk check (length(btrim(title)) > 0 and length(title) <= 500),
   constraint handout_version_chk check (
     version is null or (length(btrim(version)) > 0 and length(version) <= 64)
@@ -137,6 +138,9 @@ begin
   return true;
 end;
 $$;
+
+revoke all on function public.jsonb_layout_coordinates_free(jsonb) from public, anon;
+grant execute on function public.jsonb_layout_coordinates_free(jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- structure_node：结构树节点（重切以 is_active=false 取代 DELETE）
@@ -269,6 +273,9 @@ as $$
     )
   end;
 $$;
+
+revoke all on function public.page_spans_valid(jsonb) from public, anon;
+grant execute on function public.page_spans_valid(jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- chunk：文本片段（文本 + 定位元数据由 SyncModule 写；索引列仅 IndexModule 经 handout_indexer 写）
@@ -494,6 +501,11 @@ begin
   if exists (select 1 from pg_catalog.pg_roles where rolname = 'authenticator') then
     execute 'grant handout_indexer to authenticator';
   end if;
+  execute 'grant execute on function public.jsonb_layout_coordinates_free(jsonb) to handout_indexer';
+  execute 'grant execute on function public.page_spans_valid(jsonb) to handout_indexer';
+  if exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.jsonb_layout_coordinates_free(jsonb), public.page_spans_valid(jsonb) to service_role';
+  end if;
 end
 $$;
 
@@ -583,6 +595,14 @@ create policy sync_record_select_workspace on public.sync_record
   for select to authenticated using (workspace_id = any (public.current_workspace_ids()));
 create policy sync_record_insert_workspace on public.sync_record
   for insert to authenticated with check (workspace_id = any (public.current_workspace_ids()));
+
+-- handout_indexer 只读辅助表（切角色后仍需受 RLS 约束：仅事务内 app.index_workspace_id 指定 workspace）
+create policy handout_select_indexer on public.handout
+  for select to handout_indexer using (workspace_id = public.current_index_workspace_id());
+create policy handout_version_select_indexer on public.handout_version
+  for select to handout_indexer using (workspace_id = public.current_index_workspace_id());
+create policy sync_record_select_indexer on public.sync_record
+  for select to handout_indexer using (workspace_id = public.current_index_workspace_id());
 
 -- idempotency_key：不创建任何策略，anon / authenticated 无权限（仅服务端连接使用）
 
@@ -726,15 +746,57 @@ begin
   end if;
 
   if v_current_user = 'authenticated' then
+    -- 索引列永不改；index_status 只允许「不变」或「置 pendingIndex」（永不 ready）。
     if new.tsvector::text is distinct from old.tsvector::text
        or new.embedding::text is distinct from old.embedding::text
        or new.embedding_model_version is distinct from old.embedding_model_version
        or new.tokenizer_version is distinct from old.tokenizer_version
        or new.indexed_at is distinct from old.indexed_at
        or new.index_error_code is distinct from old.index_error_code
-       or new.index_status is distinct from 'pendingIndex'
     then
       raise exception 'chunk index columns are not writable by authenticated role'
+        using errcode = 'insufficient_privilege';
+    end if;
+    if new.index_status is distinct from old.index_status
+       and new.index_status is distinct from 'pendingIndex'
+    then
+      raise exception 'chunk index_status can only be set to pendingIndex by authenticated role'
+        using errcode = 'insufficient_privilege';
+    end if;
+    -- 文本 / 定位 / 路径 / 页面等同步内容变更时强制回 pendingIndex（仅 is_active=false 停用旧行可保持原状态；
+    -- T7 重切：旧行 is_active=false，新行新插入 pendingIndex）。
+    if new.index_status is distinct from 'pendingIndex'
+       and (
+         new.order_index is distinct from old.order_index
+         or new.text is distinct from old.text
+         or new.char_start is distinct from old.char_start
+         or new.char_end is distinct from old.char_end
+         or new.char_count is distinct from old.char_count
+         or new.chapter_boundary_kind is distinct from old.chapter_boundary_kind
+         or new.chapter_boundary_node_id is distinct from old.chapter_boundary_node_id
+         or new.start_node_id is distinct from old.start_node_id
+         or new.end_node_id is distinct from old.end_node_id
+         or new.start_paragraph_id is distinct from old.start_paragraph_id
+         or new.end_paragraph_id is distinct from old.end_paragraph_id
+         or new.start_path is distinct from old.start_path
+         or new.end_path is distinct from old.end_path
+         or new.covered_node_ids is distinct from old.covered_node_ids
+         or new.heading_path is distinct from old.heading_path
+         or new.chapter_id is distinct from old.chapter_id
+         or new.section_id is distinct from old.section_id
+         or new.subsection_id is distinct from old.subsection_id
+         or new.page_status is distinct from old.page_status
+         or new.page_start is distinct from old.page_start
+         or new.page_end is distinct from old.page_end
+         or new.page_spans is distinct from old.page_spans
+         or new.page_unavailable_reason is distinct from old.page_unavailable_reason
+         or new.oversized_split is distinct from old.oversized_split
+         or new.short_chunk_reason is distinct from old.short_chunk_reason
+         or new.prev_chunk_id is distinct from old.prev_chunk_id
+         or new.next_chunk_id is distinct from old.next_chunk_id
+       )
+    then
+      raise exception 'chunk content/metadata change requires index_status = pendingIndex'
         using errcode = 'insufficient_privilege';
     end if;
     return new;

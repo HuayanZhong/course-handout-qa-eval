@@ -72,15 +72,15 @@
 
 ### SECURITY INVOKER（纯函数 / RLS 辅助 / 触发器 / 校验）
 
-| 函数                                          | 用途                                                                                      | 授权 / 说明                                            | 复核人                |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------- |
-| `public.current_workspace_ids()`              | 从 `request.jwt.claims.workspace_ids` 取当前请求 workspace 集合                           | `authenticated`（撤销 `public` / `anon`）              | FOMA-32 已登记        |
-| `public.current_index_workspace_id()`         | 读取事务内 `app.index_workspace_id`（缺失 / 非法 → null → 0 行）                          | `handout_indexer`（撤销 `public` / `anon`）            | 服务端与数据 + 架构师 |
-| `public.page_spans_valid(jsonb)`              | `chunk.page_spans` CHECK 校验（仅 `{page,charStart,charEnd}`）                            | 默认 PUBLIC 执行（纯校验，无 I/O）                     | 服务端与数据 + 架构师 |
-| `public.jsonb_layout_coordinates_free(jsonb)` | `structure_node.payload` / `normalized_paragraph.page_segments` 拒绝版面坐标键（bbox 等） | 默认 PUBLIC 执行（纯校验，无 I/O）                     | 服务端与数据 + 架构师 |
-| `public.guard_chunk_index_columns()`          | `chunk` BEFORE INSERT/UPDATE 按 `current_user` 校验可改列集合                             | 仅触发器调用；撤销 `public` / `anon` / `authenticated` | 服务端与数据 + 架构师 |
-| `public.storage_object_workspace_id(text)`    | 解析服务端对象路径 `workspace/<uuid>/exports/<uuid>/<file.(png\|csv\|pdf)>`               | `authenticated`（RLS 策略使用）                        | 服务端与数据 + 架构师 |
-| `public.realtime_topic_workspace(text)`       | 解析 topic `^workspace:<uuid>:(sync\|eval)$`                                              | `authenticated`（RLS 策略使用）                        | 服务端与数据 + 架构师 |
+| 函数                                          | 用途                                                                                      | 授权 / 说明                                                   | 复核人                |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------- |
+| `public.current_workspace_ids()`              | 从 `request.jwt.claims.workspace_ids` 取当前请求 workspace 集合                           | `authenticated`（撤销 `public` / `anon`）                     | FOMA-32 已登记        |
+| `public.current_index_workspace_id()`         | 读取事务内 `app.index_workspace_id`（缺失 / 非法 → null → 0 行）                          | `handout_indexer`（撤销 `public` / `anon`）                   | 服务端与数据 + 架构师 |
+| `public.page_spans_valid(jsonb)`              | `chunk.page_spans` CHECK 校验（仅 `{page,charStart,charEnd}`）                            | `authenticated` + `handout_indexer`（撤销 `public` / `anon`） | 服务端与数据 + 架构师 |
+| `public.jsonb_layout_coordinates_free(jsonb)` | `structure_node.payload` / `normalized_paragraph.page_segments` 拒绝版面坐标键（bbox 等） | `authenticated` + `handout_indexer`（撤销 `public` / `anon`） | 服务端与数据 + 架构师 |
+| `public.guard_chunk_index_columns()`          | `chunk` BEFORE INSERT/UPDATE 按 `current_user` 校验可改列集合                             | 仅触发器调用；撤销 `public` / `anon` / `authenticated`        | 服务端与数据 + 架构师 |
+| `public.storage_object_workspace_id(text)`    | 解析服务端对象路径 `workspace/<uuid>/exports/<uuid>/<file.(png\|csv\|pdf)>`               | `authenticated`（撤销 `public` / `anon`）                     | 服务端与数据 + 架构师 |
+| `public.realtime_topic_workspace(text)`       | 解析 topic `^workspace:<uuid>:(sync\|eval)$`                                              | `authenticated`（撤销 `public` / `anon`）                     | 服务端与数据 + 架构师 |
 
 ### 角色
 
@@ -97,6 +97,8 @@
 | `public.match_chunks_vector(uuid,uuid,extensions.vector,integer,double precision)` | 向量候选召回：`score = 1 - (embedding OPERATOR(extensions.<=>) query)`，阈值 `score >= p_min_similarity`，`order by dist asc, chunk_id asc`                                | `SECURITY INVOKER` + 固定 `search_path=''` | `authenticated`；撤销 `public` / `anon` | 服务端与数据 + 架构师 + RAG 与评测 |
 
 > 两 RPC 共同过滤 `workspace_id = p_workspace_id and handout_version_id = p_handout_version_id and index_status = 'ready' and is_active`；不写 RRF / 综合排序 / 重排。T8 须同步将 `DatabaseRetrievalDataSource.selectChunks` 加 `and is_active`、`mapChunkRow` 放宽页字段可空，`HandoutStatusPort.pendingIndexCount` 只计 `is_active and index_status='pendingIndex'`。
+>
+> T7 写入约定（A-7.3）：`chunk` 重切/重同步为「旧行 `is_active=false` + 新插入同 `chunk_id` 的 `pendingIndex` 行」（active 部分唯一索引允许）；`structure_node` / `normalized_paragraph` 已改代理 `row_id` + active 部分唯一索引，同样支持停用旧行后插入同业务键新行（或 upsert）。T7 `qa_record` / `validation_record` 处理器须强制 `payload.workspaceId === ctx.workspaceId`、身份字段不取 body（B-9）。`handout_indexer` 对 `handout` / `handout_version` / `sync_record` 的只读经同 workspace RLS 策略（`current_index_workspace_id()`）生效。
 >
 > 契约字段与 DB 映射（A-1）：`chunk.index_status` DB 只存 `pendingIndex | ready`，契约 `indexStatus` 取值 `absent | pendingIndex | ready | failed`（`absent` = 无活跃片段 / 未同步；`failed` = `pendingIndex` 且 `index_error_code is not null`）。`index_status` 与 `sync_record` 一批一行（`object_counts` / `pending_index_count` / `index_task_enqueued`；去 `object_type/object_id/action`）均为 A-7 定稿。
 

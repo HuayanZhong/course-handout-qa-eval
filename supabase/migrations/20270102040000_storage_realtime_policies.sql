@@ -47,6 +47,8 @@ as $$
   end;
 $$;
 
+revoke all on function public.storage_object_workspace_id(text) from public, anon;
+revoke all on function public.realtime_topic_workspace(text) from public, anon;
 grant execute on function public.storage_object_workspace_id(text) to authenticated;
 grant execute on function public.realtime_topic_workspace(text) to authenticated;
 

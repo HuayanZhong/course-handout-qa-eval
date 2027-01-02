@@ -25,11 +25,14 @@
 -- ---------------------------------------------------------------------------
 create extension if not exists pgmq;
 
-do $$
+-- pgmq.create 非幂等（重复执行会报队列已存在）：先判队列表是否存在；T15 若 pgmq 安装 schema 不同需同步调整。
+do $
 begin
-  perform pgmq.create('index_rebuild');
+  if pg_catalog.to_regclass('pgmq.q_index_rebuild') is null then
+    perform pgmq.create('index_rebuild');
+  end if;
 end
-$$;
+$;
 
 revoke all on schema pgmq from public, anon, authenticated;
 revoke all on all tables in schema pgmq from public, anon, authenticated;

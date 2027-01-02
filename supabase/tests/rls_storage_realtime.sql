@@ -99,6 +99,26 @@ begin
      or has_table_privilege('anon', 'storage.objects', 'INSERT') then
     raise exception 'SR-03 failed: anon must have no privilege on storage.objects';
   end if;
+
+  -- helper 函数撤销 public / anon，仅授 authenticated
+  if has_function_privilege('anon', 'public.storage_object_workspace_id(text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.realtime_topic_workspace(text)', 'EXECUTE') then
+    raise exception 'SR-03 failed: anon must NOT execute helper functions';
+  end if;
+  if not has_function_privilege('authenticated', 'public.storage_object_workspace_id(text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.realtime_topic_workspace(text)', 'EXECUTE') then
+    raise exception 'SR-03 failed: authenticated must execute helper functions';
+  end if;
+  if exists (
+    select 1
+    from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    where p.oid in (
+      'public.storage_object_workspace_id(text)'::regprocedure,
+      'public.realtime_topic_workspace(text)'::regprocedure
+    ) and a.grantee = 0
+  ) then
+    raise exception 'SR-03 failed: PUBLIC must NOT execute helper functions';
+  end if;
 end
 $$;
 
