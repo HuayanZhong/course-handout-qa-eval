@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ZodError } from "zod";
 
 import { appErrorSchema } from "../errors/app.ts";
+import { CHUNK_IPC_CHANNELS } from "./chunk.ts";
 import {
   correctionRecordSchema,
   handoutVersionSummarySchema,
@@ -44,7 +45,11 @@ export const HANDOUT_IPC_CHANNELS = {
 export type HandoutIpcChannel = (typeof HANDOUT_IPC_CHANNELS)[keyof typeof HANDOUT_IPC_CHANNELS];
 
 /** 全部受控 IPC 通道名（含既有 `app:info`）；preload 白名单与主进程注册共用。 */
-export const ALL_IPC_CHANNEL_NAMES = ["app:info", ...Object.values(HANDOUT_IPC_CHANNELS)] as const;
+export const ALL_IPC_CHANNEL_NAMES = [
+  "app:info",
+  ...Object.values(HANDOUT_IPC_CHANNELS),
+  ...Object.values(CHUNK_IPC_CHANNELS),
+] as const;
 export type AllIpcChannelName = (typeof ALL_IPC_CHANNEL_NAMES)[number];
 
 // ---------------------------------------------------------------------------

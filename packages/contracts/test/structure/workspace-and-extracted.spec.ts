@@ -144,10 +144,18 @@ describe("appErrorSchema（原 HandoutError）", () => {
         detail: { reasonCode: "DEMOTE_NO_PREVIOUS_HEADING_SIBLING", extra: true },
       }).success,
     ).toBe(false);
+    // 模块 2 T1 将 CHUNK_* 并入 ERROR_CODES 后合法；未知错误码仍拒绝
     expect(
       appErrorSchema.safeParse({
         ...error,
         code: "CHUNK_INPUT_INVALID",
+        detail: { reasonCode: "TREE_CYCLE" },
+      }).success,
+    ).toBe(true);
+    expect(
+      appErrorSchema.safeParse({
+        ...error,
+        code: "UNKNOWN_ERROR_CODE",
       }).success,
     ).toBe(false);
   });
