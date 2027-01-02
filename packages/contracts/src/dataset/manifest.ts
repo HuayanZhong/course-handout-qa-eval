@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
-import { QUESTION_TYPES, questionTypeSchema } from "./item.ts";
+import { questionTypeSchema } from "../api/enums.ts";
+import { QUESTION_TYPES } from "./item.ts";
 
 /**
  * 评测集版本 manifest（FOMA-36 / REQ-M6-001 F-08；计划 v2.1 §3.3 / §3.4）。

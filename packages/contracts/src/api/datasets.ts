@@ -13,7 +13,6 @@ import {
   evalItemSchema,
   itemIdSchema,
   refineEvalItem,
-  type QuestionType,
 } from "../dataset/item.ts";
 import { datasetManifestSchema, datasetSchemaVersionSchema } from "../dataset/manifest.ts";
 import { textImportRequestSchema } from "../dataset/templates.ts";
@@ -258,4 +257,4 @@ export const datasetPublishResponseSchema = z
   });
 export type DatasetPublishResponse = z.infer<typeof datasetPublishResponseSchema>;
 
-export type { AnnotationRecord, AdjudicationRecord, GoldEvidence, QuestionType };
+export type { AnnotationRecord, AdjudicationRecord, GoldEvidence };

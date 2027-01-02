@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { questionTypeSchema, type QuestionType } from "../api/enums.ts";
 import { QA_QUESTION_MAX_LENGTH } from "../api/qa.ts";
 import { addDuplicateGoldEvidenceIssues, goldEvidenceSchema } from "./gold-evidence.ts";
 
@@ -18,16 +19,8 @@ import { addDuplicateGoldEvidenceIssues, goldEvidenceSchema } from "./gold-evide
  * - 未知字段拒绝（`.strict()`；出现 `chunkId` 等字段直接拒绝）。
  */
 
-export const QUESTION_TYPES = [
-  "factual_query",
-  "concept_definition",
-  "process_explanation",
-  "comparative_analysis",
-  "cross_chapter_synthesis",
-  "not_covered_by_handout",
-] as const;
-export const questionTypeSchema = z.enum(QUESTION_TYPES);
-export type QuestionType = z.infer<typeof questionTypeSchema>;
+/** 六类问题类型值（与 `api/enums.ts` 的 `questionTypeSchema` 同源，不重复定义枚举）。 */
+export const QUESTION_TYPES = questionTypeSchema.options;
 
 export const ITEM_ID_MAX_LENGTH = 64;
 /** 可打印可见 ASCII（不含空白），1–64 字符。 */

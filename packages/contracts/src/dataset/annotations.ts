@@ -6,7 +6,8 @@ import {
   goldEvidenceSchema,
   type GoldEvidence,
 } from "./gold-evidence.ts";
-import { itemIdSchema, questionTypeSchema } from "./item.ts";
+import { questionTypeSchema } from "../api/enums.ts";
+import { itemIdSchema } from "./item.ts";
 
 /**
  * 标注与裁决记录契约（FOMA-36 / REQ-M6-001 F-06、F-07；计划 v2.1 §3.4 / A7）。

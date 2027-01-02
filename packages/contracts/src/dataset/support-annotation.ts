@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { supportLevelSchema } from "../api/enums.ts";
 import {
   SHA256_HEX_PATTERN,
   isoTimestampSchema,
@@ -30,9 +31,8 @@ import { textImportRequestSchema } from "./templates.ts";
  *   `EVALUATION_BATCH_NOT_FOUND`(404，由 M4 定义并加入共享 `ERROR_CODES`)，跨 workspace → `FORBIDDEN`(403)。
  */
 
-export const SUPPORT_LEVELS = ["fully_supported", "partially_supported", "not_supported"] as const;
-export const supportLevelSchema = z.enum(SUPPORT_LEVELS);
-export type SupportLevel = z.infer<typeof supportLevelSchema>;
+/** 支持度三值（与 `api/enums.ts` 的 `supportLevelSchema` 同源，不重复定义枚举）。 */
+export const SUPPORT_LEVELS = supportLevelSchema.options;
 
 export const SUPPORT_RECORD_TYPES = ["annotation", "adjudication"] as const;
 export const supportRecordTypeSchema = z.enum(SUPPORT_RECORD_TYPES);
