@@ -6,6 +6,12 @@ import {
   CHUNK_ERROR_CODE_HTTP_STATUS,
   CHUNK_ERROR_CODE_RETRYABLE,
 } from "./chunk.ts";
+import {
+  EVALUATION_ERROR_CODES,
+  EVALUATION_ERROR_CODE_DEFAULT_MESSAGES,
+  EVALUATION_ERROR_CODE_HTTP_STATUS,
+  EVALUATION_ERROR_CODE_RETRYABLE,
+} from "./evaluation.ts";
 
 /**
  * 全仓唯一错误码枚举（FOMA-32 平台层 + FOMA-30 桌面端 + FOMA-33 前端 / BFF 并集，单一来源）。
@@ -68,6 +74,8 @@ export const ERROR_CODES = [
   "ANNOTATION_RULE_VIOLATION",
   "DATASET_PUBLISH_REJECTED",
   "EXPERIMENT_VARIABLE_VIOLATION",
+  // FOMA-34 模块 4 评测（`errors/evaluation.ts`；仅 EVALUATION_BATCH_NOT_FOUND，共享两码见上）
+  ...EVALUATION_ERROR_CODES,
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -127,6 +135,7 @@ export const ERROR_CODE_HTTP_STATUS = {
   ANNOTATION_RULE_VIOLATION: 409,
   DATASET_PUBLISH_REJECTED: 409,
   EXPERIMENT_VARIABLE_VIOLATION: 400,
+  ...EVALUATION_ERROR_CODE_HTTP_STATUS,
 } as const satisfies Record<ErrorCode, number>;
 
 /** 错误码默认对外文案（不含任何上游原始错误或敏感内容）。 */
@@ -179,6 +188,7 @@ export const ERROR_CODE_DEFAULT_MESSAGES = {
   ANNOTATION_RULE_VIOLATION: "标注与裁决记录不满足规则",
   DATASET_PUBLISH_REJECTED: "评测集版本发布校验未通过",
   EXPERIMENT_VARIABLE_VIOLATION: "实验变体差异超出声明的变量范围",
+  ...EVALUATION_ERROR_CODE_DEFAULT_MESSAGES,
 } as const satisfies Record<ErrorCode, string>;
 
 /** 错误码默认是否可重试（由过滤器填充 `AppError.retryable`）。 */
@@ -231,6 +241,7 @@ export const ERROR_CODE_RETRYABLE = {
   ANNOTATION_RULE_VIOLATION: false,
   DATASET_PUBLISH_REJECTED: false,
   EXPERIMENT_VARIABLE_VIOLATION: false,
+  ...EVALUATION_ERROR_CODE_RETRYABLE,
 } as const satisfies Record<ErrorCode, boolean>;
 
 export function httpStatusForErrorCode(code: ErrorCode): number {
