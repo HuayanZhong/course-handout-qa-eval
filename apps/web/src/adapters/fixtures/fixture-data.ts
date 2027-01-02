@@ -1400,10 +1400,19 @@ export function createFixtureImportResult(version: {
   };
 }
 
+function stripControlChars(value: string): string {
+  return Array.from(value)
+    .filter((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join("");
+}
+
 function sanitizePdfDisplayName(rawName: string, fallbackBase: string): string {
   const baseName = rawName.split(/[\\/]/).pop() ?? "";
-  const cleaned = baseName.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[. ]+$/g, "");
-  const fallback = fallbackBase.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[. ]+$/g, "");
+  const cleaned = stripControlChars(baseName).replace(/[. ]+$/g, "");
+  const fallback = stripControlChars(fallbackBase).replace(/[. ]+$/g, "");
   const candidate = cleaned.length > 0 && cleaned !== "." && cleaned !== ".." ? cleaned : fallback;
   if (candidate.length === 0 || candidate === "." || candidate === "..") {
     throw makeAppError("VALIDATION_ERROR", "导出文件名不合法", {

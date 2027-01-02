@@ -43,7 +43,6 @@ import { unwrapIpcResult } from "../ipc-result";
 import type { DesktopAdapter } from "../types";
 import { createAdapterCallRecorder, type AdapterCallRecorder } from "./adapter-call";
 import {
-  FIXTURE_IDS,
   FIXTURE_TIMESTAMPS,
   FIXTURE_VERSION_SYNC_INDEX,
   createFixtureAppInfo,
@@ -628,6 +627,39 @@ export function createFixtureDesktopAdapter(
           ok: true,
           data: createFixturePreviewSourceResult(version, parsed.nodeId),
         });
+      },
+    },
+
+    // FOMA-31 `chunk:*` 域（PR #41 并入 DesktopApi）：切片 1 不消费切分结果，夹具模式不伪造切分产物，
+    // 统一以 NOT_IMPLEMENTED 降级；后续切片按需补充契约形状夹具。
+    chunk: {
+      async start(input) {
+        record("chunk.start", input);
+        throwAppError("NOT_IMPLEMENTED", "夹具模式暂不提供切分任务（chunk:* 待联调接入）");
+      },
+      async cancel(input) {
+        record("chunk.cancel", input);
+        throwAppError("NOT_IMPLEMENTED", "夹具模式暂不提供切分任务（chunk:* 待联调接入）");
+      },
+      onProgress(_callback) {
+        record("chunk.onProgress");
+        return () => {};
+      },
+      async getResult(input) {
+        record("chunk.getResult", input);
+        throwAppError("NOT_IMPLEMENTED", "夹具模式暂不提供切分结果（chunk:* 待联调接入）");
+      },
+      async getStatus(input) {
+        record("chunk.getStatus", input);
+        throwAppError("NOT_IMPLEMENTED", "夹具模式暂不提供切分状态（chunk:* 待联调接入）");
+      },
+      async listChunks(input) {
+        record("chunk.listChunks", input);
+        throwAppError("NOT_IMPLEMENTED", "夹具模式暂不提供切分片段（chunk:* 待联调接入）");
+      },
+      async getStats(input) {
+        record("chunk.getStats", input);
+        throwAppError("NOT_IMPLEMENTED", "夹具模式暂不提供切分统计（chunk:* 待联调接入）");
       },
     },
 

@@ -122,6 +122,29 @@ function createUnavailableDesktopAdapter(): DesktopAdapter {
         return desktopUnavailable();
       },
     },
+    chunk: {
+      async start() {
+        return desktopUnavailable();
+      },
+      async cancel() {
+        return desktopUnavailable();
+      },
+      onProgress() {
+        return () => {};
+      },
+      async getResult() {
+        return desktopUnavailable();
+      },
+      async getStatus() {
+        return desktopUnavailable();
+      },
+      async listChunks() {
+        return desktopUnavailable();
+      },
+      async getStats() {
+        return desktopUnavailable();
+      },
+    },
     sync: {
       async getState() {
         return desktopUnavailable();
