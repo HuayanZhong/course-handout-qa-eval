@@ -48,9 +48,10 @@ const supportContextFields = {
   batchId: z.string().uuid(),
   itemId: itemIdSchema,
   citationPairIndex: z.number().int().min(0),
-  citationId: z.string().min(1),
-  claimText: z.string().min(1),
-  quotedText: z.string().min(1),
+  // 上下文列：仅接收、不落库、不进日志 / trace（CSV 空单元格或 JSON 省略均允许）
+  citationId: z.string().optional(),
+  claimText: z.string().optional(),
+  quotedText: z.string().optional(),
   citationPairFingerprint: citationPairFingerprintSchema,
   supportLevel: supportLevelSchema,
 } as const;

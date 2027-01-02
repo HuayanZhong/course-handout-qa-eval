@@ -101,6 +101,25 @@ describe("support annotation / adjudication submissions", () => {
     ).toBe(false);
   });
 
+  it("accepts omitted or empty context columns (citationId / claimText / quotedText)", () => {
+    const { citationId: _c, claimText: _cl, quotedText: _q, ...withoutContext } = base();
+    expect(
+      supportAnnotationSubmissionSchema.safeParse({
+        recordType: "annotation",
+        ...withoutContext,
+      }).success,
+    ).toBe(true);
+    expect(
+      supportAnnotationSubmissionSchema.safeParse({
+        recordType: "annotation",
+        ...base(),
+        citationId: "",
+        claimText: "",
+        quotedText: "",
+      }).success,
+    ).toBe(true);
+  });
+
   it("rejects self-reported identity and unknown fields via strict", () => {
     for (const body of [
       { recordType: "annotation", ...base(), annotatorId: ID_A },
@@ -127,9 +146,6 @@ describe("support annotation / adjudication submissions", () => {
     ["non-integer index", { citationPairIndex: 1.5 }],
     ["invalid batchId", { batchId: "batch-1" }],
     ["bad itemId", { itemId: "bad id" }],
-    ["empty citationId", { citationId: "" }],
-    ["empty claimText", { claimText: "" }],
-    ["empty quotedText", { quotedText: "" }],
   ])("rejects %s", (_label, patch) => {
     expect(
       supportAnnotationSubmissionSchema.safeParse({
