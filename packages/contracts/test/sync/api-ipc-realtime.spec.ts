@@ -23,7 +23,6 @@ import {
 import * as ipcContracts from "../../src/ipc/index";
 
 const WORKSPACE_ID = "aaaaaaaa-0000-4000-8000-000000000001";
-const USER_ID = "11111111-1111-4111-8111-111111111111";
 const HANDOUT_VERSION_ID = "33333333-3333-4333-8333-333333333333";
 
 describe("realtime contracts (counts/status only)", () => {

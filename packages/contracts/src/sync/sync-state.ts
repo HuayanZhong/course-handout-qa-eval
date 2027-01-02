@@ -26,15 +26,16 @@ export const SYNC_STATES = [
 export const syncLifecycleStateSchema = z.enum(SYNC_STATES);
 export type SyncLifecycleState = z.infer<typeof syncLifecycleStateSchema>;
 
-export const SYNC_STATE_TRANSITIONS: Readonly<Record<SyncLifecycleState, readonly SyncLifecycleState[]>> =
-  Object.freeze({
-    not_synced: Object.freeze(["pending"] as const),
-    pending: Object.freeze(["syncing"] as const),
-    syncing: Object.freeze(["synced", "failed"] as const),
-    synced: Object.freeze(["pending", "stale"] as const),
-    failed: Object.freeze(["pending", "syncing", "stale"] as const),
-    stale: Object.freeze(["pending"] as const),
-  });
+export const SYNC_STATE_TRANSITIONS: Readonly<
+  Record<SyncLifecycleState, readonly SyncLifecycleState[]>
+> = Object.freeze({
+  not_synced: Object.freeze(["pending"] as const),
+  pending: Object.freeze(["syncing"] as const),
+  syncing: Object.freeze(["synced", "failed"] as const),
+  synced: Object.freeze(["pending", "stale"] as const),
+  failed: Object.freeze(["pending", "syncing", "stale"] as const),
+  stale: Object.freeze(["pending"] as const),
+});
 
 export function canTransitionSyncState(from: SyncLifecycleState, to: SyncLifecycleState): boolean {
   return SYNC_STATE_TRANSITIONS[from].includes(to);
