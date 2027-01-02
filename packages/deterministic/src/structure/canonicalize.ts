@@ -54,7 +54,7 @@ export function canonicalJson(value: unknown): string {
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record)
     .filter((key) => record[key] !== undefined)
-    .sort(compareCodePoints);
+    .toSorted(compareCodePoints);
   const entries = keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
   return `{${entries.join(",")}}`;
 }

@@ -1,0 +1,235 @@
+/**
+ * 结构树构建（纯确定性）：`ExtractedDocument` 提取块 → 结构树 / 规范化段落序列 / 内部快照 / contentHash。
+ *
+ * 规则（`structureRuleVersion v1` / `textNormalizationVersion v1`）：
+ * - 提取块按 `order` 升序处理；规范化后为空的块确定性丢弃（不建节点，不触发层级伪造）；
+ * - 标题块：`headingLevelHint` 1 → 章（L1）、2 → 节（L2）、3～6 → 小节（L3）、null / 缺省 → 章（L1），
+ *   按层级栈挂到最近的更高级标题下 / 虚拟根（允许缺级跳级）；
+ * - 段落块：挂到当前层级栈顶标题下，无标题时挂虚拟根（AC-07，不伪造章节标题）；
+ * - 节点 ID 按类型在本次解析内从 1 递增（`node-<typeToken>-0001`，最小 4 位不截断）；
+ * - 节点自身页锚点 = 规范化后首个保留字符的来源页（标题 = 标题所在页；段落 = 首字符所在页）；
+ * - 段落 `pageSegments` 由块内 `pageRuns` 经规范化页归属映射后平移为绝对码点区间；
+ * - 每次建树后全量 `recomputeStructure` 并断言不变量；空提取结果产出合法空树 / 空序列
+ *   （模块 1 解析运行时须由上层以 `NO_EXTRACTABLE_TEXT` 拒绝写出，不落空产物）。
+ */
+
+import { computeContentHash } from "./content-hash.ts";
+import { assertNodeIdAvailable, createInitialNodeId } from "./node-id.ts";
+import { normalizeTextWithPages } from "./normalize-text.ts";
+import {
+  absoluteParagraphPageRuns,
+  recomputeStructure,
+  type RecomputeResult,
+} from "./recompute-ranges.ts";
+import type { ExtractedBlock, NodeLevel, NodeType, PageIndexKind, PageRun } from "./types.ts";
+
+export interface BuildStructureInput {
+  handoutVersionId: string;
+  totalPages: number;
+  pageIndexKind: PageIndexKind;
+  blocks: readonly ExtractedBlock[];
+  /** 初始成功解析固定为 1；缺省 1。 */
+  structureVersion?: number;
+}
+
+export interface BuildStructureResult extends RecomputeResult {
+  contentHash: string;
+}
+
+const NODE_TYPE_BY_LEVEL: Readonly<Record<1 | 2 | 3, NodeType>> = {
+  1: "chapter",
+  2: "section",
+  3: "subsection",
+};
+
+/** `headingLevelHint`（1..6 / null / undefined）→ 结构层级：1 → 章，2 → 节，3～6 → 小节，null / 缺省 → 章。 */
+export function resolveHeadingLevel(headingLevelHint: number | null | undefined): 1 | 2 | 3 {
+  if (headingLevelHint === null || headingLevelHint === undefined) {
+    return 1;
+  }
+  if (!Number.isInteger(headingLevelHint) || headingLevelHint < 1) {
+    throw new RangeError(
+      `headingLevelHint must be a positive integer; got ${String(headingLevelHint)}`,
+    );
+  }
+  if (headingLevelHint === 1) {
+    return 1;
+  }
+  if (headingLevelHint === 2) {
+    return 2;
+  }
+  return 3;
+}
+
+interface InitialNodeRecord {
+  nodeId: string;
+  nodeType: NodeType;
+  level: NodeLevel;
+  title: string | null;
+  text: string | null;
+  parentId: string;
+  childIds: string[];
+  anchorPage: number;
+}
+
+/**
+ * 由提取块构建结构树、段落序列、内部快照与 contentHash。
+ * 输入 `blocks[].pageRuns` 相对 `blocks[].text` 的 Unicode 码点区间。
+ */
+export function buildStructureTree(input: BuildStructureInput): BuildStructureResult {
+  const { handoutVersionId, totalPages, pageIndexKind, blocks } = input;
+  const structureVersion = input.structureVersion ?? 1;
+  if (handoutVersionId.length === 0) {
+    throw new Error("handoutVersionId must not be empty");
+  }
+  if (!Number.isInteger(totalPages) || totalPages < 1) {
+    throw new RangeError(`totalPages must be an integer >= 1; got ${String(totalPages)}`);
+  }
+  if (!Number.isInteger(structureVersion) || structureVersion < 1) {
+    throw new RangeError(
+      `structureVersion must be an integer >= 1; got ${String(structureVersion)}`,
+    );
+  }
+
+  const sortedBlocks = blocks.toSorted((left, right) => left.order - right.order);
+  for (let index = 0; index < sortedBlocks.length; index += 1) {
+    const block = sortedBlocks[index];
+    if (block === undefined) {
+      continue;
+    }
+    if (!Number.isInteger(block.order) || block.order < 0) {
+      throw new RangeError(`block.order must be an integer >= 0; got ${String(block.order)}`);
+    }
+    if (index > 0) {
+      const previous = sortedBlocks[index - 1];
+      if (previous !== undefined && previous.order === block.order) {
+        throw new Error(`duplicate block.order: ${String(block.order)}`);
+      }
+    }
+  }
+
+  const rootId = handoutVersionId;
+  const recordById = new Map<string, InitialNodeRecord>();
+  const relativeRunsByNodeId: Record<string, PageRun[]> = {};
+  const rootChildIds: string[] = [];
+  const counters: Record<NodeType, number> = {
+    chapter: 0,
+    section: 0,
+    subsection: 0,
+    paragraph: 0,
+  };
+  const stack: { nodeId: string; level: NodeLevel }[] = [];
+
+  const reservedNodeIds = new Set<string>([handoutVersionId]);
+  const nextNodeId = (nodeType: NodeType): string => {
+    counters[nodeType] += 1;
+    const nodeId = createInitialNodeId(nodeType, counters[nodeType]);
+    assertNodeIdAvailable(nodeId, reservedNodeIds);
+    reservedNodeIds.add(nodeId);
+    return nodeId;
+  };
+
+  const appendToParent = (parentId: string, nodeId: string): void => {
+    if (parentId === rootId) {
+      rootChildIds.push(nodeId);
+      return;
+    }
+    const parent = recordById.get(parentId);
+    if (parent === undefined) {
+      throw new Error(`parent not found: ${parentId}`);
+    }
+    parent.childIds.push(nodeId);
+  };
+
+  for (const block of sortedBlocks) {
+    const normalized = normalizeTextWithPages(block.text, block.pageRuns);
+    if (normalized.text.length === 0) {
+      // 规范化后为空的标题 / 段落提取块确定性丢弃。
+      continue;
+    }
+    const firstRetainedRun = normalized.pageRuns[0];
+    if (firstRetainedRun === undefined) {
+      throw new Error(`block ${String(block.order)} normalized to text without page runs`);
+    }
+    const anchorPage = firstRetainedRun.page;
+    if (!Number.isInteger(anchorPage) || anchorPage < 1 || anchorPage > totalPages) {
+      throw new RangeError(
+        `block ${String(block.order)} anchor page must be within 1..${String(totalPages)}; got ${String(anchorPage)}`,
+      );
+    }
+
+    if (block.kind === "heading") {
+      const level = resolveHeadingLevel(block.headingLevelHint);
+      const nodeType = NODE_TYPE_BY_LEVEL[level];
+      while (stack.length > 0) {
+        const top = stack[stack.length - 1];
+        if (top === undefined || top.level < level) {
+          break;
+        }
+        stack.pop();
+      }
+      const parentId = stack[stack.length - 1]?.nodeId ?? rootId;
+      const nodeId = nextNodeId(nodeType);
+      const record: InitialNodeRecord = {
+        nodeId,
+        nodeType,
+        level,
+        title: normalized.text,
+        text: null,
+        parentId,
+        childIds: [],
+        anchorPage,
+      };
+      recordById.set(nodeId, record);
+      appendToParent(parentId, nodeId);
+      stack.push({ nodeId, level });
+    } else {
+      const parentId = stack[stack.length - 1]?.nodeId ?? rootId;
+      const nodeId = nextNodeId("paragraph");
+      const record: InitialNodeRecord = {
+        nodeId,
+        nodeType: "paragraph",
+        level: 4,
+        title: null,
+        text: normalized.text,
+        parentId,
+        childIds: [],
+        anchorPage,
+      };
+      relativeRunsByNodeId[nodeId] = normalized.pageRuns;
+      recordById.set(nodeId, record);
+      appendToParent(parentId, nodeId);
+    }
+  }
+
+  // Records are stored in creation order == DFS preorder; shift relative page runs to absolute offsets.
+  const nodePageAnchors: Record<string, number> = {};
+  const snapshotNodes = [...recordById.values()].map((record) => {
+    nodePageAnchors[record.nodeId] = record.anchorPage;
+    return {
+      nodeId: record.nodeId,
+      nodeType: record.nodeType,
+      level: record.level,
+      title: record.title,
+      text: record.text,
+      parentId: record.parentId,
+      childIds: [...record.childIds],
+    };
+  });
+
+  const recomputed = recomputeStructure({
+    handoutVersionId,
+    structureVersion,
+    totalPages,
+    pageIndexKind,
+    rootChildIds,
+    nodes: snapshotNodes,
+    nodePageAnchors,
+    paragraphPageRuns: absoluteParagraphPageRuns(snapshotNodes, relativeRunsByNodeId),
+  });
+
+  return {
+    ...recomputed,
+    contentHash: computeContentHash(recomputed.tree, recomputed.sequence),
+  };
+}

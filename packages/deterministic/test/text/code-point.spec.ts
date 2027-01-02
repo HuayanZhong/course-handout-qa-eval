@@ -48,6 +48,6 @@ describe("code-point", () => {
     expect(compareCodePoints("�", "😀")).toBe(-1);
     expect(compareCodePoints("😀", "�")).toBe(1);
     // Default array sort compares UTF-16 code units, so the astral char sorts first there.
-    expect(["�", "😀"].sort()).toEqual(["😀", "�"]);
+    expect(["�", "😀"].toSorted()).toEqual(["😀", "�"]);
   });
 });

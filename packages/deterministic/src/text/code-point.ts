@@ -35,13 +35,28 @@ export function sliceByCodePoint(
   if (!Number.isInteger(start) || !Number.isInteger(end)) {
     throw new RangeError(`sliceByCodePoint: non-integer bounds [${String(start)}, ${String(end)})`);
   }
-  const points = Array.from(text);
-  if (start < 0 || end < start || end > points.length) {
+  const length = codePointLength(text);
+  if (start < 0 || end < start || end > length) {
     throw new RangeError(
-      `sliceByCodePoint: bounds [${String(start)}, ${String(end)}) out of range 0..${String(points.length)}`,
+      `sliceByCodePoint: bounds [${String(start)}, ${String(end)}) out of range 0..${String(length)}`,
     );
   }
-  return points.slice(start, end).join("");
+  return text.slice(
+    utf16OffsetAtCodePointIndex(text, start),
+    utf16OffsetAtCodePointIndex(text, end),
+  );
+}
+
+/** 返回第 `index` 个码点（0 起始，`index <= codePointLength(text)`）对应的 UTF-16 偏移。 */
+function utf16OffsetAtCodePointIndex(text: string, index: number): number {
+  let codePointIndex = 0;
+  let offset = 0;
+  while (codePointIndex < index) {
+    const codePoint = text.codePointAt(offset) ?? 0;
+    offset += codePoint > 0xffff ? 2 : 1;
+    codePointIndex += 1;
+  }
+  return offset;
 }
 
 /**
