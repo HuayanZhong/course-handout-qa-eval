@@ -1,0 +1,472 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  evaluationAnnotationSummarySchema,
+  evaluationBatchSummarySchema,
+  evaluationBatchValidationRecordSchema,
+  evaluationCitationPairResultSchema,
+  evaluationItemResultSchema,
+  evaluationMetricResultSchema,
+} from "../../src/index";
+import {
+  HASH_F,
+  TS,
+  uuid,
+  validAnnotationSummary,
+  validFaithfulnessAssertion,
+  validItemResult,
+  validMetricComponents,
+  validPairResult,
+  validPairSummary,
+  validSummary,
+  validValidationRecord,
+} from "./fixtures";
+
+const annotator = (n: number, supportLevel: string) => ({
+  id: uuid(80 + n),
+  annotatorId: uuid(90 + n),
+  supportLevel,
+  submittedAt: TS,
+});
+
+describe("evaluationCitationPairResultSchema（支持度合并 / 来源 / 指纹）", () => {
+  it("accepts model_prejudgment fallback with 0 or 1 annotator", () => {
+    expect(evaluationCitationPairResultSchema.parse(validPairResult()).resolvedSource).toBe(
+      "model_prejudgment",
+    );
+    const oneAnnotator = validPairResult({
+      annotationSummary: validAnnotationSummary({
+        annotatorCount: 1,
+        validAnnotations: [annotator(1, "not_supported")],
+      }),
+      insufficientAnnotation: true,
+    });
+    expect(evaluationCitationPairResultSchema.parse(oneAnnotator).insufficientAnnotation).toBe(
+      true,
+    );
+    expect(
+      evaluationCitationPairResultSchema.safeParse(
+        validPairResult({
+          annotationSummary: validAnnotationSummary({
+            annotatorCount: 1,
+            validAnnotations: [annotator(1, "not_supported")],
+          }),
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("accepts human_review when two annotators agree, arbitration on adjudicated disagreement", () => {
+    const agree = validPairResult({
+      annotationSummary: validAnnotationSummary({
+        annotatorCount: 2,
+        validAnnotations: [
+          annotator(1, "partially_supported"),
+          annotator(2, "partially_supported"),
+        ],
+      }),
+      resolvedSource: "human_review",
+      resolvedSupportLevel: "partially_supported",
+    });
+    expect(evaluationCitationPairResultSchema.parse(agree).resolvedSource).toBe("human_review");
+
+    const disagree = validPairResult({
+      modelSupportLevel: "fully_supported",
+      annotationSummary: validAnnotationSummary({
+        annotatorCount: 2,
+        validAnnotations: [annotator(1, "fully_supported"), annotator(2, "not_supported")],
+      }),
+      unresolvedArbitration: true,
+    });
+    expect(evaluationCitationPairResultSchema.safeParse(disagree).success).toBe(true);
+    expect(evaluationCitationPairResultSchema.parse(disagree).resolvedSource).toBe(
+      "model_prejudgment",
+    );
+
+    const arbitrated = validPairResult({
+      annotationSummary: validAnnotationSummary({
+        annotatorCount: 2,
+        validAnnotations: [annotator(1, "fully_supported"), annotator(2, "not_supported")],
+        adjudicated: true,
+        adjudicationLevel: "not_supported",
+      }),
+      resolvedSource: "arbitration",
+      resolvedSupportLevel: "not_supported",
+    });
+    expect(evaluationCitationPairResultSchema.parse(arbitrated).resolvedSupportLevel).toBe(
+      "not_supported",
+    );
+  });
+
+  it("rejects source mismatches, unresolved mislabels, goldHit inconsistency and bad fingerprint", () => {
+    const base = validPairResult({
+      annotationSummary: validAnnotationSummary({
+        annotatorCount: 2,
+        validAnnotations: [annotator(1, "fully_supported"), annotator(2, "not_supported")],
+      }),
+    });
+    // 分歧无裁决必须 unresolvedArbitration=true 且回退模型初判
+    expect(evaluationCitationPairResultSchema.safeParse(base).success).toBe(false);
+    expect(
+      evaluationCitationPairResultSchema.safeParse(
+        validPairResult({ resolvedSource: "human_review" }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationCitationPairResultSchema.safeParse(
+        validPairResult({ goldHit: false, coveredAnchorIndices: [0] }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationCitationPairResultSchema.safeParse(
+        validPairResult({ goldHit: false, coveredAnchorIndices: [] }),
+      ).success,
+    ).toBe(true);
+    expect(
+      evaluationCitationPairResultSchema.safeParse(
+        validPairResult({ citationPairFingerprint: "cpf_1234" }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationCitationPairResultSchema.safeParse(
+        validPairResult({ citationPairFingerprint: HASH_F.toUpperCase() }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("validates annotation summary strictness / adjudicationLevel coupling", () => {
+    expect(
+      evaluationAnnotationSummarySchema.safeParse(
+        validAnnotationSummary({ adjudicated: true, adjudicationLevel: null }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationAnnotationSummarySchema.safeParse(
+        validAnnotationSummary({ adjudicated: false, adjudicationLevel: "fully_supported" }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationAnnotationSummarySchema.safeParse({
+        ...validAnnotationSummary(),
+        annotatorCount: 1,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("evaluationItemResultSchema / evaluationBatchValidationRecordSchema", () => {
+  it("accepts valid succeeded item result and rejects inconsistent components", () => {
+    expect(evaluationItemResultSchema.parse(validItemResult()).outcome).toBe("answered");
+    expect(
+      evaluationItemResultSchema.safeParse(
+        validItemResult({
+          metricComponents: validMetricComponents({ anchorCount: 2 }),
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationItemResultSchema.safeParse(
+        validItemResult({
+          pairSummary: validPairSummary({
+            citationPairCount: 2,
+            goldHitPairCount: 1,
+            resolvedSupportCounts: {
+              fully_supported: 1,
+              partially_supported: 1,
+              not_supported: 0,
+            },
+            sourceCounts: { model_prejudgment: 2, human_review: 0, arbitration: 0 },
+          }),
+          metricComponents: validMetricComponents({ pairCount: 2, goldHitPairCount: 1 }),
+        }),
+      ).success,
+    ).toBe(true);
+    expect(
+      evaluationItemResultSchema.safeParse(
+        validItemResult({
+          outcome: "no_retrieval",
+          pairSummary: validPairSummary({
+            citationPairCount: 0,
+            goldHitPairCount: 0,
+            coveredAnchorCount: 0,
+            resolvedSupportCounts: { fully_supported: 0, partially_supported: 0, not_supported: 0 },
+            sourceCounts: { model_prejudgment: 0, human_review: 0, arbitration: 0 },
+          }),
+          assertionSummary: { assertionCount: 0, groundedCount: 0 },
+          metricComponents: validMetricComponents({
+            pairCount: 0,
+            goldHitPairCount: 0,
+            coveredAnchorCount: 0,
+            topKHit: false,
+            firstGoldChunkRank: null,
+            assertionCount: 0,
+            groundedAssertionCount: 0,
+          }),
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("enforces refusalCorrect only for not-covered non-answered items", () => {
+    expect(
+      evaluationItemResultSchema.safeParse(validItemResult({ refusalCorrect: true })).success,
+    ).toBe(false);
+    expect(
+      evaluationItemResultSchema.safeParse(
+        validItemResult({
+          metricComponents: validMetricComponents({ notCoveredQuestion: true }),
+          refusalCorrect: false,
+        }),
+      ).success,
+    ).toBe(true);
+    expect(
+      evaluationItemResultSchema.safeParse(
+        validItemResult({
+          metricComponents: validMetricComponents({ notCoveredQuestion: true }),
+          refusalCorrect: true,
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("accepts valid validation record and rejects bad call counts / pair ordering / fingerprint", () => {
+    expect(evaluationBatchValidationRecordSchema.parse(validValidationRecord()).outcome).toBe(
+      "answered",
+    );
+
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({
+          modelCallCounts: { generation: 1, queryRewrite: 0, supportJudge: 0, faithfulness: 1 },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({ citationPairResults: [validPairResult({ citationPairIndex: 1 })] }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({
+          citationPairResults: [validPairResult(), validPairResult({ citationPairIndex: 1 })],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({ citationPairFingerprint: undefined }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("enforces faithfulness grounded semantics and answered ↔ non-answered emptiness", () => {
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({
+          faithfulnessResults: [
+            validFaithfulnessAssertion({ grounded: true, supportingCitationIds: [] }),
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({
+          faithfulnessResults: [
+            validFaithfulnessAssertion({ grounded: false, supportingCitationIds: [uuid(1)] }),
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({
+          outcome: "no_retrieval",
+          regeneratedCount: 0,
+          generationCallCount: 0,
+          schemaChecks: [],
+          citationChecks: [],
+          citationPairResults: [],
+          faithfulnessResults: [],
+          modelCallCounts: { generation: 0, queryRewrite: 0, supportJudge: 0, faithfulness: 0 },
+        }),
+      ).success,
+    ).toBe(true);
+    expect(
+      evaluationBatchValidationRecordSchema.safeParse(
+        validValidationRecord({
+          outcome: "no_retrieval",
+          generationCallCount: 1,
+          schemaChecks: [{ attempt: 1, schemaOk: true, issues: [] }],
+          citationPairResults: [],
+          faithfulnessResults: [],
+        }),
+      ).success,
+    ).toBe(false);
+  });
+});
+
+describe("evaluationMetricResultSchema / evaluationBatchSummarySchema", () => {
+  it("validates CI null semantics", () => {
+    expect(
+      evaluationMetricResultSchema.safeParse({
+        value: null,
+        sampleSizeItems: 0,
+        sampleSizeUnits: 0,
+        confidenceLevel: 0.95,
+        ciMethod: "bootstrap",
+        ciLower: null,
+        ciUpper: null,
+        ciNullReason: "undefined_metric",
+      }).success,
+    ).toBe(true);
+    expect(
+      evaluationMetricResultSchema.safeParse({
+        value: 0.5,
+        sampleSizeItems: 1,
+        sampleSizeUnits: 2,
+        confidenceLevel: 0.95,
+        ciMethod: "bootstrap",
+        ciLower: null,
+        ciUpper: null,
+        ciNullReason: "insufficient_sample",
+      }).success,
+    ).toBe(true);
+    expect(
+      evaluationMetricResultSchema.safeParse({
+        value: 0.5,
+        sampleSizeItems: 1,
+        sampleSizeUnits: 2,
+        confidenceLevel: 0.95,
+        ciMethod: "bootstrap",
+        ciLower: 0.4,
+        ciUpper: 0.6,
+        ciNullReason: "insufficient_sample",
+      }).success,
+    ).toBe(false);
+    expect(
+      evaluationMetricResultSchema.safeParse({
+        value: null,
+        sampleSizeItems: 0,
+        sampleSizeUnits: 0,
+        confidenceLevel: 0.95,
+        ciMethod: "bootstrap",
+        ciLower: null,
+        ciUpper: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      evaluationMetricResultSchema.safeParse({
+        value: null,
+        sampleSizeItems: 0,
+        sampleSizeUnits: 0,
+        confidenceLevel: 0.95,
+        ciMethod: "bootstrap",
+        ciLower: null,
+        ciUpper: null,
+        ciNullReason: "insufficient_sample",
+      }).success,
+    ).toBe(false);
+    expect(
+      evaluationMetricResultSchema.safeParse({
+        value: 0.5,
+        sampleSizeItems: 2,
+        sampleSizeUnits: 2,
+        confidenceLevel: 0.95,
+        ciMethod: "bootstrap",
+        ciLower: 0.7,
+        ciUpper: 0.6,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts a complete summary and rejects count / ratio / source inconsistencies", () => {
+    expect(evaluationBatchSummarySchema.parse(validSummary()).resultDigest).toHaveLength(64);
+
+    expect(
+      evaluationBatchSummarySchema.safeParse(
+        validSummary({
+          outcomeCounts: {
+            answered: 0,
+            no_retrieval: 1,
+            citation_check_failed: 0,
+            model_judged_not_covered: 0,
+          },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchSummarySchema.safeParse(
+        validSummary({
+          supportSourceCounts: { model_prejudgment: 0, human_review: 1, arbitration: 0 },
+          supportSourceProportions: { model_prejudgment: 0, human_review: 1, arbitration: 0 },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchSummarySchema.safeParse(
+        validSummary({
+          modelHumanAgreement: { agreementCount: 1, humanGoldCount: 1, agreementRate: 1 },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchSummarySchema.safeParse(
+        validSummary({
+          failureCaseIndex: [
+            {
+              itemId: "item-2",
+              itemOrder: 2,
+              questionType: "factual_query",
+              outcome: "answered",
+              errorTypes: ["retrieved_not_cited"],
+              citationPairIndices: [],
+              anchorIndices: [],
+            },
+            {
+              itemId: "item-1",
+              itemOrder: 1,
+              questionType: "factual_query",
+              outcome: "answered",
+              errorTypes: ["evidence_not_retrieved"],
+              citationPairIndices: [],
+              anchorIndices: [],
+            },
+          ],
+          errorTypeCounts: {
+            evidence_not_retrieved: 1,
+            retrieved_not_cited: 1,
+            wrong_page_citation: 0,
+            cited_chunk_does_not_support: 0,
+            answer_omits_evidence: 0,
+          },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchSummarySchema.safeParse(
+        validSummary({
+          failureCaseIndex: [
+            {
+              itemId: "item-1",
+              itemOrder: 1,
+              questionType: "factual_query",
+              outcome: "answered",
+              errorTypes: ["evidence_not_retrieved"],
+              citationPairIndices: [],
+              anchorIndices: [],
+            },
+          ],
+          errorTypeCounts: {
+            evidence_not_retrieved: 1,
+            retrieved_not_cited: 0,
+            wrong_page_citation: 0,
+            cited_chunk_does_not_support: 0,
+            answer_omits_evidence: 0,
+          },
+        }),
+      ).success,
+    ).toBe(true);
+  });
+});

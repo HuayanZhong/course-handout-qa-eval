@@ -365,3 +365,55 @@ describe("bizTraceSchema", () => {
     expect(bizTraceCreateSchema.safeParse({ ...base, payload: [] }).success).toBe(false);
   });
 });
+
+describe("qa_record.evaluationItemId 单向 CHECK（M7.5 / 迁移前向 CHECK 同口径）", () => {
+  const batchId = "88888888-8888-4888-8888-888888888888";
+  const evaluationItemId = "99999999-9999-4999-8999-999999999999";
+
+  it("allows evaluationItemId only when source=replay and batchId is non-null", () => {
+    expect(
+      qaRecordCreateSchema.safeParse(
+        qaRecordCreate({ source: "replay", batchId, evaluationItemId }),
+      ).success,
+    ).toBe(true);
+    // 单向：replay + batchId 仍允许 evaluationItemId 为空 / 省略
+    expect(
+      qaRecordCreateSchema.safeParse(qaRecordCreate({ source: "replay", batchId })).success,
+    ).toBe(true);
+    expect(
+      qaRecordCreateSchema.safeParse(
+        qaRecordCreate({ source: "replay", batchId, evaluationItemId: null }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("rejects evaluationItemId on online records or replay without batchId", () => {
+    expect(qaRecordCreateSchema.safeParse(qaRecordCreate({ evaluationItemId })).success).toBe(
+      false,
+    );
+    expect(
+      qaRecordCreateSchema.safeParse(
+        qaRecordCreate({ source: "replay", batchId: null, evaluationItemId }),
+      ).success,
+    ).toBe(false);
+    expect(
+      qaRecordRowSchema.safeParse({
+        id: IDS.id,
+        createdAt: "2027-01-02T00:00:00.000Z",
+        ...qaRecordCreate({ evaluationItemId }),
+      }).success,
+    ).toBe(false);
+    expect(
+      qaRecordRowSchema.parse({
+        id: IDS.id,
+        createdAt: "2027-01-02T00:00:00.000Z",
+        ...qaRecordCreate({ source: "replay", batchId, evaluationItemId }),
+      }).evaluationItemId,
+    ).toBe(evaluationItemId);
+  });
+
+  it("keeps online record projection fields unchanged when evaluationItemId is omitted", () => {
+    const parsed = qaRecordCreateSchema.parse(qaRecordCreate());
+    expect(parsed.evaluationItemId).toBeUndefined();
+  });
+});

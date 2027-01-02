@@ -6,6 +6,12 @@ import {
   CHUNK_ERROR_CODE_HTTP_STATUS,
   CHUNK_ERROR_CODE_RETRYABLE,
 } from "./chunk.ts";
+import {
+  EVALUATION_ERROR_CODES,
+  EVALUATION_ERROR_CODE_DEFAULT_MESSAGES,
+  EVALUATION_ERROR_CODE_HTTP_STATUS,
+  EVALUATION_ERROR_CODE_RETRYABLE,
+} from "./evaluation.ts";
 
 /**
  * 全仓唯一错误码枚举（FOMA-32 平台层 + FOMA-30 桌面端 + FOMA-33 前端 / BFF 并集，单一来源）。
@@ -60,6 +66,8 @@ export const ERROR_CODES = [
   "IPC_UNAVAILABLE",
   // FOMA-31 模块 2 切分（`errors/chunk.ts`）
   ...CHUNK_ERROR_CODES,
+  // FOMA-34 模块 4 评测（`errors/evaluation.ts`）
+  ...EVALUATION_ERROR_CODES,
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -111,6 +119,7 @@ export const ERROR_CODE_HTTP_STATUS = {
   EXPORT_UNAVAILABLE: 503,
   IPC_UNAVAILABLE: 503,
   ...CHUNK_ERROR_CODE_HTTP_STATUS,
+  ...EVALUATION_ERROR_CODE_HTTP_STATUS,
 } as const satisfies Record<ErrorCode, number>;
 
 /** 错误码默认对外文案（不含任何上游原始错误或敏感内容）。 */
@@ -155,6 +164,7 @@ export const ERROR_CODE_DEFAULT_MESSAGES = {
   EXPORT_UNAVAILABLE: "导出能力不可用",
   IPC_UNAVAILABLE: "本地桌面服务不可用",
   ...CHUNK_ERROR_CODE_DEFAULT_MESSAGES,
+  ...EVALUATION_ERROR_CODE_DEFAULT_MESSAGES,
 } as const satisfies Record<ErrorCode, string>;
 
 /** 错误码默认是否可重试（由过滤器填充 `AppError.retryable`）。 */
@@ -199,6 +209,7 @@ export const ERROR_CODE_RETRYABLE = {
   EXPORT_UNAVAILABLE: false,
   IPC_UNAVAILABLE: false,
   ...CHUNK_ERROR_CODE_RETRYABLE,
+  ...EVALUATION_ERROR_CODE_RETRYABLE,
 } as const satisfies Record<ErrorCode, boolean>;
 
 export function httpStatusForErrorCode(code: ErrorCode): number {

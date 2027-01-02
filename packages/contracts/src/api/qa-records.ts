@@ -39,6 +39,23 @@ const nonBlankStringSchema = z
   .min(1)
   .refine((value) => value.trim().length > 0, { message: "不能为空白" });
 
+function addEvaluationItemIdIssues(
+  value: { source: "online" | "replay"; batchId: string | null; evaluationItemId?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  const evaluationItemId = value.evaluationItemId;
+  if (evaluationItemId === undefined || evaluationItemId === null) {
+    return;
+  }
+  if (value.source !== "replay" || value.batchId === null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["evaluationItemId"],
+      message: "evaluationItemId 仅允许在 source=replay 且 batchId 非空时出现",
+    });
+  }
+}
+
 const qaRecordRowFields = {
   workspaceId: z.string().uuid(),
   handoutVersionId: z.string().uuid(),
@@ -48,6 +65,8 @@ const qaRecordRowFields = {
   question: nonBlankStringSchema,
   source: qaRecordSourceSchema,
   batchId: z.string().uuid().nullable(),
+  /** 评测题项 id（仅  且  非空时允许；在线记录恒为 null / 省略）。 */
+  evaluationItemId: z.string().uuid().nullable().optional(),
   retrievalResult: z.array(qaRetrievalResultItemSchema),
   outcome: outcomeSchema,
   answer: z.string().nullable(),
@@ -64,6 +83,7 @@ export const qaRecordCreateSchema = z
     addGenerationCountIssues(value, ctx);
     addAnswerCitationIssues(value, ctx);
     addDuplicateCitationIdIssues(value.citations, ctx);
+    addEvaluationItemIdIssues(value, ctx);
   });
 
 /**
@@ -81,6 +101,7 @@ export const qaRecordRowSchema = z
     addGenerationCountIssues(value, ctx);
     addAnswerCitationIssues(value, ctx);
     addDuplicateCitationIdIssues(value.citations, ctx);
+    addEvaluationItemIdIssues(value, ctx);
   });
 
 export const schemaCheckIssueSchema = z
@@ -124,7 +145,7 @@ const validationRecordFields = {
   droppedItems: z.array(qaDroppedSummaryItemSchema),
 };
 
-function addValidationRecordIssues(
+export function addValidationRecordIssues(
   value: z.infer<z.ZodObject<typeof validationRecordFields>>,
   ctx: z.RefinementCtx,
 ): void {

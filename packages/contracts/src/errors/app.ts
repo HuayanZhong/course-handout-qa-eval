@@ -11,7 +11,26 @@ export const missingPrerequisiteSchema = z.object({
 
 export type MissingPrerequisite = z.infer<typeof missingPrerequisiteSchema>;
 
-/** 错误分类明细：仅分类码 / 字段路径 / 缺失清单，不含值、正文或绝对路径。 */
+/**
+ * 错误明细中的逐项问题（REQ-M4-001 F-21 / F-02；CSV / JSON 导入与金标锚点校验共用一份）。
+ *
+ * strict：仅允许 `row?` / `itemId?` / `ordinal?` / `path?` / `reasonCode`，**不得**回显题面 /
+ * 原文 / 值 / 绝对路径。`row` 为 CSV 物理行号（1 起始，可选）；`ordinal` 为锚点 / 条目序号
+ * （1 起始，可选）；`itemId` 为业务题项号；`path` 为字段路径；`reasonCode` 为分类码（必填）。
+ */
+export const errorIssueSchema = z
+  .object({
+    row: z.number().int().min(1).optional(),
+    itemId: z.string().min(1).optional(),
+    ordinal: z.number().int().min(1).optional(),
+    path: z.string().min(1).optional(),
+    reasonCode: z.string().min(1),
+  })
+  .strict();
+
+export type ErrorIssue = z.infer<typeof errorIssueSchema>;
+
+/** 错误分类明细：仅分类码 / 字段路径 / 缺失清单 / 问题清单，不含值、正文或绝对路径。 */
 export const appErrorDetailSchema = z
   .object({
     /** 导入 / 解析细分分类（如 `UNSUPPORTED_FORMAT` / `SCANNED_PDF_NO_TEXT`）。 */
@@ -22,6 +41,8 @@ export const appErrorDetailSchema = z
     field: z.string().min(1).optional(),
     /** 批次创建前校验缺失清单。 */
     missing: z.array(missingPrerequisiteSchema).optional(),
+    /** 逐项问题清单（金标锚点不可映射 / 导入行校验等；strict 仅定位与分类码）。 */
+    issues: z.array(errorIssueSchema).optional(),
   })
   .strict();
 
