@@ -71,6 +71,8 @@ export interface QueryRewriteProvider {
 }
 
 export interface ModelRuntimeConfig {
+  /** `mock` 装配确定性 mock provider、零真实出网；`real` 装配 LangChain / HTTP provider。 */
+  mode: "mock" | "real";
   /** 生成 / 查询改写（OpenCode Go OpenAI 兼容端点；chat 请求必须携带会话与自定义 UA 头）。 */
   chat: {
     apiKey: string | null;

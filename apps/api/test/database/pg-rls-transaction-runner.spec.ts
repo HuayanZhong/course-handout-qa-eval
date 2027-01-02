@@ -155,16 +155,15 @@ describe("PgRlsTransactionRunner claims scoping", () => {
 });
 
 describe("createDefaultPgPoolFactory", () => {
-  it("throws when DATABASE_URL is not configured", () => {
-    const previous = process.env.DATABASE_URL;
-    delete process.env.DATABASE_URL;
-    try {
-      const factory = createDefaultPgPoolFactory();
-      expect(() => factory()).toThrow("DATABASE_URL is not configured");
-    } finally {
-      if (previous !== undefined) {
-        process.env.DATABASE_URL = previous;
-      }
-    }
+  it("throws lazily when no connection string is injected (does not read process.env)", () => {
+    const factory = createDefaultPgPoolFactory();
+    expect(() => factory()).toThrow("DATABASE_URL is not configured");
+    const nullFactory = createDefaultPgPoolFactory(null);
+    expect(() => nullFactory()).toThrow("DATABASE_URL is not configured");
+  });
+
+  it("does not create a pool until the factory is called", () => {
+    const factory = createDefaultPgPoolFactory("postgresql://user:pass@127.0.0.1:5432/postgres");
+    expect(typeof factory).toBe("function");
   });
 });

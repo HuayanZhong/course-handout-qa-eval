@@ -1,0 +1,563 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  FORBIDDEN_SYNC_FIELDS,
+  FORBIDDEN_SYNC_OBJECT_TYPES,
+  P0_SUPPORTED_SYNC_OBJECT_TYPES,
+  SYNC_MAX_CHUNKS_PER_BATCH,
+  SYNC_MAX_OBJECT_JSON_BYTES,
+  SYNC_MAX_OBJECT_TEXT_CHARS,
+  SYNC_MAX_OBJECTS_PER_BATCH,
+  SYNC_MAX_REQUEST_BYTES,
+  SYNC_RECORDS_DEFAULT_LIMIT,
+  SYNC_RECORDS_MAX_LIMIT,
+  SYNC_REASON_CODES,
+  SYNC_STATE_TRANSITIONS,
+  SYNC_STATES,
+  UPLOAD_DISCLOSURE,
+  canTransitionSyncState,
+  canonicalSyncJson,
+  computeSyncPayloadHash,
+  findForbiddenSyncFieldPath,
+  isForbiddenSyncFieldName,
+  isForbiddenSyncObjectType,
+  isP0SupportedSyncObjectType,
+  normalizeSyncFieldName,
+  syncBatchReceiptSchema,
+  syncBatchRequestSchema,
+  syncObjectSchema,
+  syncObjectTypeSchema,
+  syncReasonCodeSchema,
+  syncRecordSchema,
+  syncRecordsQuerySchema,
+  syncLifecycleStateSchema,
+  syncStatusViewSchema,
+  syncSha256Hex,
+  uploadDisclosureSchema,
+  utf8ByteLength,
+} from "../../src/index";
+import { makeBinding, makeChunk } from "../chunk/fixtures";
+import { makeSequence, makeTree } from "../structure/fixtures";
+
+const IDS = {
+  handoutId: "44444444-4444-4444-8444-444444444444",
+  courseId: "55555555-5555-4555-8555-555555555555",
+  handoutVersionId: "33333333-3333-4333-8333-333333333333",
+  configSnapshotId: "66666666-6666-4666-8666-666666666666",
+  requestId: "77777777-7777-4777-8777-777777777777",
+  userId: "88888888-8888-4888-8888-888888888888",
+  workspaceId: "22222222-2222-4222-8222-222222222222",
+  qaRecordId: "99999999-9999-4999-8999-999999999999",
+};
+
+const CITATION = {
+  claimId: "claim-1",
+  claimText: "RRF 融合按名次求和",
+  citationId: "chunk-001",
+  quotedText: "RRF 融合公式为 Σ 1/(k + rank)",
+  citedPage: 3,
+  rationale: "片段给出融合公式",
+  handoutVersionId: IDS.handoutVersionId,
+  headingPath: ["第一章"],
+  pageRange: { start: 3, end: 3 },
+  chunkCharRange: { start: 0, end: 20 },
+};
+
+function handoutMetadataPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    handoutId: IDS.handoutId,
+    courseId: IDS.courseId,
+    title: "数据结构第一章讲义",
+    version: "1",
+    generatedAt: "2027-01-02T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function structureTreePayload() {
+  return {
+    structureTree: makeTree(),
+    structureContentHash: "a".repeat(64),
+    structureVersion: 1,
+  };
+}
+
+function chunksPayload() {
+  return {
+    chunks: [makeChunk()],
+    chunkingBinding: makeBinding(),
+  };
+}
+
+function qaRecordPayload() {
+  return {
+    workspaceId: IDS.workspaceId,
+    handoutVersionId: IDS.handoutVersionId,
+    configSnapshotId: IDS.configSnapshotId,
+    requestId: IDS.requestId,
+    userId: IDS.userId,
+    question: "RRF 是什么？",
+    source: "online",
+    batchId: null,
+    retrievalResult: [{ chunkId: "chunk-001", rank: 1, score: 0.92, channels: ["vector", "fts"] }],
+    outcome: "answered",
+    answer: "RRF 融合按两路名次求和。",
+    citations: [CITATION],
+    regeneratedCount: 0,
+    generationCallCount: 1,
+  };
+}
+
+function validationRecordPayload() {
+  return {
+    workspaceId: IDS.workspaceId,
+    qaRecordId: IDS.qaRecordId,
+    outcome: "answered",
+    regeneratedCount: 0,
+    generationCallCount: 1,
+    schemaChecks: [{ attempt: 1, schemaOk: true, issues: [] }],
+    citationChecks: [
+      {
+        attempt: 1,
+        index: 0,
+        citationId: "chunk-001",
+        claimText: "RRF 融合按名次求和",
+        citationIdInRetrieval: true,
+        quotedTextLocated: true,
+        citedPage: 3,
+        pageMatches: true,
+        failureReasons: [],
+        kept: true,
+      },
+    ],
+    droppedItems: [],
+  };
+}
+
+function makeBatch(objects: unknown[], extra: Record<string, unknown> = {}) {
+  return {
+    schemaVersion: "1",
+    clientBatchKey: "batch-001",
+    handoutVersionId: IDS.handoutVersionId,
+    objects,
+    ...extra,
+  };
+}
+
+function issueMessages(input: unknown): string[] {
+  const result = syncBatchRequestSchema.safeParse(input);
+  expect(result.success).toBe(false);
+  return result.success ? [] : result.error.issues.map((issue) => issue.message);
+}
+
+describe("sync object types and P0 handler scope", () => {
+  it("excludes index_task_meta and sync_record from client object types", () => {
+    expect(syncObjectTypeSchema.options).not.toContain("index_task_meta");
+    expect(syncObjectTypeSchema.options).not.toContain("sync_record");
+    expect(FORBIDDEN_SYNC_OBJECT_TYPES).toEqual(["index_task_meta", "sync_record"]);
+    expect(isForbiddenSyncObjectType("index_task_meta")).toBe(true);
+    expect(isForbiddenSyncObjectType("sync_record")).toBe(true);
+    expect(isForbiddenSyncObjectType("chunks")).toBe(false);
+  });
+
+  it("keeps contract types for module 4/5/6 but marks only the six P0 handlers supported", () => {
+    for (const type of [
+      "dataset_version",
+      "dataset_item",
+      "gold_evidence",
+      "annotation_record",
+      "arbitration_record",
+      "config_snapshot",
+      "eval_batch",
+      "eval_result",
+      "eval_validation_record",
+    ]) {
+      expect(syncObjectTypeSchema.options).toContain(type);
+      expect(isP0SupportedSyncObjectType(type)).toBe(false);
+    }
+    expect([...P0_SUPPORTED_SYNC_OBJECT_TYPES]).toEqual([
+      "handout_metadata",
+      "structure_tree",
+      "normalized_paragraphs",
+      "chunks",
+      "qa_record",
+      "validation_record",
+    ]);
+    for (const type of P0_SUPPORTED_SYNC_OBJECT_TYPES) {
+      expect(isP0SupportedSyncObjectType(type)).toBe(true);
+    }
+  });
+});
+
+describe("sync payload schemas", () => {
+  it("accepts every P0 payload object", () => {
+    const objects = [
+      { objectType: "handout_metadata", payload: handoutMetadataPayload() },
+      { objectType: "structure_tree", payload: structureTreePayload() },
+      {
+        objectType: "normalized_paragraphs",
+        payload: { normalizedParagraphSequence: makeSequence() },
+      },
+      { objectType: "chunks", payload: chunksPayload() },
+      { objectType: "qa_record", payload: qaRecordPayload() },
+      { objectType: "validation_record", payload: validationRecordPayload() },
+    ];
+    for (const object of objects) {
+      expect(syncObjectSchema.parse(object)).toMatchObject({ objectType: object.objectType });
+    }
+    expect(syncBatchRequestSchema.parse(makeBatch(objects)).objects).toHaveLength(6);
+  });
+
+  it("accepts future object types with opaque payloads but rejects forbidden keys recursively", () => {
+    expect(
+      syncObjectSchema.parse({
+        objectType: "eval_batch",
+        payload: { batchId: "b-1", status: "queued" },
+      }).objectType,
+    ).toBe("eval_batch");
+
+    const messages = issueMessages(
+      makeBatch([
+        {
+          objectType: "dataset_version",
+          payload: { versionId: "v-1", ACCESS_TOKEN: "never" },
+        },
+      ]),
+    );
+    expect(messages.some((message) => message.startsWith(SYNC_REASON_CODES.FORBIDDEN_FIELD))).toBe(
+      true,
+    );
+  });
+
+  it("rejects unknown and forbidden fields on strict P0 payloads", () => {
+    expect(
+      syncObjectSchema.safeParse({
+        objectType: "handout_metadata",
+        payload: { ...handoutMetadataPayload(), rawFile: "base64..." },
+      }).success,
+    ).toBe(false);
+
+    const chunkWithEmbedding = { ...makeChunk(), embedding: [0.1, 0.2] };
+    expect(
+      syncObjectSchema.safeParse({
+        objectType: "chunks",
+        payload: { chunks: [chunkWithEmbedding], chunkingBinding: makeBinding() },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects index_task_meta and sync_record object types", () => {
+    for (const objectType of ["index_task_meta", "sync_record"]) {
+      expect(
+        syncBatchRequestSchema.safeParse(
+          makeBatch([{ objectType, payload: { reason: "initial" } }]),
+        ).success,
+      ).toBe(false);
+    }
+  });
+
+  it("validates chunks consistency (handoutVersionId, unique chunkId)", () => {
+    const mismatched = {
+      chunks: [{ ...makeChunk(), handoutVersionId: "other-version" }],
+      chunkingBinding: makeBinding(),
+    };
+    expect(syncObjectSchema.safeParse({ objectType: "chunks", payload: mismatched }).success).toBe(
+      false,
+    );
+
+    const duplicate = {
+      chunks: [makeChunk(), makeChunk()],
+      chunkingBinding: makeBinding(),
+    };
+    expect(syncObjectSchema.safeParse({ objectType: "chunks", payload: duplicate }).success).toBe(
+      false,
+    );
+  });
+
+  it("validates structure tree version consistency", () => {
+    expect(
+      syncObjectSchema.safeParse({
+        objectType: "structure_tree",
+        payload: { ...structureTreePayload(), structureVersion: 2 },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("forbidden field denylist and normalization", () => {
+  it("normalizes case, underscores and hyphens", () => {
+    expect(normalizeSyncFieldName("Raw-File")).toBe("rawfile");
+    expect(normalizeSyncFieldName("access_Token")).toBe("accesstoken");
+    expect(isForbiddenSyncFieldName("API_KEY")).toBe(true);
+    expect(isForbiddenSyncFieldName("API-Key")).toBe(true);
+    expect(isForbiddenSyncFieldName("title")).toBe(false);
+    expect(FORBIDDEN_SYNC_FIELDS).toContain("rawFile");
+  });
+
+  it("finds first forbidden path recursively", () => {
+    expect(
+      findForbiddenSyncFieldPath({ payload: { nested: [{ good: "ok", refresh_token: "x" }] } }),
+    ).toBe("payload.nested.0.refresh_token");
+    expect(findForbiddenSyncFieldPath({ payload: { title: "ok" } })).toBeNull();
+  });
+});
+
+describe("batch request limits", () => {
+  it("freezes the limit constants", () => {
+    expect(SYNC_MAX_OBJECTS_PER_BATCH).toBe(500);
+    expect(SYNC_MAX_CHUNKS_PER_BATCH).toBe(2000);
+    expect(SYNC_MAX_OBJECT_TEXT_CHARS).toBe(200_000);
+    expect(SYNC_MAX_OBJECT_JSON_BYTES).toBe(1024 * 1024);
+    expect(SYNC_MAX_REQUEST_BYTES).toBe(16 * 1024 * 1024);
+    expect(SYNC_RECORDS_DEFAULT_LIMIT).toBe(20);
+    expect(SYNC_RECORDS_MAX_LIMIT).toBe(100);
+  });
+
+  it("rejects empty objects and more than SYNC_MAX_OBJECTS_PER_BATCH objects", () => {
+    expect(syncBatchRequestSchema.safeParse(makeBatch([])).success).toBe(false);
+    const tooMany = Array.from({ length: SYNC_MAX_OBJECTS_PER_BATCH + 1 }, () => ({
+      objectType: "handout_metadata",
+      payload: handoutMetadataPayload(),
+    }));
+    const messages = issueMessages(makeBatch(tooMany));
+    expect(
+      messages.some((message) =>
+        message.startsWith(`${SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED}: objects`),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects single-object text over SYNC_MAX_OBJECT_TEXT_CHARS", () => {
+    const messages = issueMessages(
+      makeBatch([
+        {
+          objectType: "dataset_version",
+          payload: { note: "字".repeat(SYNC_MAX_OBJECT_TEXT_CHARS + 1) },
+        },
+      ]),
+    );
+    expect(
+      messages.some((message) => message.startsWith(SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED)),
+    ).toBe(true);
+  });
+
+  it("rejects single-object JSON over SYNC_MAX_OBJECT_JSON_BYTES", () => {
+    const messages = issueMessages(
+      makeBatch([
+        {
+          objectType: "dataset_version",
+          payload: { blob: "a".repeat(SYNC_MAX_OBJECT_JSON_BYTES + 1) },
+        },
+      ]),
+    );
+    expect(
+      messages.some((message) => message.includes(SYNC_MAX_OBJECT_JSON_BYTES.toString())),
+    ).toBe(true);
+  });
+
+  it("rejects more than SYNC_MAX_CHUNKS_PER_BATCH chunks across the batch", () => {
+    const chunks = Array.from({ length: SYNC_MAX_CHUNKS_PER_BATCH + 1 }, (_, index) => ({
+      ...makeChunk(),
+      chunkId: `chk_${(index + 1).toString(16).padStart(16, "0")}`,
+      orderIndex: index + 1,
+    }));
+    const messages = issueMessages(
+      makeBatch([{ objectType: "chunks", payload: { chunks, chunkingBinding: makeBinding() } }]),
+    );
+    expect(messages.some((message) => message.includes("chunks exceed"))).toBe(true);
+  });
+
+  it("accepts reasonHint only as a hint and rejects unknown batch fields", () => {
+    const parsed = syncBatchRequestSchema.parse(
+      makeBatch([{ objectType: "handout_metadata", payload: handoutMetadataPayload() }], {
+        reasonHint: "resync",
+        displayMeta: { clientAppVersion: "0.1.0", syncStartedAt: "2027-01-02T00:00:00.000Z" },
+      }),
+    );
+    expect(parsed.reasonHint).toBe("resync");
+    expect(
+      syncBatchRequestSchema.safeParse(
+        makeBatch([{ objectType: "handout_metadata", payload: handoutMetadataPayload() }], {
+          indexTaskMeta: { reason: "initial" },
+        }),
+      ).success,
+    ).toBe(false);
+  });
+});
+
+describe("payload hash and canonical JSON", () => {
+  it("computes SHA-256 over canonical JSON excluding clientBatchKey and displayMeta", () => {
+    const objects = [
+      {
+        objectType: "handout_metadata",
+        payload: handoutMetadataPayload({
+          courseId: undefined,
+          version: undefined,
+          generatedAt: undefined,
+        }),
+      },
+    ];
+    const hashA = computeSyncPayloadHash({
+      schemaVersion: "1",
+      handoutVersionId: IDS.handoutVersionId,
+      objects: objects as never,
+    });
+    expect(hashA).toBe("af560fd2ee5a3e111d6b2d1f04a812829af7d4bf102a2b216d783024a3ef62c6");
+
+    const batch = syncBatchRequestSchema.parse(
+      makeBatch(
+        [
+          {
+            objectType: "handout_metadata",
+            payload: { handoutId: IDS.handoutId, title: "数据结构第一章讲义" },
+          },
+        ],
+        { displayMeta: { clientAppVersion: "0.1.0" } },
+      ),
+    );
+    expect(
+      computeSyncPayloadHash({
+        schemaVersion: batch.schemaVersion,
+        handoutVersionId: batch.handoutVersionId,
+        reasonHint: batch.reasonHint,
+        objects: batch.objects,
+      }),
+    ).toBe(hashA);
+
+    const withReason = computeSyncPayloadHash({
+      schemaVersion: "1",
+      handoutVersionId: IDS.handoutVersionId,
+      reasonHint: "reindex",
+      objects: batch.objects,
+    });
+    expect(withReason).not.toBe(hashA);
+  });
+
+  it("canonicalizes keys by Unicode code point order and hashes UTF-8", () => {
+    expect(canonicalSyncJson({ b: 1, a: 2 })).toBe('{"a":2,"b":1}');
+    expect(canonicalSyncJson({ list: [3, 1, 2], skip: undefined })).toBe('{"list":[3,1,2]}');
+    // U+FFFD (65533) < U+1F600 (128512) by code point; UTF-16 order would flip these.
+    expect(canonicalSyncJson({ "😀": 1, "�": 2 })).toBe('{"�":2,"😀":1}');
+    expect(syncSha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+    expect(utf8ByteLength("汉字")).toBe(6);
+  });
+});
+
+describe("sync reason codes, state machine, receipts and records", () => {
+  it("freezes SYNC_REASON_CODES values", () => {
+    expect(Object.isFrozen(SYNC_REASON_CODES)).toBe(true);
+    expect(Object.values(SYNC_REASON_CODES).toSorted()).toEqual(
+      [
+        "ANNOTATION_SEPARATION_VIOLATION",
+        "BFF_CLIENT_HEADER_MISSING",
+        "BFF_ORIGIN_REJECTED",
+        "DISCLOSURE_NOT_ACKNOWLEDGED",
+        "FORBIDDEN_FIELD",
+        "IDEMPOTENCY_KEY_REUSED",
+        "SYNC_DISABLED_LOCAL",
+        "SYNC_DISABLED_SERVER",
+        "SYNC_IN_PROGRESS",
+        "SYNC_LIMIT_EXCEEDED",
+        "UNSUPPORTED_OBJECT_TYPE",
+      ].toSorted(),
+    );
+    expect(syncReasonCodeSchema.parse("IDEMPOTENCY_KEY_REUSED")).toBe("IDEMPOTENCY_KEY_REUSED");
+  });
+
+  it("defines the sync state machine and transitions", () => {
+    expect(syncLifecycleStateSchema.options).toEqual([...SYNC_STATES]);
+    expect(Object.isFrozen(SYNC_STATE_TRANSITIONS)).toBe(true);
+    expect(SYNC_STATE_TRANSITIONS.not_synced).toEqual(["pending"]);
+    expect(canTransitionSyncState("pending", "syncing")).toBe(true);
+    expect(canTransitionSyncState("syncing", "synced")).toBe(true);
+    expect(canTransitionSyncState("syncing", "failed")).toBe(true);
+    expect(canTransitionSyncState("synced", "pending")).toBe(true);
+    expect(canTransitionSyncState("synced", "stale")).toBe(true);
+    expect(canTransitionSyncState("failed", "stale")).toBe(true);
+    expect(canTransitionSyncState("synced", "failed")).toBe(false);
+    expect(canTransitionSyncState("not_synced", "synced")).toBe(false);
+    expect(canTransitionSyncState("stale", "synced")).toBe(false);
+  });
+
+  it("receipt has no status field (success-only) and rejects one", () => {
+    const receipt = {
+      syncRecordId: IDS.requestId,
+      clientBatchKey: "batch-001",
+      replayed: false,
+      objectCounts: { handout_metadata: 1, chunks: 2 },
+      pendingIndexCount: 2,
+      indexTaskEnqueued: true,
+      createdAt: "2027-01-02T00:00:00.000Z",
+    };
+    expect(syncBatchReceiptSchema.parse(receipt)).toEqual(receipt);
+    expect(syncBatchReceiptSchema.safeParse({ ...receipt, status: "succeeded" }).success).toBe(
+      false,
+    );
+    expect(
+      syncBatchReceiptSchema.safeParse({ ...receipt, objectCounts: { unknown_type: 1 } }).success,
+    ).toBe(false);
+  });
+
+  it("validates sync record projection, query defaults and status view", () => {
+    const record = {
+      id: IDS.requestId,
+      clientBatchKey: "batch-001",
+      handoutVersionId: IDS.handoutVersionId,
+      objectType: "chunks",
+      objectId: null,
+      action: "sync_batch",
+      status: "failed",
+      errorCode: "VALIDATION_ERROR",
+      objectCounts: { chunks: 1 },
+      durationMs: 12,
+      createdAt: "2027-01-02T00:00:00.000Z",
+    };
+    expect(syncRecordSchema.parse(record)).toEqual(record);
+    expect(syncRecordSchema.safeParse({ ...record, status: "pending" }).success).toBe(false);
+    expect(syncRecordSchema.safeParse({ ...record, errorCode: "NOT_A_CODE" }).success).toBe(false);
+
+    expect(syncRecordsQuerySchema.parse({})).toEqual({ limit: 20 });
+    expect(syncRecordsQuerySchema.safeParse({ limit: 101 }).success).toBe(false);
+    expect(syncRecordsQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(
+      syncRecordsQuerySchema.parse({ limit: 20, handoutVersionId: IDS.handoutVersionId }),
+    ).toEqual({
+      limit: 20,
+      handoutVersionId: IDS.handoutVersionId,
+    });
+
+    const view = {
+      handoutVersionId: IDS.handoutVersionId,
+      syncState: "synced",
+      pendingObjectCount: 0,
+      pendingIndexCount: 3,
+      lastSyncedAt: "2027-01-02T00:00:00.000Z",
+      indexState: "pendingIndex",
+      embeddingModelVersion: "qwen3-embedding-8b",
+      tokenizerVersion: "handout-fts-v1",
+      lastErrorCode: null,
+    };
+    expect(syncStatusViewSchema.parse(view)).toEqual(view);
+    expect(syncStatusViewSchema.safeParse({ ...view, syncState: "unknown" }).success).toBe(false);
+  });
+
+  it("exports a valid versioned upload disclosure covering all Q-11 object types", () => {
+    expect(UPLOAD_DISCLOSURE.version).toBe("1");
+    expect(uploadDisclosureSchema.parse(UPLOAD_DISCLOSURE)).toEqual(UPLOAD_DISCLOSURE);
+    expect(UPLOAD_DISCLOSURE.upload).toEqual([...syncObjectTypeSchema.options]);
+    expect(UPLOAD_DISCLOSURE.doNotUpload).toEqual(
+      expect.arrayContaining([
+        "原始讲义文件本体",
+        "原始版面 / 坐标",
+        "解析临时文件",
+        "客户端向量",
+        "密钥",
+      ]),
+    );
+    expect(uploadDisclosureSchema.safeParse({ ...UPLOAD_DISCLOSURE, version: "2" }).success).toBe(
+      false,
+    );
+  });
+});

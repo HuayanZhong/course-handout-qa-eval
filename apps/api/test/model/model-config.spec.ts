@@ -11,7 +11,7 @@ import {
   DEFAULT_MODEL_BASE_URL,
   MODEL_USER_AGENT,
   buildModelHeaders,
-  loadModelRuntimeConfig,
+  loadModelConfig,
 } from "../../src/model/model-config";
 import type { ModelRuntimeConfig } from "../../src/model/provider.types";
 
@@ -22,7 +22,8 @@ describe("model runtime config (OpenCode Go convention)", () => {
     expect(DEFAULT_MODEL_BASE_URL).toBe("https://opencode.ai/inference/go/openai/v1");
     expect(EMBEDDING_DIMENSION).toBe(1024);
 
-    const config = loadModelRuntimeConfig({});
+    const config = loadModelConfig({});
+    expect(config.mode).toBe("mock");
     expect(config.chat.apiKey).toBeNull();
     expect(config.chat.baseURL).toBe(DEFAULT_MODEL_BASE_URL);
     expect(config.embedding.apiKey).toBeNull();
@@ -34,7 +35,7 @@ describe("model runtime config (OpenCode Go convention)", () => {
   });
 
   it("reads env overrides (OPENCODE_GO_* shared by generation and embedding)", () => {
-    const config = loadModelRuntimeConfig({
+    const config = loadModelConfig({
       OPENCODE_GO_API_KEY: "test-key",
       OPENCODE_GO_BASE_URL: "https://opencode.example.test/v1",
       OPENCODE_SESSION_ID: "session-42",

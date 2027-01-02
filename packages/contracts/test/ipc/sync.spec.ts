@@ -12,7 +12,11 @@ describe("sync IPC contracts", () => {
   it("uses namespaced channel names", () => {
     expect(SYNC_IPC_CHANNELS).toEqual({
       getState: "sync:getState",
+      getUploadDisclosure: "sync:getUploadDisclosure",
       setEnabled: "sync:setEnabled",
+      trigger: "sync:trigger",
+      getPendingSummary: "sync:getPendingSummary",
+      progress: "sync:progress",
       getVersionStatus: "sync:getVersionStatus",
     });
   });
