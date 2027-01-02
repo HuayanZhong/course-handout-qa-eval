@@ -48,7 +48,7 @@ describe("status-copy 状态文案唯一映射（§3.5.4）", () => {
       syncing: { label: "同步中" },
       synced: { label: "已同步" },
       failed: { label: "同步失败" },
-      stale: { label: "已过期" },
+      stale: { label: "同步已过期" },
     });
     expect(Object.keys(SYNC_STATE_COPY)).toHaveLength(6);
     // 旧值 / 未知输入不进映射，统一回退「未知状态」

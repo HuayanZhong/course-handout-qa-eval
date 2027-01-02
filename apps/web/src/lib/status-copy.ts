@@ -92,7 +92,7 @@ export const SYNC_STATE_COPY: Record<SyncState, StatusCopy> = {
   syncing: { label: "同步中", tone: "info", icon: LoaderCircle },
   synced: { label: "已同步", tone: "success", icon: CircleCheck },
   failed: { label: "同步失败", tone: "danger", icon: CircleX },
-  stale: { label: "已过期", tone: "warning", icon: TriangleAlert },
+  stale: { label: "同步已过期", tone: "warning", icon: TriangleAlert },
 };
 
 /**
