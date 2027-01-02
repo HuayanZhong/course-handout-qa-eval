@@ -58,9 +58,9 @@ const WHITESPACE_CODE_POINT_SET: ReadonlySet<number> = new Set(WHITESPACE_CODE_P
 /**
  * 契约层 `superRefine` 用可见字符计数（与 deterministic `text/visible-chars.ts` 共用同一
  * `WHITESPACE_CODE_POINTS` 表；码点长度用 `validationCodePointLength`；算法唯一实现仍在
- * deterministic，本函数不对外导出）。
+ * deterministic；供本包内固定长度 / 评测片段契约复用）。
  */
-function countVisibleCharsForContract(text: string): number {
+export function countVisibleCharsForContract(text: string): number {
   let count = 0;
   for (let index = 0; index < text.length;) {
     const codePoint = text.codePointAt(index);
@@ -73,10 +73,14 @@ function countVisibleCharsForContract(text: string): number {
   return count;
 }
 
-/** 片段页子区间连续覆盖 `[0, codePointLength(text))`、页号非降、首尾与 pageStart/pageEnd 一致。 */
-function refineChunkPageSpans(
+/**
+ * 片段页子区间连续覆盖、页号非降、首尾与 pageStart/pageEnd 一致；
+ * `expected.charEnd === null` 时跳过末页 charEnd 校验（由调用方按片段文本长度校验）。
+ * 供模块 2 Chunk、固定长度片段与评测片段契约共用。
+ */
+export function refineChunkPageSpans(
   spans: readonly PageSpan[],
-  expected: { charEnd: number; pageStart: number; pageEnd: number },
+  expected: { charEnd: number | null; pageStart: number; pageEnd: number },
   report: (path: (string | number)[], message: string) => void,
 ): void {
   if (expected.pageStart > expected.pageEnd) {
@@ -109,7 +113,7 @@ function refineChunkPageSpans(
   }
   const last = spans[spans.length - 1];
   if (last !== undefined) {
-    if (last.charEnd !== expected.charEnd) {
+    if (expected.charEnd !== null && last.charEnd !== expected.charEnd) {
       report(
         ["pageSpans", spans.length - 1, "charEnd"],
         "last pageSpan charEnd must equal the code point length of chunk text",
