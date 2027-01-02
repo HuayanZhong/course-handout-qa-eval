@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizedParagraphSchema, normalizedParagraphSequenceSchema } from "../../src/index";
+import {
+  normalizedParagraphSchema,
+  normalizedParagraphSequenceSchema,
+  type NormalizedParagraph,
+} from "../../src/index";
 import { HANDOUT_VERSION_ID, makeParagraph, makeSequence } from "./fixtures";
 
 describe("normalizedParagraphSchema", () => {
@@ -190,6 +194,43 @@ describe("normalizedParagraphSequenceSchema", () => {
     expect(
       normalizedParagraphSequenceSchema.safeParse(makeSequence({ totalPages: 1 })).success,
     ).toBe(false);
+  });
+
+  it("accepts a large multi-paragraph sequence (linear code-point slicing regression)", () => {
+    const texts: string[] = [];
+    const paragraphs: NormalizedParagraph[] = [];
+    let charStart = 0;
+    for (let index = 0; index < 500; index += 1) {
+      const nodeId = `node-paragraph-${String(index + 1).padStart(4, "0")}`;
+      const text = `段${index % 10}😀${"讲义正文内容".repeat(6)}`;
+      const charEnd = charStart + Array.from(text).length;
+      paragraphs.push({
+        paragraphId: nodeId,
+        nodeId,
+        order: index,
+        text,
+        pageStart: 1,
+        pageEnd: 1,
+        pageSegments: [{ page: 1, charStart, charEnd }],
+        charStart,
+        charEnd,
+        pathNodeIds: [nodeId],
+      });
+      texts.push(text);
+      charStart = charEnd + 1;
+    }
+    const normalizedBodyText = texts.join("\n");
+    const parsed = normalizedParagraphSequenceSchema.parse({
+      schemaVersion: 1,
+      handoutVersionId: HANDOUT_VERSION_ID,
+      structureVersion: 1,
+      totalPages: 1,
+      pageIndexKind: "pdf_physical",
+      normalizedBodyText,
+      paragraphs,
+    });
+    expect(parsed.paragraphs).toHaveLength(500);
+    expect(parsed.paragraphs[499]?.charEnd).toBe(Array.from(normalizedBodyText).length);
   });
 
   it("rejects a last paragraph that does not end at the body length", () => {

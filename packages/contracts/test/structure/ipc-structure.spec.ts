@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ALL_IPC_CHANNEL_NAMES, HANDOUT_IPC_CHANNELS, IPC_CHANNELS } from "../../src/ipc/index";
+import {
+  ALL_IPC_CHANNEL_NAMES,
+  CHUNK_IPC_CHANNELS,
+  HANDOUT_IPC_CHANNELS,
+  IPC_CHANNELS,
+} from "../../src/ipc/index";
 import {
   changeLevelInputSchema,
   collectInvalidFieldPaths,
@@ -33,7 +38,11 @@ describe("IPC channel registry", () => {
     expect(HANDOUT_IPC_CHANNELS.getTree).toBe("structure:getTree");
     expect(new Set(ALL_IPC_CHANNEL_NAMES).size).toBe(ALL_IPC_CHANNEL_NAMES.length);
     expect(ALL_IPC_CHANNEL_NAMES).toContain("app:info");
-    expect(ALL_IPC_CHANNEL_NAMES).toHaveLength(1 + Object.keys(HANDOUT_IPC_CHANNELS).length);
+    expect(CHUNK_IPC_CHANNELS.start).toBe("chunk:start");
+    expect(ALL_IPC_CHANNEL_NAMES).toContain("chunk:progress");
+    expect(ALL_IPC_CHANNEL_NAMES).toHaveLength(
+      1 + Object.keys(HANDOUT_IPC_CHANNELS).length + Object.keys(CHUNK_IPC_CHANNELS).length,
+    );
   });
 });
 

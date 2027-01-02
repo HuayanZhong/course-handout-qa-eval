@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+/**
+ * 切分错误码 / 原因码（FOMA-31 计划 v2 §3.3）。
+ *
+ * 复用统一 `HandoutError` 信封（见 `./handout.ts`），不另起独立 `ChunkingError`；
+ * 取消不是错误（不设 `CHUNK_CANCELLED`）。切分分类码放在 `detail.reasonCode`。
+ * 全局 `HANDOUT_ERROR_CODES` 在 `./handout.ts` 追加 `CHUNK_ERROR_CODES`。
+ */
+
+export const CHUNK_ERROR_CODES = [
+  "CHUNK_INPUT_INVALID",
+  "CHUNK_CONFIG_INVALID",
+  "CHUNK_OVERLAP_UNSUPPORTED",
+  "CHUNK_JOB_IN_PROGRESS",
+  "CHUNK_STALE_INPUT",
+  "CHUNK_PERSIST_FAILED",
+  "CHUNK_RESULT_NOT_FOUND",
+  "CHUNK_JOB_FAILED",
+] as const;
+export const chunkErrorCodeSchema = z.enum(CHUNK_ERROR_CODES);
+export type ChunkErrorCode = z.infer<typeof chunkErrorCodeSchema>;
+
+export const CHUNK_REASON_CODES = [
+  // CHUNK_INPUT_INVALID
+  "SCHEMA_VERSION_UNSUPPORTED",
+  "ROOT_MISMATCH",
+  "MISSING_FIELD",
+  "NODE_NOT_FOUND",
+  "DUPLICATE_NODE_ID",
+  "TREE_CYCLE",
+  "ORPHAN_NODE",
+  "INVALID_NODE_TYPE",
+  "INVALID_PARENT_CHILD",
+  "PARAGRAPH_NODE_MISMATCH",
+  "PARAGRAPH_ORDER_INVALID",
+  "PARAGRAPH_NOT_IN_TREE",
+  "HANDOUT_VERSION_MISMATCH",
+  "STRUCTURE_VERSION_MISMATCH",
+  "BODY_RANGE_MISMATCH",
+  "CHAR_RANGE_INVALID",
+  "PAGE_MAPPING_INVALID",
+  "PAGE_SEGMENTS_INVALID",
+  "BODY_TEXT_MISMATCH",
+  "PATH_NODE_IDS_INVALID",
+  "UNSPLITTABLE_GRAPHEME",
+  // CHUNK_CONFIG_INVALID
+  "MIN_CHARS_INVALID",
+  "MAX_CHARS_INVALID",
+  "MIN_GREATER_THAN_MAX",
+  // CHUNK_OVERLAP_UNSUPPORTED
+  "OVERLAP_NOT_ZERO",
+  // CHUNK_JOB_IN_PROGRESS
+  "SINGLE_FLIGHT_ACTIVE",
+  // CHUNK_STALE_INPUT
+  "EXPECTED_STRUCTURE_MISMATCH",
+  "STRUCTURE_CHANGED_DURING_RUN",
+  // CHUNK_PERSIST_FAILED
+  "ATOMIC_WRITE_FAILED",
+  "RESULT_CORRUPT",
+  // CHUNK_RESULT_NOT_FOUND
+  "NO_RESULT_YET",
+  // CHUNK_JOB_FAILED
+  "WORKER_CRASHED",
+  "INTERNAL_ERROR",
+] as const;
+export const chunkReasonCodeSchema = z.enum(CHUNK_REASON_CODES);
+export type ChunkReasonCode = z.infer<typeof chunkReasonCodeSchema>;
+
+/**
+ * 全局错误码元数据（与 `errors/codes.ts` 的 `ERROR_CODES` 并集配套；由 `codes.ts` 合并进
+ * `ERROR_CODE_HTTP_STATUS` / `ERROR_CODE_RETRYABLE` / `ERROR_CODE_DEFAULT_MESSAGES`）。
+ */
+export const CHUNK_ERROR_CODE_HTTP_STATUS = {
+  CHUNK_INPUT_INVALID: 400,
+  CHUNK_CONFIG_INVALID: 400,
+  CHUNK_OVERLAP_UNSUPPORTED: 400,
+  CHUNK_JOB_IN_PROGRESS: 409,
+  CHUNK_STALE_INPUT: 409,
+  CHUNK_PERSIST_FAILED: 500,
+  CHUNK_RESULT_NOT_FOUND: 404,
+  CHUNK_JOB_FAILED: 500,
+} as const satisfies Record<ChunkErrorCode, number>;
+
+export const CHUNK_ERROR_CODE_RETRYABLE = {
+  CHUNK_INPUT_INVALID: false,
+  CHUNK_CONFIG_INVALID: false,
+  CHUNK_OVERLAP_UNSUPPORTED: false,
+  CHUNK_JOB_IN_PROGRESS: true,
+  CHUNK_STALE_INPUT: true,
+  CHUNK_PERSIST_FAILED: true,
+  CHUNK_RESULT_NOT_FOUND: true,
+  CHUNK_JOB_FAILED: true,
+} as const satisfies Record<ChunkErrorCode, boolean>;
+
+export const CHUNK_ERROR_CODE_DEFAULT_MESSAGES = {
+  CHUNK_INPUT_INVALID: "切分输入不符合契约",
+  CHUNK_CONFIG_INVALID: "切分配置参数不合法",
+  CHUNK_OVERLAP_UNSUPPORTED: "当前不支持重叠切分",
+  CHUNK_JOB_IN_PROGRESS: "该讲义版本正在切分中",
+  CHUNK_STALE_INPUT: "结构版本已变更，切分输入已过期",
+  CHUNK_PERSIST_FAILED: "写入切分结果失败",
+  CHUNK_RESULT_NOT_FOUND: "尚未生成切分结果",
+  CHUNK_JOB_FAILED: "切分任务执行失败",
+} as const satisfies Record<ChunkErrorCode, string>;

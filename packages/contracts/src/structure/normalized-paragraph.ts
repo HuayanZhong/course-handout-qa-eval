@@ -5,7 +5,6 @@ import {
   pageSegmentSchema,
   schemaVersionSchema,
   validationCodePointLength,
-  validationSliceByCodePoint,
 } from "./primitives.ts";
 
 /**
@@ -285,11 +284,8 @@ export const normalizedParagraphSequenceSchema = z
         paragraph.charEnd <= bodyCodePoints.length &&
         paragraph.charStart < paragraph.charEnd
       ) {
-        const slice = validationSliceByCodePoint(
-          sequence.normalizedBodyText,
-          paragraph.charStart,
-          paragraph.charEnd,
-        );
+        // 复用循环外的码点数组（避免每段重新 Array.from(normalizedBodyText)，O(P×N) → O(N)）
+        const slice = bodyCodePoints.slice(paragraph.charStart, paragraph.charEnd).join("");
         if (slice !== paragraph.text) {
           ctx.addIssue({
             code: "custom",
