@@ -2,7 +2,7 @@
 
 - 需求编号：**REQ-M6-001**
 - 名称：模块 6 · 数据集与配置管理（评测集版本与标注裁决 → 配置快照 / 配置基线 → 实验定义 → 固定长度切分基线与消融配置 → 评测批次调度）
-- 状态：**定稿**（2027-01-02；需求澄清 issue：FOMA-36；待 OpenSpec 负责人写变更计划细化接口、schema 与实现；无未决 P0 待确认项）
+- 状态：**定稿**（2027-01-02；需求澄清 issue：FOMA-36；待 OpenSpec 负责人写变更计划细化接口、schema 与实现；无未决 P0 待确认项；2027-01-02 审查修订：F-06 合并为 glossary 单一对象「标注与裁决记录（`annotation_adjudication_record`）」、Realtime 拆独立 P1 AC-38、统一跨 workspace / 不存在的错误语义、AC-01～AC-38 共 38 条）
 - 作者：产品经理
 - 对应范围：核心模块 6「数据集与配置管理」、支撑域 A 数据集与配置管理（`DS-CFG`）；泳道二「评测与实验」的准备（评测集版本、配置快照 / 配置基线）与执行编排（实验、评测批次调度）。范围提示含：CSV / JSON 导入问题集、金标证据 / 标准答案 / 问题类型标注、评测集版本化（两人以上标注 + 裁决记录）、配置快照与基线复制、对比 / 消融实验（切分预算、重排开关、引用提示）、固定长度切分基线（500 / 800 / 1000 字、重叠 100 字）与初始 150 题评测集规格。
 - 口径依据（单一事实来源，本需求不得推翻其已定约束）：`docs/architecture/glossary.md`（评测集版本、评测题项、标准答案、金标证据、问题类型、标注与裁决记录、配置快照、配置基线、评测批次、实验、固定长度切分基线、配置快照比对等）、`docs/architecture/decisions.md`（Q-01、Q-03、Q-07、Q-11、Q-14、Q-15、Q-17、Q-19、Q-20、Q-21、Q-22、Q-23、Q-25、Q-26、Q-27、Q-29、Q-31）、`docs/architecture/deferred-design.md`（DD-04、DD-07、DD-09、DD-13、DD-14、DD-15、DD-16、DD-17、DD-18、DD-19、DD-20、DD-21、DD-22、DD-26、DD-29、DD-31、DD-32）、`docs/architecture/tech-stack-architecture.md`（§4.1–§4.4、§5、§6 可验证不变量）、`docs/architecture/business-architecture.md`（图 B、支撑能力「数据集与配置管理」）、`docs/conventions.md`（§4.3–§4.7、§6.2、§7）、`docs/code-map.md`（模块 6 落位）、`packages/contracts` 既有契约（`config/chunking.ts`、`config/retrieval.ts`、`config/qa.ts`、`errors/app.ts`、`errors/codes.ts`、`api/qa.ts`、`api/qa-records.ts`；`missingPrerequisiteSchema` 缺失清单）与 `@handout/deterministic` 既有配置默认值（`config/chunking.ts`、`config/retrieval.ts`、`config/qa.ts`、`config/snapshot.ts`）。
