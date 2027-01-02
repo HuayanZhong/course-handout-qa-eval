@@ -75,7 +75,8 @@ export class HttpRerankProvider implements RerankProvider {
     if (documents.length === 0) {
       return [];
     }
-    if (this.config.baseURL === null) {
+    const baseURL = this.config.baseURL;
+    if (baseURL === null) {
       throw new ModelCallError("MODEL_UNAVAILABLE", "rerank");
     }
     const controller = new AbortController();
@@ -84,29 +85,36 @@ export class HttpRerankProvider implements RerankProvider {
       if (this.config.apiKey !== null) {
         headers.authorization = `Bearer ${this.config.apiKey}`;
       }
-      const response = await runWithTimeout(
-        this.fetchImpl(this.config.baseURL, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            model: options.modelVersion,
-            query,
-            documents: documents.map((document) => document.text),
-            top_n: options.topN,
-          }),
-          signal: controller.signal,
-        }),
+      const { ok, status, payload } = await runWithTimeout(
+        (async () => {
+          const response = await this.fetchImpl(baseURL, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              model: options.modelVersion,
+              query,
+              documents: documents.map((document) => document.text),
+              top_n: options.topN,
+            }),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            return { ok: false, status: response.status, payload: null as unknown };
+          }
+          // 响应体读取也必须处于阶段超时内，避免上游发送响应头后卡住导致请求永久挂起。
+          const body: unknown = await response.json();
+          return { ok: true, status: response.status, payload: body };
+        })(),
         options.timeoutMs,
         "rerank",
         () => controller.abort(),
       );
-      if (!response.ok) {
+      if (!ok) {
         throw classifyModelError(
-          Object.assign(new Error("rerank upstream error"), { status: response.status }),
+          Object.assign(new Error("rerank upstream error"), { status }),
           "rerank",
         );
       }
-      const payload: unknown = await response.json();
       const parsed = parseRerankPayload(payload);
       if (parsed === null) {
         throw new ModelCallError("MODEL_UNAVAILABLE", "rerank");

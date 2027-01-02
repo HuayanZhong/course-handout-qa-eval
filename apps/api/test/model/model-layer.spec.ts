@@ -39,6 +39,7 @@ describe("classifyModelError", () => {
       errorWith({ name: "APIConnectionTimeoutError" }),
       errorWith({ code: "ETIMEDOUT" }),
       errorWith({ message: "Request timed out" }),
+      errorWith({ message: "Gateway timeout" }),
       errorWith({ status: 408 }),
       errorWith({ status: 504 }),
     ];
@@ -184,6 +185,28 @@ describe("prompt registry and templates", () => {
     expect(resolvePromptBundle("qa/unknown")).toBeNull();
     expect(resolveQueryRewritePrompt("queryRewrite/v1")?.version).toBe("queryRewrite/v1");
     expect(resolveQueryRewritePrompt("unknown")).toBeNull();
+    expect(resolvePromptBundle("constructor")).toBeNull();
+    expect(resolveQueryRewritePrompt("toString")).toBeNull();
+  });
+
+  it("renders questions containing $-patterns and template placeholder text verbatim", () => {
+    const question = "正则表达式里 $& 与 {{chunks}} 的含义是什么？";
+    const messages = renderQaPrompt({
+      question,
+      chunks: [
+        {
+          chunkId: CHUNK_A.chunkId,
+          text: CHUNK_A.text,
+          headingPath: CHUNK_A.headingPath,
+          pageStart: CHUNK_A.pageStart,
+          pageEnd: CHUNK_A.pageEnd,
+        },
+      ],
+    });
+    const user = messages[1]?.content ?? "";
+    expect(user).toContain(question);
+    expect(user).toContain(CHUNK_A.text);
+    expect(user.split("{{chunks}}").length - 1).toBe(1);
   });
 
   it("renders QA prompt with question, top-K chunks and all 7 hard constraints", () => {
@@ -391,6 +414,24 @@ describe("HttpRerankProvider (hosted API adapter)", () => {
     );
     await expect(
       hanging.rerank("q", docs, { modelVersion: "m", topN: 3, timeoutMs: 10 }),
+    ).rejects.toMatchObject({ code: "MODEL_TIMEOUT" });
+
+    const bodyHanging = new HttpRerankProvider(
+      { baseURL: "https://rerank.example.test", apiKey: null },
+      (_url, init) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            new Promise<unknown>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () => {
+                reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+              });
+            }),
+        } as unknown as Response),
+    );
+    await expect(
+      bodyHanging.rerank("q", docs, { modelVersion: "m", topN: 3, timeoutMs: 10 }),
     ).rejects.toMatchObject({ code: "MODEL_TIMEOUT" });
   });
 

@@ -110,7 +110,7 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
         handoutVersionId: HANDOUT_ID,
         headingPath: CHUNK_A.headingPath,
         pageRange: { start: 12, end: 12 },
-        chunkCharRange: { start: 100, end: 114 },
+        chunkCharRange: { start: 6, end: 13 },
       },
     ]);
 
@@ -219,6 +219,24 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
     expect(user).not.toContain(CHUNK_C.text);
     expect(user).not.toContain(CHUNK_E.chunkId);
     expect(JSON.stringify(messages)).not.toContain("api_key");
+  });
+
+  it("merges multiple citations of the same chunk into one response citation (unique citationId)", async () => {
+    const secondCitation = {
+      ...GOOD_CITATION_A,
+      claimText: "时间片轮转用于进程调度",
+      quotedText: "进程调度",
+    };
+    const harness = makeHarness([{ value: validOutput([GOOD_CITATION_A, secondCitation]) }]);
+    const response = await ask(harness);
+
+    expect(response.outcome).toBe("answered");
+    expect(response.citations).toHaveLength(1);
+    expect(response.citations[0]?.citationId).toBe("chunk-a");
+    expect(response.citations[0]?.claimText).toBe(
+      `${GOOD_CITATION_A.claimText}\n${secondCitation.claimText}`,
+    );
+    expect(harness.persistence.outcomes).toHaveLength(1);
   });
 
   it("uses defaults from the single source in trace when no config snapshot override is supplied (AC-33)", async () => {

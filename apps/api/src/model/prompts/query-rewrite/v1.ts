@@ -16,7 +16,7 @@ export function renderQueryRewritePrompt(question: string): ModelChatMessage[] {
     { role: "system", content: QUERY_REWRITE_V1_SYSTEM_PROMPT },
     {
       role: "user",
-      content: QUERY_REWRITE_V1_USER_TEMPLATE.replace("{{question}}", question),
+      content: QUERY_REWRITE_V1_USER_TEMPLATE.replace("{{question}}", () => question),
     },
   ];
 }

@@ -86,7 +86,7 @@ export function renderRegenerateFeedbackText(entries: readonly RegenerateFailure
     });
     return `${entry.ordinal}. 条目序号 ${entry.ordinal}；引用编号：${citationLabel}；失败原因：${reasonLabels.join("、")}`;
   });
-  return REGENERATE_V1_TEMPLATE.replace("{{failures}}", lines.join("\n"));
+  return REGENERATE_V1_TEMPLATE.replace("{{failures}}", () => lines.join("\n"));
 }
 
 /** 追加给重生成请求的反馈消息（以 user 角色附加在原问答提示之后）。 */

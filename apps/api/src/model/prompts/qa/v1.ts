@@ -72,9 +72,10 @@ export function renderQaPrompt(input: RenderQaPromptInput): ModelChatMessage[] {
   const chunksBlock = input.chunks
     .map((chunk, index) => renderQaChunkBlock(chunk, index))
     .join("\n\n");
-  const userContent = QA_V1_USER_TEMPLATE.replace("{{question}}", input.question).replace(
-    "{{chunks}}",
-    chunksBlock,
+  // 使用函数替换避免 `$&` / `$'` 等替换模式被解释；先填 {{chunks}} 防止问题文本中的同名占位符被替换。
+  const userContent = QA_V1_USER_TEMPLATE.replace("{{chunks}}", () => chunksBlock).replace(
+    "{{question}}",
+    () => input.question,
   );
   return [
     { role: "system", content: QA_V1_SYSTEM_PROMPT },

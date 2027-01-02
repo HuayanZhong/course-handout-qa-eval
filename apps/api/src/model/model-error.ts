@@ -86,7 +86,7 @@ function isTimeoutLike(name: string, code: string | undefined, message: string):
   if (code === "ETIMEDOUT") {
     return true;
   }
-  return /\btimed?\s*out\b/i.test(message);
+  return /\btimed?\s*out\b|\btimeout\b/i.test(message);
 }
 
 function isRateLimitLike(status: number | undefined, message: string): boolean {

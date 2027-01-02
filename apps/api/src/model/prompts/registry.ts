@@ -61,14 +61,17 @@ const PROMPT_BUNDLES: Readonly<Record<string, PromptBundle>> = {
 
 /** 解析主问答提示词模板束版本（`qa.promptVersion`）；未注册返回 null。 */
 export function resolvePromptBundle(promptVersion: string): PromptBundle | null {
-  return PROMPT_BUNDLES[promptVersion] ?? null;
+  return Object.hasOwn(PROMPT_BUNDLES, promptVersion)
+    ? (PROMPT_BUNDLES[promptVersion] ?? null)
+    : null;
 }
 
 /** 解析查询改写提示词版本；未注册返回 null。 */
 export function resolveQueryRewritePrompt(promptVersion: string): PromptTemplateRecord | null {
-  return (
-    PROMPT_REGISTRY.queryRewrite[promptVersion as keyof typeof PROMPT_REGISTRY.queryRewrite] ?? null
-  );
+  if (!Object.hasOwn(PROMPT_REGISTRY.queryRewrite, promptVersion)) {
+    return null;
+  }
+  return PROMPT_REGISTRY.queryRewrite[promptVersion as keyof typeof PROMPT_REGISTRY.queryRewrite];
 }
 
 export {

@@ -440,6 +440,7 @@ export class RetrievalService {
         throw new ApiError("VALIDATION_ERROR", "配置快照缺少重排模型版本");
       }
       const rerankInput = composed.slice(0, retrieval.rerankTopN);
+      const rerankInputIds = new Set(rerankInput.map((candidate) => candidate.chunkId));
       const documents = rerankInput.map((candidate) => ({
         chunkId: candidate.chunkId,
         text: chunkById.get(candidate.chunkId)?.text ?? "",
@@ -461,7 +462,7 @@ export class RetrievalService {
       const seen = new Set<string>();
       for (const item of rerankResult.value) {
         if (
-          composedById.has(item.chunkId) &&
+          rerankInputIds.has(item.chunkId) &&
           !seen.has(item.chunkId) &&
           Number.isFinite(item.score)
         ) {

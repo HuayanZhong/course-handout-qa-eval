@@ -19,6 +19,7 @@ import {
   mergeQaConfigDefaults,
   mergeRetrievalConfigDefaults,
   validateModelOutput,
+  type CitationValidationItem,
   type ValidationResult,
 } from "@handout/deterministic";
 
@@ -36,6 +37,7 @@ import {
   renderQaPrompt,
   renderRegenerateFeedbackMessage,
   resolvePromptBundle,
+  resolveQueryRewritePrompt,
 } from "../../model/prompts/registry";
 import { executeModelCall, retryPolicyFromConfig, type ModelRetryPolicy } from "../../model/retry";
 import {
@@ -118,6 +120,28 @@ function buildEffectiveConfigTrace(
       queryRewritePromptVersion: qa.queryRewritePromptVersion ?? null,
     },
   };
+}
+
+/**
+ * 响应 / 记录契约要求同一响应内 `citationId` 不重复；模型对同一片段给出多条结论—引用对时，
+ * 按首次出现顺序合并为一条（claimText 以换行拼接，其余定位字段取首条）。
+ */
+function mergeKeptItemsByCitationId(
+  items: readonly CitationValidationItem[],
+): CitationValidationItem[] {
+  const byCitationId = new Map<string, CitationValidationItem>();
+  for (const item of items) {
+    const existing = byCitationId.get(item.citationId);
+    if (existing === undefined) {
+      byCitationId.set(item.citationId, item);
+      continue;
+    }
+    byCitationId.set(item.citationId, {
+      ...existing,
+      claimText: `${existing.claimText}\n${item.claimText}`,
+    });
+  }
+  return [...byCitationId.values()];
 }
 
 function buildCitationChecks(
@@ -204,6 +228,12 @@ export class QaService {
       const promptBundle = resolvePromptBundle(qa.promptVersion);
       if (promptBundle === null) {
         throw new ApiError("VALIDATION_ERROR", "配置快照中的提示词版本未注册");
+      }
+      if (
+        retrieval.queryRewriteEnabled &&
+        resolveQueryRewritePrompt(qa.queryRewritePromptVersion ?? "") === null
+      ) {
+        throw new ApiError("VALIDATION_ERROR", "配置快照中的查询改写提示词版本未注册");
       }
       const policy: ModelRetryPolicy = retryPolicyFromConfig(qa);
       const effectiveConfigTrace = buildEffectiveConfigTrace(retrieval, qa);
@@ -393,18 +423,22 @@ export class QaService {
       let answer: string | null = null;
       let citations: QaCitation[] = [];
       if (outcome === "answered") {
+        const keptItems = mergeKeptItemsByCitationId(decision.keptItems);
         // V2 逐条删项时仅保留通过项对应的结论（不保留被删断言）。
         answer =
           decision.droppedItems.length > 0
-            ? decision.keptItems.map((item) => item.claimText).join("\n")
+            ? keptItems.map((item) => item.claimText).join("\n")
             : (winningValidation.answer ?? "").trim();
-        citations = decision.keptItems.map((item, index) => {
+        citations = keptItems.map((item, index) => {
           const chunk = chunkById.get(item.citationId);
           if (chunk === undefined) {
             throw new ApiError("INTERNAL_ERROR");
           }
           // 引用起始页 = pageRange.start；跨页展示到片段结束页（end >= start）。
           const pageStart = item.citedPage;
+          // chunkCharRange 为引用原文在片段文本内的 UTF-16 偏移区间（契约定义）。
+          const charStart = item.charStart ?? 0;
+          const charEnd = item.charEnd ?? charStart;
           return {
             claimId: `claim-${ctx.requestId}-${index + 1}`,
             claimText: item.claimText,
@@ -415,7 +449,7 @@ export class QaService {
             handoutVersionId: targetHandoutVersionId,
             headingPath: chunk.headingPath,
             pageRange: { start: pageStart, end: Math.max(chunk.pageEnd, pageStart) },
-            chunkCharRange: { start: chunk.charStart, end: chunk.charEnd },
+            chunkCharRange: { start: charStart, end: charEnd },
           };
         });
       }
