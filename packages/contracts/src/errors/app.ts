@@ -29,6 +29,10 @@ export const errorIssueSchema = z
 
 export type ErrorIssue = z.infer<typeof errorIssueSchema>;
 
+/** 评测集 / 支持度标注导入与校验的条目级问题清单别名（与 `errorIssueSchema` 同一形状，`.strict()`）。 */
+export const datasetIssueSchema = errorIssueSchema;
+export type DatasetIssue = ErrorIssue;
+
 /** 错误分类明细：仅分类码 / 字段路径 / 缺失清单 / 条目级问题清单，不含值、正文或绝对路径。 */
 export const appErrorDetailSchema = z
   .object({

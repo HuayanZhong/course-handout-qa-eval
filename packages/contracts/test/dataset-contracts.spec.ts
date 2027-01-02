@@ -14,7 +14,9 @@ import {
   annotationSubmissionSchema,
   datasetContentHashPreimageSchema,
   datasetCourseCountSchema,
+  datasetImportJsonSchema,
   datasetImportResponseSchema,
+  datasetIssueSchema,
   datasetItemDetailSchema,
   datasetItemUpsertRequestSchema,
   datasetManifestSchema,
@@ -257,6 +259,7 @@ describe("annotation_adjudication_record (single table + API shapes)", () => {
       }).success,
     ).toBe(true);
     expect(annotationImportJsonSchema.safeParse([{ itemId: "q-001", labels }]).success).toBe(true);
+    expect(datasetIssueSchema).toBe(errorIssueSchema);
   });
 
   it("enforces single-table row mutual exclusivity by recordType", () => {
@@ -415,6 +418,9 @@ describe("templates / issues / API response invariants", () => {
     expect(DATASET_CSV_HEADER).toBe(
       "itemId,handoutVersionId,question,questionType,referenceAnswer,goldEvidence",
     );
+    expect(datasetImportJsonSchema.safeParse([itemInput()]).success).toBe(true);
+    expect(datasetImportJsonSchema.safeParse([itemInput({ itemOrder: 2 })]).success).toBe(true);
+    expect(datasetImportJsonSchema.safeParse([itemInput({ itemOrder: 0 })]).success).toBe(false);
     expect(ANNOTATION_CSV_HEADER).toBe("itemId,referenceAnswer,goldEvidence,questionType,note");
     expect(ADJUDICATION_CSV_HEADER).toBe(
       "itemId,finalReferenceAnswer,finalGoldEvidence,finalQuestionType,disputedFields,disputeNote",

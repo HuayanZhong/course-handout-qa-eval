@@ -228,10 +228,24 @@ describe("import template / request / response", () => {
     ).toBe(false);
     expect(
       supportAnnotationsImportJsonSchema.safeParse([
-        { recordType: "annotation", ...base(), note: "n" },
-        { recordType: "adjudication", ...base(), reason: "r" },
+        { recordType: "annotation", ...base(), note: "n", reason: "" },
+        { recordType: "adjudication", ...base(), reason: "r", note: "" },
       ]).success,
     ).toBe(true);
+    expect(
+      supportAnnotationsImportJsonSchema.safeParse([{ recordType: "annotation", ...base() }])
+        .success,
+    ).toBe(false);
+    expect(
+      supportAnnotationsImportJsonSchema.safeParse([
+        { recordType: "annotation", ...base(), note: "n", reason: "x" },
+      ]).success,
+    ).toBe(false);
+    expect(
+      supportAnnotationsImportJsonSchema.safeParse([
+        { recordType: "adjudication", ...base(), reason: "r", note: "x" },
+      ]).success,
+    ).toBe(false);
     expect(
       supportAnnotationsImportJsonSchema.safeParse([
         { recordType: "annotation", ...base(), annotatorId: ID_A },

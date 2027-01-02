@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { evalItemInputSchema } from "./item.ts";
+
 /**
  * 评测集导入模板常量（FOMA-36 / REQ-M6-001 F-04、F-06、F-07；计划 v2.1 §3.4 定稿）。
  *
@@ -51,6 +53,9 @@ export type AdjudicationCsvColumn = (typeof ADJUDICATION_CSV_COLUMNS)[number];
 export const DATASET_CSV_HEADER = DATASET_CSV_COLUMNS.join(",");
 export const ANNOTATION_CSV_HEADER = ANNOTATION_CSV_COLUMNS.join(",");
 export const ADJUDICATION_CSV_HEADER = ADJUDICATION_CSV_COLUMNS.join(",");
+
+/** 评测集 JSON 模板：题项对象数组（`itemOrder` 可选；省略按数组序生成 1..N）。 */
+export const datasetImportJsonSchema = z.array(evalItemInputSchema).min(1);
 
 export const SOURCE_FILE_NAME_MAX_LENGTH = 128;
 

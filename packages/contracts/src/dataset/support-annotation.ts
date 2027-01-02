@@ -147,8 +147,47 @@ export type SupportAnnotationCsvColumn = (typeof SUPPORT_ANNOTATION_CSV_COLUMNS)
 
 export const SUPPORT_ANNOTATION_CSV_HEADER = SUPPORT_ANNOTATION_CSV_COLUMNS.join(",");
 
-/** 导入 JSON 模板：与单条提交同形的对象数组（含 `recordType` 与上下文列；无身份字段）。 */
-export const supportAnnotationsImportJsonSchema = z.array(supportSubmissionSchema).min(1);
+const emptyCellSchema = z.literal("");
+
+/**
+ * 支持度标注导入行（`recordType=annotation`）：按 F-40 / AC-42，`note` 必填非空、`reason` 留空
+ * （CSV 空单元格 `""` 或 JSON 省略）；可选上下文列 `citationId` / `claimText` / `quotedText` 仅接收不落库。
+ */
+export const supportAnnotationImportItemSchema = z
+  .object({
+    recordType: z.literal("annotation"),
+    ...supportContextFields,
+    note: z.string().trim().min(1),
+    reason: emptyCellSchema.nullable().optional(),
+  })
+  .strict();
+export type SupportAnnotationImportItem = z.infer<typeof supportAnnotationImportItemSchema>;
+
+/**
+ * 支持度裁决导入行（`recordType=adjudication`）：按 F-40 / AC-42，`reason` 必填非空、`note` 留空；
+ * 可选 `adjudicatedRecordIds` / `disputed`（JSON；CSV 不设这两列）。
+ */
+export const supportAdjudicationImportItemSchema = z
+  .object({
+    recordType: z.literal("adjudication"),
+    ...supportContextFields,
+    reason: z.string().trim().min(1),
+    note: emptyCellSchema.nullable().optional(),
+    adjudicatedRecordIds: z.array(z.string().uuid()).min(1).optional(),
+    disputed: z.boolean().optional(),
+  })
+  .strict();
+export type SupportAdjudicationImportItem = z.infer<typeof supportAdjudicationImportItemSchema>;
+
+/** 导入 JSON 模板：统一字段名的对象数组（含 `recordType` 与上下文列；无身份字段）。 */
+export const supportAnnotationsImportJsonSchema = z
+  .array(
+    z.discriminatedUnion("recordType", [
+      supportAnnotationImportItemSchema,
+      supportAdjudicationImportItemSchema,
+    ]),
+  )
+  .min(1);
 
 /** 导入请求（CSV / JSON 共用；不调用模型；单次默认上限 2000 行 / 5 MB 由服务端校验）。 */
 export const supportAnnotationsImportRequestSchema = textImportRequestSchema;
