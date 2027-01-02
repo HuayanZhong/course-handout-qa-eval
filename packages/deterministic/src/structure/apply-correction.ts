@@ -9,7 +9,7 @@
  *
  * 校正后按新 DFS 阅读顺序全量重算区间 / 页码 / `pageSegments` / `pathNodeIds` / `normalizedBodyText`，
  * 并断言不变量。`correctedBy` / `correctedAt` / 版本号由主进程注入（本模块不读时钟 / 随机）。
- * 拒绝返回 `{ ok: false, code, reasonCode, message }`（不修改任何输入；主进程映射为 `HandoutError`）。
+ * 拒绝返回 `{ ok: false, code, reasonCode, message }`（不修改任何输入；主进程映射为 `AppError`）。
  */
 
 import { correctionRecordSchema, NODE_LEVEL_BY_TYPE, SCHEMA_VERSION } from "@handout/contracts";
