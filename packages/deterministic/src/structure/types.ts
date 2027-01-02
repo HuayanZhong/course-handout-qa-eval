@@ -75,6 +75,11 @@ export interface StructureSnapshot {
   nodes: SnapshotNode[];
   /** nodeId → 节点自身来源页锚点（章/节/小节 = 标题所在页；段落 = 首字符所在页）。 */
   nodePageAnchors: Record<string, number>;
+  /**
+   * 可选：合并标题节点自身锚点跨页时的最大页（`nodeId → maxPage`）；缺省时自身锚点跨度 = 单页 `nodePageAnchors[nodeId]`。
+   * 仅当合并后标题原来源页跨越多个页（且无后代段落可覆盖）时出现。
+   */
+  nodePageAnchorEnds?: Record<string, number>;
   /** nodeId（段落）→ 绝对码点区间页归属（相对 normalizedBodyText，连续覆盖段落区间）。 */
   paragraphPageRuns: Record<string, PageRun[]>;
 }

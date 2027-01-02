@@ -98,6 +98,8 @@ interface WorkingState {
   nodes: SnapshotNode[];
   nodeById: Map<string, SnapshotNode>;
   anchors: Record<string, number>;
+  /** 节点自身锚点跨度最大页（合并标题跨页时出现；缺省 = anchors[nodeId]）。 */
+  anchorEnds: Record<string, number>;
   /** 段落 nodeId → 相对段落文本的页区间（[0, codePointLength(text))）。 */
   relativeRuns: Record<string, PageRun[]>;
 }
@@ -153,6 +155,7 @@ function buildWorking(
     nodes,
     nodeById,
     anchors: { ...snapshot.nodePageAnchors },
+    anchorEnds: { ...snapshot.nodePageAnchorEnds },
     relativeRuns,
   };
 }
@@ -252,6 +255,7 @@ function finalizeFromWorking(
     rootChildIds: working.rootChildIds,
     nodes: ordered,
     nodePageAnchors: working.anchors,
+    nodePageAnchorEnds: working.anchorEnds,
     paragraphPageRuns: absoluteParagraphPageRuns(ordered, working.relativeRuns),
   });
   const correction = buildCorrectionRecord({
@@ -525,10 +529,18 @@ function applyMergeNodes(
     parentId,
     childIds: mergedChildIds,
   };
-  working.anchors[newMergedId] = must(
-    working.anchors[firstNode.nodeId],
-    `anchor missing for ${firstNode.nodeId}`,
+  const mergedAnchors = mergedNodes.map((node) =>
+    must(working.anchors[node.nodeId], `anchor missing for ${node.nodeId}`),
   );
+  const mergedAnchorEnds = mergedNodes.map((node) => {
+    const anchor = must(working.anchors[node.nodeId], `anchor missing for ${node.nodeId}`);
+    return Math.max(anchor, working.anchorEnds[node.nodeId] ?? anchor);
+  });
+  working.anchors[newMergedId] = Math.min(...mergedAnchors);
+  const mergedAnchorEnd = Math.max(...mergedAnchorEnds);
+  if (mergedAnchorEnd > working.anchors[newMergedId]) {
+    working.anchorEnds[newMergedId] = mergedAnchorEnd;
+  }
   const mergedIdSet = new Set(nodeIds);
   working.nodes = working.nodes.filter((node) => !mergedIdSet.has(node.nodeId));
   working.nodes.push(newNode);
@@ -536,6 +548,7 @@ function applyMergeNodes(
   for (const node of mergedNodes) {
     working.nodeById.delete(node.nodeId);
     delete working.anchors[node.nodeId];
+    delete working.anchorEnds[node.nodeId];
     if (nodeType === "paragraph") {
       delete working.relativeRuns[node.nodeId];
     }
@@ -604,6 +617,7 @@ function applyDeleteHeaderFooter(
     affectedParentIds.add(node.parentId);
     working.nodeById.delete(nodeId);
     delete working.anchors[nodeId];
+    delete working.anchorEnds[nodeId];
     delete working.relativeRuns[nodeId];
   }
   for (const parentId of affectedParentIds) {
@@ -652,14 +666,14 @@ function diffAffectedNodeIds(before: StructureTree, after: StructureTree): strin
   const beforeById = new Map(before.nodes.map((node) => [node.nodeId, node]));
   const afterById = new Map(after.nodes.map((node) => [node.nodeId, node]));
   const affected: string[] = [];
-  for (const node of before.nodes) {
-    const afterNode = afterById.get(node.nodeId);
-    if (afterNode === undefined || !nodesEqual(node, afterNode)) {
+  for (const node of after.nodes) {
+    const beforeNode = beforeById.get(node.nodeId);
+    if (beforeNode === undefined || !nodesEqual(beforeNode, node)) {
       affected.push(node.nodeId);
     }
   }
-  for (const node of after.nodes) {
-    if (!beforeById.has(node.nodeId)) {
+  for (const node of before.nodes) {
+    if (!afterById.has(node.nodeId)) {
       affected.push(node.nodeId);
     }
   }

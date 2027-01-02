@@ -42,6 +42,8 @@ export interface RecomputeInput {
   rootChildIds: readonly string[];
   nodes: readonly SnapshotNode[];
   nodePageAnchors: Readonly<Record<string, number>>;
+  /** 可选：节点自身锚点跨度最大页（缺省 = `nodePageAnchors[nodeId]`）。 */
+  nodePageAnchorEnds?: Readonly<Record<string, number>>;
   /** 段落节点 → 绝对码点区间页归属（相对本次 `normalizedBodyText`，连续覆盖段落区间）。 */
   paragraphPageRuns: Readonly<Record<string, readonly PageRun[]>>;
 }
@@ -288,6 +290,7 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     rootChildIds,
     nodes,
     nodePageAnchors,
+    nodePageAnchorEnds,
     paragraphPageRuns,
   } = input;
   if (handoutVersionId.length === 0) {
@@ -311,6 +314,15 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     assertIntAtLeast(anchor, 1, `nodePageAnchors[${node.nodeId}]`);
     if (anchor > totalPages) {
       throw new Error(`page anchor ${String(anchor)} exceeds totalPages ${String(totalPages)}`);
+    }
+    const anchorEnd = nodePageAnchorEnds?.[node.nodeId];
+    if (anchorEnd !== undefined) {
+      assertIntAtLeast(anchorEnd, anchor, `nodePageAnchorEnds[${node.nodeId}]`);
+      if (anchorEnd > totalPages) {
+        throw new Error(
+          `page anchor end ${String(anchorEnd)} exceeds totalPages ${String(totalPages)}`,
+        );
+      }
     }
   }
 
@@ -364,7 +376,7 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     const node = must(ordered[index], `ordered node missing at ${String(index)}`);
     const anchor = must(nodePageAnchors[node.nodeId], `anchor missing on ${node.nodeId}`);
     let minPage = anchor;
-    let maxPage = anchor;
+    let maxPage = Math.max(anchor, nodePageAnchorEnds?.[node.nodeId] ?? anchor);
     let firstCharStart: number | null = null;
     let lastCharEnd: number | null = null;
     for (const childId of node.childIds) {
@@ -435,6 +447,11 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     normalizedBodyText,
     paragraphs,
   };
+  const anchorEndEntries = ordered.flatMap((node) => {
+    const anchor = must(nodePageAnchors[node.nodeId], "anchor missing");
+    const anchorEnd = nodePageAnchorEnds?.[node.nodeId];
+    return anchorEnd !== undefined && anchorEnd > anchor ? [[node.nodeId, anchorEnd] as const] : [];
+  });
   const snapshot: StructureSnapshot = {
     schemaVersion: SCHEMA_VERSION,
     handoutVersionId,
@@ -454,6 +471,9 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     nodePageAnchors: Object.fromEntries(
       ordered.map((node) => [node.nodeId, must(nodePageAnchors[node.nodeId], "anchor missing")]),
     ),
+    ...(anchorEndEntries.length > 0
+      ? { nodePageAnchorEnds: Object.fromEntries(anchorEndEntries) }
+      : {}),
     paragraphPageRuns: Object.fromEntries(
       paragraphs.map((paragraph) => [
         paragraph.nodeId,
@@ -480,6 +500,9 @@ export function restoreStructureFromSnapshot(
     rootChildIds: snapshot.rootChildIds,
     nodes: snapshot.nodes,
     nodePageAnchors: snapshot.nodePageAnchors,
+    ...(snapshot.nodePageAnchorEnds !== undefined
+      ? { nodePageAnchorEnds: snapshot.nodePageAnchorEnds }
+      : {}),
     paragraphPageRuns: snapshot.paragraphPageRuns,
   });
 }

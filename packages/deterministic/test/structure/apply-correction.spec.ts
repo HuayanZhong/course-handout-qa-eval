@@ -685,6 +685,58 @@ describe("applyCorrection: merge_nodes", () => {
   });
 });
 
+describe("applyCorrection: merge anchor page spans", () => {
+  it("preserves the page span of merged headings without descendant paragraphs", () => {
+    const built = buildStructureTree({
+      handoutVersionId: "hv-empty-headings",
+      totalPages: 2,
+      pageIndexKind: "pdf_physical",
+      blocks: [
+        singlePageBlock({
+          order: 0,
+          kind: "heading",
+          text: "第一章",
+          page: 1,
+          headingLevelHint: 1,
+        }),
+        singlePageBlock({
+          order: 1,
+          kind: "heading",
+          text: "空节甲",
+          page: 1,
+          headingLevelHint: 2,
+        }),
+        singlePageBlock({
+          order: 2,
+          kind: "heading",
+          text: "空节乙",
+          page: 2,
+          headingLevelHint: 2,
+        }),
+      ],
+    });
+    const merged = expectOk(
+      apply(built, {
+        type: "merge_nodes",
+        nodeIds: ["node-section-0001", "node-section-0002"],
+      }),
+    );
+    const mergedNode = merged.tree.nodes.find((node) => node.nodeId === "node-merged-v2-0001");
+    expect(mergedNode).toMatchObject({
+      nodeType: "section",
+      title: "空节甲空节乙",
+      charStart: null,
+      charEnd: null,
+      pageStart: 1,
+      pageEnd: 2,
+    });
+    const chapter = merged.tree.nodes.find((node) => node.nodeId === "node-chapter-0001");
+    expect(chapter).toMatchObject({ pageStart: 1, pageEnd: 2 });
+    expect(merged.snapshot.nodePageAnchors["node-merged-v2-0001"]).toBe(1);
+    expect(merged.snapshot.nodePageAnchorEnds?.["node-merged-v2-0001"]).toBe(2);
+  });
+});
+
 describe("applyCorrection: revert_to_version", () => {
   it("rebuilds the target snapshot as a new version with a revert_to_version record", () => {
     const built = buildMerge();
@@ -716,9 +768,9 @@ describe("applyCorrection: revert_to_version", () => {
       predecessorNodeIds: [],
       affectedNodeIds: [
         "node-chapter-0001",
-        "node-merged-v2-0001",
         "node-paragraph-0001",
         "node-paragraph-0002",
+        "node-merged-v2-0001",
       ],
       beforeStructureVersion: 2,
       afterStructureVersion: 3,

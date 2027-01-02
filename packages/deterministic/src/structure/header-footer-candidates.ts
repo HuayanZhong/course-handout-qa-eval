@@ -38,24 +38,32 @@ export interface ResolvedHeaderFooterCandidates {
 }
 
 function computeEdgeParagraphIds(sequence: NormalizedParagraphSequence): Set<string> {
-  const firstByPage = new Map<number, string>();
-  const lastByPage = new Map<number, string>();
+  const paragraphsByPage = new Map<number, string[]>();
   for (const paragraph of sequence.paragraphs) {
     if (paragraph.pageStart === null) {
       continue;
     }
     const page = paragraph.pageStart;
-    if (!firstByPage.has(page)) {
-      firstByPage.set(page, paragraph.nodeId);
+    const list = paragraphsByPage.get(page);
+    if (list === undefined) {
+      paragraphsByPage.set(page, [paragraph.nodeId]);
+    } else {
+      list.push(paragraph.nodeId);
     }
-    lastByPage.set(page, paragraph.nodeId);
   }
+  const window = HEADER_FOOTER_RULE_V1.edgeParagraphWindow;
   const edge = new Set<string>();
-  for (const nodeId of firstByPage.values()) {
-    edge.add(nodeId);
-  }
-  for (const nodeId of lastByPage.values()) {
-    edge.add(nodeId);
+  for (const paragraphIds of paragraphsByPage.values()) {
+    for (let offset = 0; offset < Math.min(window, paragraphIds.length); offset += 1) {
+      const first = paragraphIds[offset];
+      const last = paragraphIds[paragraphIds.length - 1 - offset];
+      if (first !== undefined) {
+        edge.add(first);
+      }
+      if (last !== undefined) {
+        edge.add(last);
+      }
+    }
   }
   return edge;
 }
