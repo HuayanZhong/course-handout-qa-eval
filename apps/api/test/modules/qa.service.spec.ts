@@ -1080,3 +1080,97 @@ describe("QaService — workspace 只取自请求上下文（AC-02）", () => {
     expect(harness.embedding.calls[0]?.options.modelVersion).toBe(DEFAULT_EMBEDDING_MODEL_VERSION);
   });
 });
+
+describe("QaService — GET /qa/records 列表（契约 query / 安全投影）", () => {
+  it("applies defaults, coerces numeric query strings and returns safe record projections", async () => {
+    const harness = makeHarness([{ value: validOutput() }]);
+    const response = await ask(harness);
+    const listed = await harness.service.listRecords(makeCtx(), {
+      handoutVersionId: HANDOUT_ID,
+    });
+
+    expect(listed).toEqual({
+      records: [
+        {
+          qaRecordId: response.qaRecordId,
+          createdAt: response.createdAt,
+          handoutVersionId: HANDOUT_ID,
+          question: "进程调度有哪些算法？",
+          outcome: "answered",
+          answer: response.answer,
+          citations: response.citations,
+          regeneratedCount: 0,
+        },
+      ],
+    });
+    expect(harness.persistence.listCalls.at(-1)?.ctx.workspaceId).toBe(WORKSPACE_A);
+    expect(harness.persistence.listCalls.at(-1)?.query).toEqual({
+      handoutVersionId: HANDOUT_ID,
+      limit: 20,
+      offset: 0,
+    });
+
+    const coerced = await harness.service.listRecords(makeCtx(), {
+      handoutVersionId: HANDOUT_ID,
+      limit: "5",
+      offset: "10",
+    });
+    expect(coerced.records).toEqual([]);
+    expect(harness.persistence.listCalls.at(-1)?.query).toEqual({
+      handoutVersionId: HANDOUT_ID,
+      limit: 5,
+      offset: 10,
+    });
+  });
+
+  it("uses workspace from request context only and isolates records across workspaces", async () => {
+    const harness = makeHarness([{ value: validOutput() }]);
+    await ask(harness);
+    const otherWorkspace = await harness.service.listRecords(
+      makeCtx({ workspaceId: WORKSPACE_B }),
+      { handoutVersionId: HANDOUT_ID },
+    );
+    expect(otherWorkspace.records).toEqual([]);
+    expect(harness.persistence.listCalls.at(-1)?.ctx.workspaceId).toBe(WORKSPACE_B);
+  });
+
+  it.each([
+    ["missing handoutVersionId", {}, "handoutVersionId"],
+    ["invalid handoutVersionId", { handoutVersionId: "not-a-uuid" }, "handoutVersionId"],
+    ["limit below range", { handoutVersionId: HANDOUT_ID, limit: "0" }, "limit"],
+    ["limit above range", { handoutVersionId: HANDOUT_ID, limit: "101" }, "limit"],
+    ["non-integer limit", { handoutVersionId: HANDOUT_ID, limit: "1.5" }, "limit"],
+    ["limit with trailing newline", { handoutVersionId: HANDOUT_ID, limit: "5\n" }, "limit"],
+    [
+      "unsafe integer limit",
+      { handoutVersionId: HANDOUT_ID, limit: "99999999999999999999" },
+      "limit",
+    ],
+    ["negative offset", { handoutVersionId: HANDOUT_ID, offset: "-1" }, "offset"],
+    ["repeated limit", { handoutVersionId: HANDOUT_ID, limit: ["1", "2"] }, "limit"],
+  ])(
+    "rejects invalid query (%s) with VALIDATION_ERROR and never calls persistence",
+    async (_label, rawQuery, field) => {
+      const harness = createHarness();
+      await expect(harness.service.listRecords(makeCtx(), rawQuery)).rejects.toMatchObject({
+        code: "VALIDATION_ERROR",
+        detail: { field },
+      });
+      expect(harness.persistence.listCalls).toHaveLength(0);
+    },
+  );
+
+  it("rejects unknown query keys and non-object queries with VALIDATION_ERROR", async () => {
+    const harness = createHarness();
+    await expect(
+      harness.service.listRecords(makeCtx(), {
+        handoutVersionId: HANDOUT_ID,
+        source: "replay",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(
+      harness.service.listRecords(makeCtx(), `handoutVersionId=${HANDOUT_ID}`),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(harness.persistence.listCalls).toHaveLength(0);
+  });
+});

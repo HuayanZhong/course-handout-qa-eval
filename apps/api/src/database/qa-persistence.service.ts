@@ -4,8 +4,10 @@ import { z } from "zod";
 import type {
   BizTrace,
   BizTraceCreate,
+  QaRecord,
   QaRecordCreate,
   QaRecordRow,
+  QaRecordsQuery,
   ValidationRecord,
   ValidationRecordCreate,
 } from "@handout/contracts";
@@ -68,7 +70,8 @@ function assertOutcomeMetadataConsistent(input: SaveQaOutcomeInput): void {
  *   （不取自请求体 / 业务参数）；
  * - `saveFailureTrace`：模型异常 / 预检失败路径另起短事务只写失败 `biz_trace`，
  *   不写 `qa_record` / `validation_record`（不落半成品）；
- * - `findByRequestId`：按 `requestId` 回放同一请求的记录 / 校验记录 / trace（受 RLS 约束）。
+ * - `findByRequestId`：按 `requestId` 回放同一请求的记录 / 校验记录 / trace（受 RLS 约束）；
+ * - `listOnlineRecords`：按讲义版本列出当前 workspace 的在线问答记录（安全投影，分页）。
  */
 @Injectable()
 export class QaPersistenceService {
@@ -129,5 +132,11 @@ export class QaPersistenceService {
       const trace = await this.traces.findByRequestId(tx, ctx.workspaceId, requestId);
       return { qaRecord, validationRecord, trace };
     });
+  }
+
+  async listOnlineRecords(ctx: QaPersistenceContext, query: QaRecordsQuery): Promise<QaRecord[]> {
+    return this.runner.run(ctx, (tx) =>
+      this.qaRecords.listOnlineRecords(tx, ctx.workspaceId, query),
+    );
   }
 }

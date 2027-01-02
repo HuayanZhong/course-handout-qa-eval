@@ -52,7 +52,7 @@ values
     '[]'::jsonb,
     'answered',
     '合成回答 A',
-    '[{"claimText":"合成结论 A","citationId":"chunk-001","chunkId":"chunk-001","quotedText":"合成原文 A","citedPage":1,"rationale":"合成依据 A","handoutVersionId":"cccccccc-0000-4000-8000-000000000001","headingPath":["合成章节"],"pageRange":{"start":1,"end":1},"charRange":{"start":0,"end":4}}]'::jsonb,
+    '[{"claimId":"claim-a-1","claimText":"合成结论 A","citationId":"chunk-001","quotedText":"合成原文 A","citedPage":1,"rationale":"合成依据 A","handoutVersionId":"cccccccc-0000-4000-8000-000000000001","headingPath":["合成章节"],"pageRange":{"start":1,"end":1},"chunkCharRange":{"start":0,"end":4}}]'::jsonb,
     0,
     1
   ),
@@ -68,7 +68,7 @@ values
     '[]'::jsonb,
     'answered',
     '合成回答 B',
-    '[{"claimText":"合成结论 B","citationId":"chunk-002","chunkId":"chunk-002","quotedText":"合成原文 B","citedPage":2,"rationale":"合成依据 B","handoutVersionId":"cccccccc-0000-4000-8000-000000000002","headingPath":["合成章节"],"pageRange":{"start":2,"end":2},"charRange":{"start":0,"end":4}}]'::jsonb,
+    '[{"claimId":"claim-b-1","claimText":"合成结论 B","citationId":"chunk-002","quotedText":"合成原文 B","citedPage":2,"rationale":"合成依据 B","handoutVersionId":"cccccccc-0000-4000-8000-000000000002","headingPath":["合成章节"],"pageRange":{"start":2,"end":2},"chunkCharRange":{"start":0,"end":4}}]'::jsonb,
     0,
     1
   );

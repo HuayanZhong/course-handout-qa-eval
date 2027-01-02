@@ -317,4 +317,25 @@ describe("QaPersistenceService", () => {
     expect(lookup).toEqual({ qaRecord: null, validationRecord: null, trace: null });
     expect(harness.calls).toHaveLength(2);
   });
+
+  it("lists online records in a request-scoped RLS transaction with workspace and paging params", async () => {
+    const harness = createHarness();
+    const records = await harness.service.listOnlineRecords(CONTEXT, {
+      handoutVersionId: IDS.handoutVersionId,
+      limit: 10,
+      offset: 20,
+    });
+
+    expect(harness.runs).toBe(1);
+    expect(harness.lastContext).toBe(CONTEXT);
+    expect(harness.calls).toHaveLength(1);
+    expect(harness.calls[0]?.text).toContain("from public.qa_record");
+    expect(harness.calls[0]?.values).toEqual([IDS.workspaceId, IDS.handoutVersionId, 10, 20]);
+    expect(records).toHaveLength(1);
+    expect(records[0]?.qaRecordId).toBe(IDS.recordId);
+    expect(records[0]?.handoutVersionId).toBe(IDS.handoutVersionId);
+    expect("workspaceId" in (records[0] as object)).toBe(false);
+    expect("userId" in (records[0] as object)).toBe(false);
+    expect("retrievalResult" in (records[0] as object)).toBe(false);
+  });
 });
