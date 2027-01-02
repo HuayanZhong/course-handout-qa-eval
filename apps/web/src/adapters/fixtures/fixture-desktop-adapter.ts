@@ -1,20 +1,33 @@
 import type { CorrectionRecord, HandoutVersionSummary } from "@handout/contracts";
 import {
+  changeLevelInputSchema,
   courseCreateInputSchema,
   courseCreateResultSchema,
   courseListResultSchema,
+  deleteHeaderFooterInputSchema,
   deletePreviewResultSchema,
+  exportJsonInputSchema,
   exportJsonResultSchema,
   exportPrintToPdfInputSchema,
+  getHeaderFooterCandidatesInputSchema,
+  getMetadataInputSchema,
+  getParagraphsInputSchema,
+  getTreeInputSchema,
   handoutGetVersionResultSchema,
   handoutListResultSchema,
   importInputSchema,
+  listCorrectionsInputSchema,
   listCorrectionsResultSchema,
   listHeaderFooterCandidatesResultSchema,
   listVersionsResultSchema,
+  mergeNodesInputSchema,
   parseCancelResultSchema,
   parseStartResultSchema,
   pickFileResultSchema,
+  previewDeleteInputSchema,
+  previewSourceInputSchema,
+  revertInputSchema,
+  sourceLocateInputSchema,
   syncSetEnabledInputSchema,
   type ChangeLevelInput,
   type DeleteHeaderFooterInput,
@@ -122,6 +135,57 @@ export function createFixtureDesktopAdapter(
     recorder.record("desktop", method, input);
   };
 
+  type FixtureCourse = (typeof state.courses)[number];
+  type FixtureHandout = (typeof state.handouts)[number];
+
+  /** 解析导入归属课程：显式 courseId 必须存在；否则按 courseTitle ?? title 查找或创建默认课程。 */
+  const resolveImportCourse = (parsed: ImportInput): FixtureCourse => {
+    if (parsed.courseId !== undefined) {
+      const course = state.courses.find((candidate) => candidate.courseId === parsed.courseId);
+      if (course === undefined) {
+        throwAppError("COURSE_NOT_FOUND", "未找到归属课程（合成样例数据）");
+      }
+      return course;
+    }
+    const name = parsed.courseTitle ?? parsed.title;
+    const existing = state.courses.find((candidate) => candidate.name === name);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const created: FixtureCourse = {
+      courseId: `11111111-1111-4111-8111-${String(900 + state.courses.length).padStart(12, "0")}`,
+      name,
+      createdAt: FIXTURE_TIMESTAMPS.updatedAt,
+    };
+    state.courses.push(created);
+    return created;
+  };
+
+  /** 解析导入归属讲义：显式 handoutId 必须存在且归属课程；否则按 handoutTitle ?? title 查找或创建。 */
+  const resolveImportHandout = (parsed: ImportInput, courseId: string): FixtureHandout => {
+    if (parsed.handoutId !== undefined) {
+      const handout = state.handouts.find((candidate) => candidate.handoutId === parsed.handoutId);
+      if (handout === undefined || handout.courseId !== courseId) {
+        throwAppError("HANDOUT_NOT_FOUND", "未找到归属讲义（合成样例数据）");
+      }
+      return handout;
+    }
+    const title = parsed.handoutTitle ?? parsed.title;
+    const existing = state.handouts.find(
+      (candidate) => candidate.courseId === courseId && candidate.title === title,
+    );
+    if (existing !== undefined) {
+      return existing;
+    }
+    const created: FixtureHandout = {
+      handoutId: `22222222-2222-4222-8222-${String(900 + state.handouts.length).padStart(12, "0")}`,
+      courseId,
+      title,
+    };
+    state.handouts.push(created);
+    return created;
+  };
+
   const findVersion = (handoutVersionId: string): HandoutVersionSummary | undefined =>
     state.versions.find((version) => version.handoutVersionId === handoutVersionId);
 
@@ -169,13 +233,12 @@ export function createFixtureDesktopAdapter(
       },
       async create(input) {
         record("course.create", input);
-        const parsed = courseCreateInputSchema.safeParse(input);
-        const name = parsed.success ? parsed.data.name.trim() : "";
-        if (name.length === 0) {
-          throwAppError("VALIDATION_ERROR", "课程名称不能为空", {
-            detail: { field: "name" },
-          });
-        }
+        const { name } = parseAdapterInput(
+          courseCreateInputSchema,
+          input,
+          "课程名称不能为空",
+          "name",
+        );
         if (state.courses.some((course) => course.name === name)) {
           throwAppError("CONFLICT", "课程名称已存在");
         }
@@ -202,40 +265,23 @@ export function createFixtureDesktopAdapter(
       },
       async import(input: ImportInput) {
         record("handout.import", input);
-        parseAdapterInput(importInputSchema, input, "导入参数不合法", "candidateId");
-        let courseId = input.courseId;
-        if (courseId !== undefined) {
-          const course = state.courses.find((candidate) => candidate.courseId === courseId);
-          if (course === undefined) {
-            throwAppError("COURSE_NOT_FOUND", "未找到归属课程（合成样例数据）");
-          }
-        }
-        let handoutId = input.handoutId;
-        if (handoutId !== undefined) {
-          const handout = state.handouts.find((candidate) => candidate.handoutId === handoutId);
-          if (handout === undefined || (courseId !== undefined && handout.courseId !== courseId)) {
-            throwAppError("HANDOUT_NOT_FOUND", "未找到归属讲义（合成样例数据）");
-          }
-          courseId = handout.courseId;
-        } else {
-          courseId = courseId ?? FIXTURE_IDS.courseDs;
-          const handout = state.handouts.find((candidate) => candidate.courseId === courseId);
-          handoutId = handout?.handoutId ?? FIXTURE_IDS.handoutDs;
-        }
+        const parsed = parseAdapterInput(importInputSchema, input, "导入参数不合法", "candidateId");
+        const course = resolveImportCourse(parsed);
+        const handout = resolveImportHandout(parsed, course.courseId);
         state.importSequence += 1;
         const handoutVersionId = `33333333-3333-4333-8333-${String(990 + state.importSequence).padStart(12, "0")}`;
         const result = createFixtureImportResult({
           handoutVersionId,
-          courseId,
-          handoutId,
-          title: input.title,
+          courseId: course.courseId,
+          handoutId: handout.handoutId,
+          title: parsed.title,
         });
         state.versions.push({
           schemaVersion: 1,
           handoutVersionId,
-          courseId,
-          handoutId,
-          title: input.title,
+          courseId: course.courseId,
+          handoutId: handout.handoutId,
+          title: parsed.title,
           format: "pdf",
           versionStatus: "pending",
           structureVersion: null,
@@ -353,61 +399,88 @@ export function createFixtureDesktopAdapter(
     structure: {
       async getTree(input) {
         record("structure.getTree", input);
-        const version = requireSucceeded(resolveVersion(input.handoutVersionId));
+        const parsed = parseAdapterInput(
+          getTreeInputSchema,
+          input,
+          "结构查询参数不合法",
+          "handoutVersionId",
+        );
+        const version = requireSucceeded(resolveVersion(parsed.handoutVersionId));
         const bundle = createFixtureStructureBundle(version, currentStructureVersion(version));
         return unwrapIpcResult({ ok: true, data: bundle.tree });
       },
       async getParagraphs(input) {
         record("structure.getParagraphs", input);
-        const version = requireSucceeded(resolveVersion(input.handoutVersionId));
+        const parsed = parseAdapterInput(
+          getParagraphsInputSchema,
+          input,
+          "段落查询参数不合法",
+          "handoutVersionId",
+        );
+        const version = requireSucceeded(resolveVersion(parsed.handoutVersionId));
         const bundle = createFixtureStructureBundle(version, currentStructureVersion(version));
         return unwrapIpcResult({ ok: true, data: bundle.sequence });
       },
       async getMetadata(input) {
         record("structure.getMetadata", input);
-        const version = resolveVersion(input.handoutVersionId);
+        const parsed = parseAdapterInput(
+          getMetadataInputSchema,
+          input,
+          "元数据查询参数不合法",
+          "handoutVersionId",
+        );
+        const version = resolveVersion(parsed.handoutVersionId);
         return unwrapIpcResult({ ok: true, data: createFixtureMetadata(version) });
       },
       async changeLevel(input: ChangeLevelInput) {
         record("structure.changeLevel", input);
-        const version = requireSucceeded(resolveVersion(input.handoutVersionId));
-        const before = assertExpectedStructureVersion(version, input.expectedStructureVersion);
+        const parsed = parseAdapterInput(
+          changeLevelInputSchema,
+          input,
+          "调整层级参数不合法",
+          "nodeId",
+        );
+        const version = requireSucceeded(resolveVersion(parsed.handoutVersionId));
+        const before = assertExpectedStructureVersion(version, parsed.expectedStructureVersion);
         return unwrapIpcResult({
           ok: true,
-          data: applyCorrection(version, { correctionType: "change_level", params: input }, before),
+          data: applyCorrection(
+            version,
+            { correctionType: "change_level", params: parsed },
+            before,
+          ),
         });
       },
       async mergeNodes(input: MergeNodesInput) {
         record("structure.mergeNodes", input);
-        const version = requireSucceeded(resolveVersion(input.handoutVersionId));
-        const before = assertExpectedStructureVersion(version, input.expectedStructureVersion);
-        if (input.nodeIds.length < 2) {
-          throwAppError("VALIDATION_ERROR", "合并至少需要 2 个同级相邻节点", {
-            detail: { field: "nodeIds" },
-          });
-        }
+        const parsed = parseAdapterInput(
+          mergeNodesInputSchema,
+          input,
+          "合并节点参数不合法",
+          "nodeIds",
+        );
+        const version = requireSucceeded(resolveVersion(parsed.handoutVersionId));
+        const before = assertExpectedStructureVersion(version, parsed.expectedStructureVersion);
         return unwrapIpcResult({
           ok: true,
-          data: applyCorrection(version, { correctionType: "merge_nodes", params: input }, before),
+          data: applyCorrection(version, { correctionType: "merge_nodes", params: parsed }, before),
         });
       },
       async previewDelete(input) {
         record("structure.previewDelete", input);
-        requireSucceeded(resolveVersion(input.handoutVersionId));
-        if (
-          input.mode === "selected" &&
-          (input.nodeIds === undefined || input.nodeIds.length === 0)
-        ) {
-          throwAppError("VALIDATION_ERROR", "请选择要删除的页眉 / 页脚段落", {
-            detail: { field: "nodeIds" },
-          });
-        }
-        const nodeIds = input.nodeIds ?? candidateParagraphIds;
+        const parsed = parseAdapterInput(
+          previewDeleteInputSchema,
+          input,
+          "删除预览参数不合法",
+          "nodeIds",
+        );
+        requireSucceeded(resolveVersion(parsed.handoutVersionId));
+        const nodeIds = parsed.nodeIds ?? candidateParagraphIds;
         return unwrapIpcResult({
           ok: true,
           data: deletePreviewResultSchema.parse({
             schemaVersion: 1,
-            handoutVersionId: input.handoutVersionId,
+            handoutVersionId: parsed.handoutVersionId,
             ruleVersion: "v1",
             hits: nodeIds.map((paragraphId) => ({
               paragraphId,
@@ -422,17 +495,15 @@ export function createFixtureDesktopAdapter(
       },
       async deleteHeaderFooter(input: DeleteHeaderFooterInput) {
         record("structure.deleteHeaderFooter", input);
-        const version = requireSucceeded(resolveVersion(input.handoutVersionId));
-        const before = assertExpectedStructureVersion(version, input.expectedStructureVersion);
-        if (
-          input.mode === "selected" &&
-          (input.nodeIds === undefined || input.nodeIds.length === 0)
-        ) {
-          throwAppError("VALIDATION_ERROR", "请选择要删除的页眉 / 页脚段落", {
-            detail: { field: "nodeIds" },
-          });
-        }
-        const nodeIds = input.nodeIds ?? candidateParagraphIds;
+        const parsed = parseAdapterInput(
+          deleteHeaderFooterInputSchema,
+          input,
+          "删除页眉页脚参数不合法",
+          "nodeIds",
+        );
+        const version = requireSucceeded(resolveVersion(parsed.handoutVersionId));
+        const before = assertExpectedStructureVersion(version, parsed.expectedStructureVersion);
+        const nodeIds = parsed.nodeIds ?? candidateParagraphIds;
         if (nodeIds.length === 0) {
           throwAppError("CORRECTION_REJECTED", "没有可删除的重复页眉 / 页脚段落", {
             detail: { reasonCode: "NO_DELETE_CANDIDATES" },
@@ -442,29 +513,41 @@ export function createFixtureDesktopAdapter(
           ok: true,
           data: applyCorrection(
             version,
-            { correctionType: "delete_header_footer", params: input, nodeIds },
+            { correctionType: "delete_header_footer", params: parsed, nodeIds },
             before,
           ),
         });
       },
       async listCorrections(input) {
         record("structure.listCorrections", input);
-        requireSucceeded(resolveVersion(input.handoutVersionId));
-        const records = state.corrections.get(input.handoutVersionId) ?? [];
+        const parsed = parseAdapterInput(
+          listCorrectionsInputSchema,
+          input,
+          "校正记录查询参数不合法",
+          "handoutVersionId",
+        );
+        requireSucceeded(resolveVersion(parsed.handoutVersionId));
+        const records = state.corrections.get(parsed.handoutVersionId) ?? [];
         return unwrapIpcResult({
           ok: true,
           data: listCorrectionsResultSchema.parse({
             schemaVersion: 1,
-            handoutVersionId: input.handoutVersionId,
+            handoutVersionId: parsed.handoutVersionId,
             records,
           }),
         });
       },
       async revert(input: RevertInput) {
         record("structure.revert", input);
-        const version = requireSucceeded(resolveVersion(input.handoutVersionId));
-        const before = assertExpectedStructureVersion(version, input.expectedStructureVersion);
-        if (input.targetStructureVersion >= before) {
+        const parsed = parseAdapterInput(
+          revertInputSchema,
+          input,
+          "回退参数不合法",
+          "targetStructureVersion",
+        );
+        const version = requireSucceeded(resolveVersion(parsed.handoutVersionId));
+        const before = assertExpectedStructureVersion(version, parsed.expectedStructureVersion);
+        if (parsed.targetStructureVersion >= before) {
           throwAppError("CORRECTION_REJECTED", "回退目标版本必须早于当前结构版本", {
             detail: { reasonCode: "REVERT_TARGET_INVALID" },
           });
@@ -473,14 +556,20 @@ export function createFixtureDesktopAdapter(
           ok: true,
           data: applyCorrection(
             version,
-            { correctionType: "revert_to_version", params: input },
+            { correctionType: "revert_to_version", params: parsed },
             before,
           ),
         });
       },
       async getHeaderFooterCandidates(input) {
         record("structure.getHeaderFooterCandidates", input);
-        requireSucceeded(resolveVersion(input.handoutVersionId));
+        const parsed = parseAdapterInput(
+          getHeaderFooterCandidatesInputSchema,
+          input,
+          "页眉页脚候选查询参数不合法",
+          "handoutVersionId",
+        );
+        requireSucceeded(resolveVersion(parsed.handoutVersionId));
         return unwrapIpcResult({
           ok: true,
           data: listHeaderFooterCandidatesResultSchema.parse({
@@ -501,7 +590,13 @@ export function createFixtureDesktopAdapter(
       },
       async exportJson(input) {
         record("structure.exportJson", input);
-        requireSucceeded(resolveVersion(input.handoutVersionId));
+        const parsed = parseAdapterInput(
+          exportJsonInputSchema,
+          input,
+          "结构导出参数不合法",
+          "handoutVersionId",
+        );
+        requireSucceeded(resolveVersion(parsed.handoutVersionId));
         return unwrapIpcResult({
           ok: true,
           data: exportJsonResultSchema.parse({
@@ -512,7 +607,18 @@ export function createFixtureDesktopAdapter(
       },
       async previewSource(input) {
         record("structure.previewSource", input);
-        const version = resolveVersion(input.handoutVersionId);
+        const parsed = parseAdapterInput(
+          previewSourceInputSchema,
+          input,
+          "原文预览参数不合法",
+          "handoutVersionId",
+        );
+        const version = resolveVersion(parsed.handoutVersionId);
+        if (version.pageIndexKind === null) {
+          throwAppError("VERSION_NOT_PARSED", "讲义尚未解析成功，无法预览原文（合成样例数据）", {
+            guidance: "请先完成解析",
+          });
+        }
         if (!version.localSourceAvailable) {
           throwAppError("SOURCE_FILE_NOT_FOUND", "本地原件缺失，无法打开原文（合成样例数据）", {
             guidance: "请重新导入原件或查看引用原文降级展示",
@@ -520,7 +626,7 @@ export function createFixtureDesktopAdapter(
         }
         return unwrapIpcResult({
           ok: true,
-          data: createFixturePreviewSourceResult(version, input.nodeId),
+          data: createFixturePreviewSourceResult(version, parsed.nodeId),
         });
       },
     },
@@ -567,10 +673,16 @@ export function createFixtureDesktopAdapter(
     source: {
       async locate(input: SourceLocateInput) {
         record("source.locate", input);
-        const version = resolveVersion(input.handoutVersionId);
+        const parsed = parseAdapterInput(sourceLocateInputSchema, input, "定位入参不合法", "page");
+        const version = resolveVersion(parsed.handoutVersionId);
+        if (version.pageIndexKind === null) {
+          throwAppError("VERSION_NOT_PARSED", "讲义尚未解析成功，无法定位原文（合成样例数据）", {
+            guidance: "请先完成解析",
+          });
+        }
         return unwrapIpcResult({
           ok: true,
-          data: createFixtureSourceLocateResult(input, version),
+          data: createFixtureSourceLocateResult(parsed, version),
         });
       },
     },
@@ -578,10 +690,15 @@ export function createFixtureDesktopAdapter(
     export: {
       async printToPdf(input: ExportPrintToPdfInput) {
         record("export.printToPdf", input);
-        parseAdapterInput(exportPrintToPdfInputSchema, input, "PDF 导出参数不合法", "batchId");
+        const parsed = parseAdapterInput(
+          exportPrintToPdfInputSchema,
+          input,
+          "PDF 导出参数不合法",
+          "batchId",
+        );
         return unwrapIpcResult({
           ok: true,
-          data: createFixtureExportPrintToPdfResult(input),
+          data: createFixtureExportPrintToPdfResult(parsed),
         });
       },
     },

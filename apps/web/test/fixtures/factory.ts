@@ -413,7 +413,11 @@ export function fixtureSchemaCases(): FixtureSchemaCase[] {
       name: "SourceLocateResult (locate_failed)",
       schema: sourceLocateResultSchema,
       value: createFixtureSourceLocateResult(
-        { handoutVersionId: FIXTURE_IDS.versionPdf, page: 1, charStart: 5, charEnd: 5 },
+        {
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          page: 1,
+          quotedText: "未在合成讲义正文中的引用（夹具）",
+        },
         pdfVersion,
       ),
     },

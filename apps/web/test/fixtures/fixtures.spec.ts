@@ -119,7 +119,11 @@ describe("结构夹具：emoji / 辅助平面字符 / 跨页段落 / DOCX 逻辑
       missingVersion,
     );
     const locateFailed = createFixtureSourceLocateResult(
-      { handoutVersionId: pdfFixture.handoutVersionId, page: 1, charStart: 5, charEnd: 5 },
+      {
+        handoutVersionId: pdfFixture.handoutVersionId,
+        page: 1,
+        quotedText: "未在合成讲义正文中的引用（夹具）",
+      },
       pdfFixture,
     );
     expect([located.status, sourceMissing.status, locateFailed.status]).toEqual([

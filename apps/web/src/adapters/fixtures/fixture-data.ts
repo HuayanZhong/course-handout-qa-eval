@@ -54,7 +54,7 @@ import {
   type StructureNode,
   type StructureTree,
 } from "@handout/contracts";
-import { makeAppError } from "../app-error";
+import { makeAppError, parseAdapterInput } from "../app-error";
 import {
   appInfoSchema,
   correctionResultSchema,
@@ -1077,13 +1077,16 @@ export function createFixtureReportSummary(options: { hasSample?: boolean } = {}
   });
 }
 
+/** 夹具题项 / 报告默认归属的章节 key（与 `FIXTURE_DIMENSION_BASE.chapter` 一致，供维度过滤复用）。 */
+export const FIXTURE_CHAPTER_KEY = "ch-001";
+
 const FIXTURE_DIMENSION_BASE: Record<
   ReportDimensionsResponse["dimension"],
   { dimensionKey: string; label: string }
 > = {
   course: { dimensionKey: FIXTURE_IDS.courseDs, label: "数据结构（合成样例）" },
   handout: { dimensionKey: FIXTURE_IDS.handoutDs, label: "第 1 章 线性表（合成样例）" },
-  chapter: { dimensionKey: "ch-001", label: "1.1 栈的存储结构（合成样例）" },
+  chapter: { dimensionKey: FIXTURE_CHAPTER_KEY, label: "1.1 栈的存储结构（合成样例）" },
   question_type: { dimensionKey: "factual_query", label: "事实查询" },
 };
 
@@ -1312,34 +1315,38 @@ export function createFixtureVersionSyncStatus(
 
 export function createFixtureSourceLocateResult(
   input: SourceLocateInput,
-  version: HandoutVersionSummary | undefined,
+  version: HandoutVersionSummary,
 ): SourceLocateResult {
-  if (version === undefined) {
-    throw new Error("fixture locate requires an existing version");
+  if (version.pageIndexKind === null) {
+    throw new Error("fixture locate requires a parsed version (pageIndexKind)");
   }
-  const pageIndexKind = version.pageIndexKind ?? "pdf_physical";
+  const pageIndexKind = version.pageIndexKind;
   const base = {
     schemaVersion: 1 as const,
     handoutVersionId: version.handoutVersionId,
     pageIndexKind,
     page: input.page,
   };
-  if (
-    input.charStart !== undefined &&
-    input.charEnd !== undefined &&
-    input.charEnd <= input.charStart
-  ) {
-    return sourceLocateResultSchema.parse({
-      ...base,
-      status: "locate_failed",
-      notice: "字符区间无效，未在本地原件中定位（降级展示）",
-    });
-  }
   if (!version.localSourceAvailable) {
     return sourceLocateResultSchema.parse({
       ...base,
       status: "source_missing",
       notice: "本地无原件，未在本地原件中定位（降级展示）",
+    });
+  }
+  // 合法触发 locate_failed：引用原文未在合成正文中匹配，或码点区间越界（非法入参由入参 schema 拒绝）。
+  const bodyCodePointLength = fixtureCodePointLength(BODY_TEXT);
+  const quotedTextNotMatched =
+    input.quotedText !== undefined && !BODY_TEXT.includes(input.quotedText);
+  const rangeOutOfBounds =
+    input.charEnd !== undefined &&
+    (input.charEnd > bodyCodePointLength ||
+      (input.charStart !== undefined && input.charStart >= bodyCodePointLength));
+  if (quotedTextNotMatched || rangeOutOfBounds) {
+    return sourceLocateResultSchema.parse({
+      ...base,
+      status: "locate_failed",
+      notice: "引用内容未在本地原件中定位（降级展示）",
     });
   }
   if (pageIndexKind === "docx_logical_page") {
@@ -1393,22 +1400,48 @@ export function createFixtureImportResult(version: {
   };
 }
 
+function sanitizePdfDisplayName(rawName: string, fallbackBase: string): string {
+  const baseName = rawName.split(/[\\/]/).pop() ?? "";
+  const cleaned = baseName.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[. ]+$/g, "");
+  const fallback = fallbackBase.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[. ]+$/g, "");
+  const candidate = cleaned.length > 0 && cleaned !== "." && cleaned !== ".." ? cleaned : fallback;
+  if (candidate.length === 0 || candidate === "." || candidate === "..") {
+    throw makeAppError("VALIDATION_ERROR", "导出文件名不合法", {
+      detail: { field: "suggestedFileName" },
+    });
+  }
+  return candidate.toLowerCase().endsWith(".pdf") ? candidate : `${candidate}.pdf`;
+}
+
 export function createFixtureExportPrintToPdfResult(
   input: ExportPrintToPdfInput,
 ): ExportPrintToPdfResult {
-  const parsed = exportPrintToPdfInputSchema.parse(input);
-  const fallbackName = `${parsed.batchId}.pdf`;
-  const rawName = parsed.suggestedFileName ?? fallbackName;
-  const baseName = rawName.split(/[\\/]/).pop() ?? fallbackName;
-  const fileName = baseName.endsWith(".pdf") ? baseName : `${baseName}.pdf`;
-  return exportPrintToPdfResultSchema.parse({ status: "saved", fileName });
+  const parsed = parseAdapterInput(
+    exportPrintToPdfInputSchema,
+    input,
+    "PDF 导出参数不合法",
+    "batchId",
+  );
+  const fallbackBase = `${parsed.batchId}.pdf`;
+  const rawName = parsed.suggestedFileName ?? fallbackBase;
+  const fileName = sanitizePdfDisplayName(rawName, fallbackBase);
+  const result = exportPrintToPdfResultSchema.safeParse({ status: "saved", fileName });
+  if (!result.success) {
+    throw makeAppError("VALIDATION_ERROR", "导出文件名不合法", {
+      detail: { field: parsed.suggestedFileName === undefined ? "batchId" : "suggestedFileName" },
+    });
+  }
+  return result.data;
 }
 
 export function createFixturePreviewSourceResult(
   version: HandoutVersionSummary,
   nodeId: string,
 ): PreviewSourceResult {
-  const pageIndexKind = version.pageIndexKind ?? "pdf_physical";
+  if (version.pageIndexKind === null) {
+    throw new Error("fixture previewSource requires a parsed version (pageIndexKind)");
+  }
+  const pageIndexKind = version.pageIndexKind;
   if (pageIndexKind === "docx_logical_page") {
     return previewSourceResultSchema.parse({
       schemaVersion: 1,

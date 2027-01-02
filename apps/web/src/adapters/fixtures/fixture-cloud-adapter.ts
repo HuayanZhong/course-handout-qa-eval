@@ -16,11 +16,12 @@ import { parseAdapterInput, throwAppError } from "../app-error";
 import type { CloudAdapter, QaRecordsQueryInput, ReportItemsQueryInput } from "../types";
 import { createAdapterCallRecorder, type AdapterCallRecorder } from "./adapter-call";
 import {
+  FIXTURE_CHAPTER_KEY,
   FIXTURE_IDS,
   FIXTURE_TIMESTAMPS,
+  FIXTURE_VERSION_SYNC_INDEX,
   createFixtureAuthSession,
   createFixtureBatches,
-  FIXTURE_VERSION_SYNC_INDEX,
   createFixtureErrorTypesMixed,
   createFixtureEvalItemResult,
   createFixtureEvalOptions,
@@ -129,7 +130,12 @@ export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = 
     evaluation: {
       async listBatches(courseId) {
         record("evaluation.listBatches", courseId === undefined ? undefined : { courseId });
-        return createFixtureBatches();
+        const batches = createFixtureBatches();
+        if (courseId === undefined) {
+          return batches;
+        }
+        // 夹具批次归属默认合成课程（契约 EvalBatchSummary 不含 courseId）；其他课程无批次。
+        return courseId === FIXTURE_IDS.courseDs ? batches : [];
       },
       async createBatch(input) {
         record("evaluation.createBatch", input);
@@ -155,8 +161,10 @@ export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = 
         record("evaluation.getOptions");
         return createFixtureEvalOptions();
       },
-      subscribeBatchProgress(_listener, _subscriptionOptions) {
+      subscribeBatchProgress(_listener, subscriptionOptions) {
         record("evaluation.subscribeBatchProgress");
+        // fixture 模式无真实 SSE：通知调用方降级为轮询（与不可用适配器同口径），不伪造服务端事件。
+        subscriptionOptions?.onFallback?.("unsupported");
         return () => {};
       },
     },
@@ -189,11 +197,31 @@ export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = 
           createFixtureEvalItemResult({ outcome: "answered", withOptionalTrace: true }),
           createFixtureEvalItemResult({ outcome: "no_retrieval", withOptionalTrace: true }),
         ];
+        const matchesDimension = (item: (typeof items)[number]): boolean => {
+          if (parsedQuery.dimension === undefined) {
+            return true;
+          }
+          // 契约 reportFiltersSchema 已保证 dimension 与 dimensionKey 成对出现。
+          const dimensionKey = parsedQuery.dimensionKey;
+          switch (parsedQuery.dimension) {
+            case "question_type":
+              return item.questionType === dimensionKey;
+            case "course":
+              return dimensionKey === FIXTURE_IDS.courseDs;
+            case "handout":
+              return dimensionKey === FIXTURE_IDS.handoutDs;
+            case "chapter":
+              return dimensionKey === FIXTURE_CHAPTER_KEY;
+            default:
+              return false;
+          }
+        };
         const errorTypeFilter = parsedQuery.errorType;
-        const filtered =
-          errorTypeFilter === undefined
-            ? items
-            : items.filter((item) => item.errorTypes.includes(errorTypeFilter));
+        const filtered = items.filter(
+          (item) =>
+            matchesDimension(item) &&
+            (errorTypeFilter === undefined || item.errorTypes.includes(errorTypeFilter)),
+        );
         const page = filtered.slice(parsedQuery.offset, parsedQuery.offset + parsedQuery.limit);
         return { items: page, total: filtered.length };
       },

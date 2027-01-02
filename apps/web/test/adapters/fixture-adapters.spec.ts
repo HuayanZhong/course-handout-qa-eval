@@ -102,19 +102,86 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
     });
   });
 
-  it("source.locate 四状态（located / located_degraded / source_missing / locate_failed）不回退为错误", async () => {
+  it("source.locate 校验入参并返回四状态（非法入参 → VALIDATION_ERROR，不伪造降级）", async () => {
     const desktop = createFixtureDesktopAdapter();
-    const locate = async (handoutVersionId: string, charStart: number, charEnd: number) =>
-      sourceLocateResultSchema.parse(
-        await desktop.source.locate({ handoutVersionId, page: 1, charStart, charEnd }),
-      );
+    const locate = async (input: Parameters<typeof desktop.source.locate>[0]) =>
+      sourceLocateResultSchema.parse(await desktop.source.locate(input));
 
-    expect((await locate(FIXTURE_IDS.versionPdf, 0, 5)).status).toBe("located");
-    const degraded = await locate(FIXTURE_IDS.versionDocx, 0, 5);
+    expect(
+      (
+        await locate({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          page: 1,
+          charStart: 0,
+          charEnd: 5,
+        })
+      ).status,
+    ).toBe("located");
+    const degraded = await locate({
+      handoutVersionId: FIXTURE_IDS.versionDocx,
+      page: 1,
+      charStart: 0,
+      charEnd: 5,
+    });
     expect(degraded.status).toBe("located_degraded");
     expect(degraded.notice).toBeTruthy();
-    expect((await locate(FIXTURE_IDS.versionSourceMissing, 0, 5)).status).toBe("source_missing");
-    expect((await locate(FIXTURE_IDS.versionPdf, 5, 5)).status).toBe("locate_failed");
+    expect(
+      (
+        await locate({
+          handoutVersionId: FIXTURE_IDS.versionSourceMissing,
+          page: 1,
+          charStart: 0,
+          charEnd: 5,
+        })
+      ).status,
+    ).toBe("source_missing");
+    // locate_failed：契约合法入参下的预期降级（quotedText 未匹配 / 码点区间越界）。
+    expect(
+      (
+        await locate({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          page: 1,
+          quotedText: "未在合成讲义正文中的引用（夹具）",
+        })
+      ).status,
+    ).toBe("locate_failed");
+    expect(
+      (
+        await locate({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          page: 1,
+          charStart: 0,
+          charEnd: 9999,
+        })
+      ).status,
+    ).toBe("locate_failed");
+
+    // 非法入参归一为 VALIDATION_ERROR + detail.field（不抛裸 ZodError，也不当作 locate_failed）。
+    await expect(
+      catchAppError(
+        desktop.source.locate({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          page: 1,
+          charStart: 5,
+          charEnd: 5,
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR", detail: { field: "charEnd" } });
+    await expect(
+      catchAppError(
+        desktop.source.locate({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          page: 1,
+          charStart: 0,
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR", detail: { field: "charStart" } });
+    // 非 succeeded 版本保留 pageIndexKind=null 语义：拒绝定位，不回落 pdf_physical。
+    await expect(
+      catchAppError(
+        desktop.source.locate({ handoutVersionId: FIXTURE_IDS.versionPending, page: 1 }),
+      ),
+    ).resolves.toMatchObject({ code: "VERSION_NOT_PARSED" });
   });
 
   it("结构校正：成功返回新结构版本，过期版本 / 非法回退返回 AppError", async () => {
@@ -159,6 +226,45 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
       detail: { reasonCode: "REVERT_TARGET_INVALID" },
     });
 
+    // 入参校验统一归一为 VALIDATION_ERROR（不抛裸 ZodError）
+    await expect(
+      catchAppError(
+        desktop.structure.changeLevel({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          expectedStructureVersion: 2,
+          nodeId: "node-paragraph-0002",
+          action: "reparent",
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR", detail: { field: "newParentId" } });
+    await expect(
+      catchAppError(
+        desktop.structure.previewDelete({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          mode: "repeated_text",
+          nodeIds: [],
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR", detail: { field: "nodeIds" } });
+    await expect(
+      catchAppError(
+        desktop.structure.deleteHeaderFooter({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          expectedStructureVersion: 2,
+          mode: "selected",
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR", detail: { field: "nodeIds" } });
+    await expect(
+      catchAppError(
+        desktop.structure.mergeNodes({
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          expectedStructureVersion: 2,
+          nodeIds: ["only-one-node"],
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
+
     await expect(
       catchAppError(desktop.structure.getTree({ handoutVersionId: FIXTURE_IDS.versionFailed })),
     ).resolves.toMatchObject({ code: "VERSION_NOT_PARSED" });
@@ -181,7 +287,7 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
     ).toBe("cancelled");
   });
 
-  it("previewSource 对 DOCX 返回 opened_degraded，原件缺失返回 SOURCE_FILE_NOT_FOUND", async () => {
+  it("previewSource 对 DOCX 返回 opened_degraded，原件缺失 / 未解析版本返回 AppError", async () => {
     const desktop = createFixtureDesktopAdapter();
     const degraded = await desktop.structure.previewSource({
       handoutVersionId: FIXTURE_IDS.versionDocx,
@@ -197,6 +303,72 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
         }),
       ),
     ).resolves.toMatchObject({ code: "SOURCE_FILE_NOT_FOUND" });
+    await expect(
+      catchAppError(
+        desktop.structure.previewSource({
+          handoutVersionId: FIXTURE_IDS.versionPending,
+          nodeId: "node-paragraph-0001",
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "VERSION_NOT_PARSED" });
+  });
+
+  it("handout.import 按目标课程解析 / 创建讲义归属（不回落默认课程）", async () => {
+    const desktop = createFixtureDesktopAdapter();
+    const createdCourse = await desktop.course.create({ name: "数据库原理（合成样例）" });
+    const courseId = createdCourse.course.courseId;
+    const imported = await desktop.handout.import({
+      candidateId: "candidate-fixture-0001",
+      title: "第 1 章 关系模型（合成样例）",
+      courseId,
+      handoutTitle: "第 1 章 关系模型（合成样例）",
+    });
+    expect(imported.courseId).toBe(courseId);
+    expect(imported.metadata.title).toBe("第 1 章 关系模型（合成样例）");
+    expect(imported.metadata.versionStatus).toBe("pending");
+    const handouts = await desktop.handout.list({ courseId });
+    expect(handouts.handouts).toContainEqual({
+      handoutId: imported.handoutId,
+      courseId,
+      title: "第 1 章 关系模型（合成样例）",
+    });
+    const versions = await desktop.handout.listVersions({ courseId });
+    expect(
+      versions.versions.some((version) => version.handoutVersionId === imported.handoutVersionId),
+    ).toBe(true);
+
+    // 同课程 + 同 handoutTitle 复用既有讲义；新版本仍归属同一讲义。
+    const second = await desktop.handout.import({
+      candidateId: "candidate-fixture-0001",
+      title: "第 2 章 关系代数（合成样例）",
+      courseId,
+      handoutTitle: "第 1 章 关系模型（合成样例）",
+    });
+    expect(second.courseId).toBe(courseId);
+    expect(second.handoutId).toBe(imported.handoutId);
+
+    // 未传 courseId / handoutId：按 courseTitle ?? title 创建默认课程与讲义。
+    const auto = await desktop.handout.import({
+      candidateId: "candidate-fixture-0001",
+      title: "操作系统（合成样例）",
+    });
+    expect(auto.courseId).not.toBe(courseId);
+    expect(
+      (await desktop.course.list()).courses.some((course) => course.courseId === auto.courseId),
+    ).toBe(true);
+    expect((await desktop.handout.list({ courseId: auto.courseId })).handouts).toHaveLength(1);
+
+    // 显式 handoutId 归属其他课程时拒绝。
+    await expect(
+      catchAppError(
+        desktop.handout.import({
+          candidateId: "candidate-fixture-0001",
+          title: "跨课程讲义（合成样例）",
+          courseId,
+          handoutId: FIXTURE_IDS.handoutDs,
+        }),
+      ),
+    ).resolves.toMatchObject({ code: "HANDOUT_NOT_FOUND" });
   });
 
   it("export.printToPdf 只返回展示名（取 basename），并拒绝未声明字段", async () => {
@@ -218,6 +390,33 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
         }),
       ),
     ).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
+
+    // 展示名净化：以分隔符结尾回退默认名（不产生 ".pdf"）、去控制字符与末尾点 / 空格。
+    await expect(
+      desktop.export.printToPdf({
+        batchId: FIXTURE_IDS.batchCompleted,
+        suggestedFileName: "dir/sub/",
+      }),
+    ).resolves.toEqual({
+      status: "saved",
+      fileName: `${FIXTURE_IDS.batchCompleted}.pdf`,
+    });
+    await expect(
+      desktop.export.printToPdf({
+        batchId: FIXTURE_IDS.batchCompleted,
+        suggestedFileName: "报\u0000告.pdf",
+      }),
+    ).resolves.toEqual({ status: "saved", fileName: "报告.pdf" });
+    await expect(
+      desktop.export.printToPdf({
+        batchId: FIXTURE_IDS.batchCompleted,
+        suggestedFileName: "报告. ",
+      }),
+    ).resolves.toEqual({ status: "saved", fileName: "报告.pdf" });
+    // 回退结果仍不符合展示名规则（盘符前缀）→ 归一为 AppError，不抛裸 ZodError。
+    await expect(
+      catchAppError(desktop.export.printToPdf({ batchId: "a:report" })),
+    ).resolves.toMatchObject({ code: "VALIDATION_ERROR", detail: { field: "batchId" } });
   });
 });
 
@@ -288,6 +487,9 @@ describe("fixture CloudAdapter（同源 BFF 语义）", () => {
     const batches = await cloud.evaluation.listBatches();
     expect(batches.every((batch) => evalBatchSummarySchema.safeParse(batch).success)).toBe(true);
     expect(new Set(batches.map((batch) => batch.batchId)).size).toBe(batches.length);
+    // courseId 过滤：夹具批次归属默认合成课程；其他课程无批次。
+    expect(await cloud.evaluation.listBatches(FIXTURE_IDS.courseDs)).toHaveLength(batches.length);
+    expect(await cloud.evaluation.listBatches(FIXTURE_IDS.courseCn)).toEqual([]);
     const created = await cloud.evaluation.createBatch({
       evalDatasetVersionId: FIXTURE_IDS.datasetVersion,
       configSnapshotId: FIXTURE_IDS.configSnapshot,
@@ -323,9 +525,58 @@ describe("fixture CloudAdapter（同源 BFF 语义）", () => {
     expect(paged).toMatchObject({ total: 2 });
     expect(paged.items).toHaveLength(1);
 
+    // 维度过滤（dimension + dimensionKey）：题型 / 章节 / 讲义 / 课程；不匹配返回空。
+    expect(
+      (
+        await cloud.report.getItems(FIXTURE_IDS.batchCompleted, {
+          dimension: "question_type",
+          dimensionKey: "concept_definition",
+        })
+      ).total,
+    ).toBe(2);
+    expect(
+      await cloud.report.getItems(FIXTURE_IDS.batchCompleted, {
+        dimension: "question_type",
+        dimensionKey: "factual_query",
+      }),
+    ).toEqual({ items: [], total: 0 });
+    expect(
+      (
+        await cloud.report.getItems(FIXTURE_IDS.batchCompleted, {
+          dimension: "chapter",
+          dimensionKey: "ch-001",
+        })
+      ).total,
+    ).toBe(2);
+    expect(
+      (
+        await cloud.report.getItems(FIXTURE_IDS.batchCompleted, {
+          dimension: "chapter",
+          dimensionKey: "ch-999",
+        })
+      ).total,
+    ).toBe(0);
+    expect(
+      (
+        await cloud.report.getItems(FIXTURE_IDS.batchCompleted, {
+          dimension: "handout",
+          dimensionKey: FIXTURE_IDS.handoutDs,
+        })
+      ).total,
+    ).toBe(2);
+
     expect((await cloud.knowledgeBase.getStatus(FIXTURE_IDS.versionPptx)).indexStatus).toBe(
       "ready",
     );
+  });
+
+  it("subscribeBatchProgress 在 fixture 模式通知调用方降级轮询（不伪造服务端事件）", () => {
+    const cloud = createFixtureCloudAdapter();
+    const onFallback = vi.fn<(reason: string) => void>();
+    const unsubscribe = cloud.evaluation.subscribeBatchProgress(() => undefined, { onFallback });
+    expect(onFallback).toHaveBeenCalledWith("unsupported");
+    expect(typeof unsubscribe).toBe("function");
+    unsubscribe();
   });
 
   it("fixture 适配器不发起任何 fetch 网络请求，且记录调用入参", async () => {
