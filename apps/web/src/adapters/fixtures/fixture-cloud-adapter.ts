@@ -53,10 +53,28 @@ const KNOWN_BATCH_IDS: ReadonlySet<string> = new Set([
  * - 纯内存，不发起任何 `fetch` / `EventSource` 网络请求，不写浏览器存储；
  * - 默认会话为 `authenticated`（合成样例用户），可经 `session` 选项切换为 `anonymous` / `unavailable`。
  */
+const BATCH_STATUS_BY_ID: Readonly<Record<string, string>> = {
+  [FIXTURE_IDS.batchRunning]: "running",
+  [FIXTURE_IDS.batchFailed]: "failed",
+  [FIXTURE_IDS.batchQueued]: "queued",
+  [FIXTURE_IDS.batchCreated]: "queued",
+};
+
 function assertKnownBatch(batchId: string): void {
   if (!KNOWN_BATCH_IDS.has(batchId)) {
     throwAppError("REPORT_NOT_FOUND", "未找到评测批次或报告（合成样例数据）");
   }
+}
+
+/** 仅 `completed` 批次有报告；其余状态（含 `partially_failed`）→ 409 `REPORT_NOT_READY`。 */
+function assertReportReady(batchId: string): void {
+  assertKnownBatch(batchId);
+  if (batchId === FIXTURE_IDS.batchCompleted) {
+    return;
+  }
+  throwAppError("REPORT_NOT_READY", "报告尚未就绪", {
+    guidance: `批次当前状态：${BATCH_STATUS_BY_ID[batchId] ?? "unknown"}，报告尚未生成`,
+  });
 }
 
 export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = {}): CloudAdapter {
@@ -172,22 +190,22 @@ export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = 
     report: {
       async getBundle(batchId) {
         record("report.getBundle", { batchId });
-        assertKnownBatch(batchId);
+        assertReportReady(batchId);
         return createFixtureReportBundle(batchId);
       },
       async getDimensions(batchId, dimension) {
         record("report.getDimensions", { batchId, dimension });
-        assertKnownBatch(batchId);
+        assertReportReady(batchId);
         return createFixtureReportDimensions(dimension);
       },
       async getErrorTypes(batchId) {
         record("report.getErrorTypes", { batchId });
-        assertKnownBatch(batchId);
+        assertReportReady(batchId);
         return createFixtureErrorTypesMixed();
       },
       async getItems(batchId, query?: ReportItemsQueryInput): Promise<ReportItemsResponse> {
         record("report.getItems", { batchId, ...query });
-        assertKnownBatch(batchId);
+        assertReportReady(batchId);
         const parsedQuery = parseAdapterInput(
           reportItemsQuerySchema,
           query ?? {},
@@ -216,18 +234,27 @@ export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = 
               return dimensionKey === FIXTURE_IDS.handoutDs;
             case "chapter":
               return dimensionKey === FIXTURE_CHAPTER_KEY;
+            case "eval_batch":
+              return dimensionKey === batchId;
             default:
               return false;
           }
         };
         const errorTypeFilter = parsedQuery.errorType;
+        const failureOnly = parsedQuery.failureOnly === true;
         const filtered = items.filter(
           (item) =>
             matchesDimension(item) &&
-            (errorTypeFilter === undefined || item.errorTypes.includes(errorTypeFilter)),
+            (errorTypeFilter === undefined || item.errorTypes.includes(errorTypeFilter)) &&
+            (!failureOnly || item.errorTypes.length > 0),
         );
         const page = filtered.slice(parsedQuery.offset, parsedQuery.offset + parsedQuery.limit);
-        return { items: page, total: filtered.length };
+        return {
+          items: page,
+          total: filtered.length,
+          limit: parsedQuery.limit,
+          offset: parsedQuery.offset,
+        };
       },
     },
 

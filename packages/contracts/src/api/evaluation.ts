@@ -9,12 +9,14 @@ export const evalBatchSummarySchema = z.object({
   batchId: z.string().min(1),
   evalDatasetVersionId: z.string().min(1),
   configSnapshotId: z.string().min(1),
-  status: evalBatchStatusSchema, // 字段名统一为 status（非 state）
+  status: evalBatchStatusSchema, // 字段名统一为 status（非 state）；含 partially_failed
   processed: z.number().int().min(0),
   total: z.number().int().min(0),
   createdAt: isoTimestampSchema,
   finishedAt: isoTimestampSchema.nullable().optional(),
   error: appErrorSchema.nullable().optional(), // 失败原因（脱敏）
+  label: z.string().min(1).nullable().optional(), // 批次展示标签（模块 4/6 提供；缺省用 batchId）
+  experimentId: z.string().uuid().nullable().optional(), // 所属实验（模块 6 / F-14）
 });
 export type EvalBatchSummary = z.infer<typeof evalBatchSummarySchema>;
 

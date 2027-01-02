@@ -16,4 +16,5 @@ export * from "./errors/codes.ts";
 export * from "./errors/outcome.ts";
 export * from "./model/qa-output.ts";
 export * from "./errors/handout.ts";
+export * from "./export/csv.ts";
 export * from "./structure/index.ts";

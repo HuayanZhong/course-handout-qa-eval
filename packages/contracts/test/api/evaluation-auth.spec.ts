@@ -120,9 +120,25 @@ describe("evaluation contracts", () => {
   it("uses status field (not state) and accepts null boundaries", () => {
     expect(evalBatchSummarySchema.parse(batch).status).toBe("running");
     expect(evalBatchSummarySchema.safeParse({ ...batch, status: "completed" }).success).toBe(true);
+    expect(evalBatchSummarySchema.safeParse({ ...batch, status: "partially_failed" }).success).toBe(
+      true,
+    );
     expect(evalBatchSummarySchema.safeParse({ ...batch, status: "failed" }).success).toBe(true);
     expect(evalBatchSummarySchema.safeParse({ ...batch, status: "cancelled" }).success).toBe(true);
     expect(evalBatchSummarySchema.safeParse({ ...batch, status: "succeeded" }).success).toBe(false);
+    expect(
+      evalBatchSummarySchema.safeParse({
+        ...batch,
+        label: "基线批次",
+        experimentId: "11111111-1111-4111-8111-111111111111",
+      }).success,
+    ).toBe(true);
+    expect(
+      evalBatchSummarySchema.safeParse({ ...batch, label: null, experimentId: null }).success,
+    ).toBe(true);
+    expect(evalBatchSummarySchema.safeParse({ ...batch, experimentId: "not-a-uuid" }).success).toBe(
+      false,
+    );
     const { status: _status, ...withoutStatus } = batch;
     expect(evalBatchSummarySchema.safeParse({ ...withoutStatus, state: "running" }).success).toBe(
       false,

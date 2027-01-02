@@ -629,9 +629,9 @@ export function fixtureSchemaCases(): FixtureSchemaCase[] {
       value: createFixtureReportBundle(FIXTURE_IDS.batchCompleted),
     },
     {
-      name: "ReportBundleResponse (running → report null)",
-      schema: reportBundleResponseSchema,
-      value: createFixtureReportBundle(FIXTURE_IDS.batchRunning),
+      name: "ReportDimensionsResponse (eval_batch)",
+      schema: reportDimensionsResponseSchema,
+      value: createFixtureReportDimensions("eval_batch"),
     },
     {
       name: "ReportDimensionsResponse",

@@ -311,18 +311,25 @@ describe("报告夹具：0 / 1 / null 边界、ratio = count / sampleSize、无�
     ).toBe(false);
   });
 
-  it("无样本 → errorTypes: []；有样本含 0 → 5 类齐全且 count=0、ratio=0", () => {
+  it("无样本（sampleSize=0）→ 5 类错误类型仍齐全且 count=0、ratio=null；有样本含 0 → ratio=0", () => {
     const noSample = createFixtureReportSummary({ hasSample: false });
-    expect(noSample.sampleSize).toBeNull();
-    expect(noSample.errorTypes).toEqual([]);
+    expect(noSample.sampleSize).toBe(0);
+    expect(noSample.errorTypes).toHaveLength(5);
+    for (const stat of noSample.errorTypes) {
+      expect(stat.count).toBe(0);
+      expect(stat.ratio).toBeNull();
+    }
     expect(noSample.metrics.every((metric) => metric.mean === null)).toBe(true);
+    expect(noSample.outcomeDistribution.every((entry) => entry.count === 0)).toBe(true);
+    expect(noSample.outcomeDistribution.every((entry) => entry.ratio === null)).toBe(true);
     expect(reportSummarySchema.safeParse(noSample).success).toBe(true);
 
-    // 无样本却带非空 errorTypes 拒绝（区分「暂无数据」与「有样本为 0」）
+    // sampleSize=0 时 ratio 必须为 null（不得用 0 冒充）
+    const zeroStatsWithSampleSize = createFixtureErrorTypesWithZeros();
     expect(
       reportSummarySchema.safeParse({
         ...noSample,
-        errorTypes: createFixtureErrorTypesWithZeros(),
+        errorTypes: zeroStatsWithSampleSize,
       }).success,
     ).toBe(false);
 
@@ -344,12 +351,14 @@ describe("报告夹具：0 / 1 / null 边界、ratio = count / sampleSize、无�
     expect(
       reportSummarySchema.safeParse({
         ...withSample,
-        errorTypes: [{ errorType: "wrong_page_citation", count: 3, ratio: 0.5 }],
+        errorTypes: withSample.errorTypes.map((stat, index) =>
+          index === 2 ? { ...stat, ratio: 0.5 } : stat,
+        ),
       }).success,
     ).toBe(false);
   });
 
-  it("EvalItemResult：citations 复用 QaCitation、evalValidationRecords、预留可选字段、无 chunks[]", () => {
+  it("EvalItemResult：citations 复用 QaCitation、evalValidationRecords、预留可选字段与 chunks 定位摘要", () => {
     const item = createFixtureEvalItemResult({ outcome: "answered", withOptionalTrace: true });
     expect(item.citations[0]?.claimId).toBeTruthy();
     expect("chunkId" in (item.citations[0] ?? {})).toBe(false);
@@ -367,9 +376,23 @@ describe("报告夹具：0 / 1 / null 边界、ratio = count / sampleSize、无�
     expect("retrievedChunks" in withoutTrace).toBe(false);
     expect(evalItemResultSchema.safeParse(withoutTrace).success).toBe(true);
 
-    // 旧字段 chunks[] 已删除（非 strict 输出 schema 会剥离未知字段）
-    const parsed = evalItemResultSchema.parse({ ...item, chunks: [] });
-    expect("chunks" in parsed).toBe(false);
+    // chunks[] 为可选片段定位摘要；未知字段被 strict 拒绝
+    const withChunks = evalItemResultSchema.parse({
+      ...item,
+      itemOrder: 1,
+      chunks: [
+        {
+          chunkId: "chunk-0001",
+          handoutVersionId: FIXTURE_IDS.versionPdf,
+          headingPath: ["第 1 章 线性表（合成样例）"],
+          pageRange: { start: 1, end: 1 },
+          charStart: 0,
+          charEnd: 11,
+        },
+      ],
+    });
+    expect(withChunks.chunks?.[0]?.chunkId).toBe("chunk-0001");
+    expect(evalItemResultSchema.safeParse({ ...item, extra: 1 }).success).toBe(false);
     // 旧字段名 validationRecords 不再生效（缺少必填 evalValidationRecords）
     const { evalValidationRecords: _removed, ...withoutValidation } = item;
     expect(

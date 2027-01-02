@@ -35,7 +35,7 @@ describe("export:printToPdf input (safety constraints)", () => {
     expect(exportPrintToPdfInputSchema.safeParse({ batchId: "" }).success).toBe(false);
   });
 
-  it("reuses reportFiltersSchema: paired dimension/dimensionKey, single-batch four dimensions, strict", () => {
+  it("reuses reportFiltersSchema: paired dimension/dimensionKey, five dimensions incl. eval_batch, strict", () => {
     expect(
       exportPrintToPdfInputSchema.safeParse({
         batchId: "batch-1",
@@ -51,7 +51,13 @@ describe("export:printToPdf input (safety constraints)", () => {
     expect(
       exportPrintToPdfInputSchema.safeParse({
         batchId: "batch-1",
-        filters: { dimension: "eval_batch", dimensionKey: "batch-1" },
+        filters: { dimension: "eval_batch", dimensionKey: "batch-1", failureOnly: true },
+      }).success,
+    ).toBe(true);
+    expect(
+      exportPrintToPdfInputSchema.safeParse({
+        batchId: "batch-1",
+        filters: { dimension: "batch", dimensionKey: "batch-1" },
       }).success,
     ).toBe(false);
     expect(
