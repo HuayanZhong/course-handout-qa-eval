@@ -15,16 +15,19 @@ function isValidEmbedding(vector: unknown): vector is number[] {
   return vector.every((value) => typeof value === "number" && Number.isFinite(value));
 }
 
-/** 构造 LangChain.js 向量客户端（OpenAI 兼容 `/embeddings`；`dimensions: 1024`）。 */
+/**
+ * 构造 LangChain.js 向量客户端（OpenAI 兼容 `/embeddings`；`dimensions: 1024`）。
+ * 基址或凭据缺失时与 `createChatModel` 一致 fail fast 抛 `MODEL_UNAVAILABLE`，不发起真实请求。
+ */
 export function createEmbeddingModel(
   config: ModelRuntimeConfig["embedding"],
   options: EmbeddingCallOptions,
 ): OpenAIEmbeddings {
-  if (config.baseURL === null) {
+  if (config.baseURL === null || config.apiKey === null) {
     throw new ModelCallError("MODEL_UNAVAILABLE", "embedding");
   }
   return new OpenAIEmbeddings({
-    apiKey: config.apiKey ?? "not-required",
+    apiKey: config.apiKey,
     model: options.modelVersion,
     dimensions: EMBEDDING_DIMENSION,
     configuration: {

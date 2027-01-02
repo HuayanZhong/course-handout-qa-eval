@@ -525,14 +525,31 @@ describe("mock providers", () => {
       }),
     ).rejects.toMatchObject({ code: "MODEL_UNAVAILABLE" });
 
-    const embedding = new LangChainEmbeddingProvider({
+    const embeddingWithoutBaseUrl = new LangChainEmbeddingProvider({
       baseURL: null,
       apiKey: null,
       sessionId: "s",
       userAgent: "ua",
     });
     await expect(
-      embedding.embedQuery("q", { modelVersion: "qwen3-embedding-8b", timeoutMs: 1000 }),
+      embeddingWithoutBaseUrl.embedQuery("q", {
+        modelVersion: "qwen3-embedding-8b",
+        timeoutMs: 1000,
+      }),
+    ).rejects.toMatchObject({ code: "MODEL_UNAVAILABLE" });
+
+    // 基址已配置但凭据缺失时与 chat 适配器一致 fail fast，不以占位密钥发起请求。
+    const embeddingWithoutApiKey = new LangChainEmbeddingProvider({
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
+      apiKey: null,
+      sessionId: "s",
+      userAgent: "ua",
+    });
+    await expect(
+      embeddingWithoutApiKey.embedQuery("q", {
+        modelVersion: "qwen3-embedding-8b",
+        timeoutMs: 1000,
+      }),
     ).rejects.toMatchObject({ code: "MODEL_UNAVAILABLE" });
 
     const rewrite = new LangChainQueryRewriteProvider({
