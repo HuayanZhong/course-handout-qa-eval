@@ -107,10 +107,14 @@ export type SyncGetStateInput = z.infer<typeof syncGetStateInputSchema>;
 export const syncGetStateResponseSchema = ipcResultSchema(syncGetStateResultSchema);
 export const syncSetEnabledResponseSchema = ipcResultSchema(syncSetEnabledResultSchema);
 
-/** 仅可触发指定讲义版本（可选）；不接受任意本地路径 / 文件名。 */
+/**
+ * 仅可触发指定讲义版本（可选）；不接受任意本地路径 / 文件名。
+ * 与 FOMA-30/33 桌面 IPC（`syncGetVersionStatusInputSchema`）一致用 `min(1)`（本地工作区 ID 可为非 UUID 字符串）；
+ * 云端同步载荷仍按 A-1 使用 UUID（T9/T10 负责本地 ID ↔ 云端 UUID 映射）。
+ */
 export const syncTriggerInputSchema = z
   .object({
-    handoutVersionId: z.string().uuid().optional(),
+    handoutVersionId: z.string().min(1).optional(),
   })
   .strict();
 export type SyncTriggerInput = z.infer<typeof syncTriggerInputSchema>;
@@ -147,7 +151,7 @@ export type SyncProgressState = z.infer<typeof syncProgressStateSchema>;
 export const syncProgressEventSchema = z
   .object({
     jobId: z.string().min(1),
-    handoutVersionId: z.string().uuid().optional(),
+    handoutVersionId: z.string().min(1).optional(),
     state: syncProgressStateSchema,
     processed: z.number().int().nonnegative(),
     total: z.number().int().nonnegative(),

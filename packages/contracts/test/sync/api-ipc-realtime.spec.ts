@@ -142,9 +142,8 @@ describe("sync API routes and IPC contracts", () => {
     expect(syncTriggerInputSchema.safeParse({ handoutVersionId: HANDOUT_VERSION_ID }).success).toBe(
       true,
     );
-    expect(syncTriggerInputSchema.safeParse({ handoutVersionId: "not-a-uuid" }).success).toBe(
-      false,
-    );
+    expect(syncTriggerInputSchema.safeParse({ handoutVersionId: "hv-1" }).success).toBe(true);
+    expect(syncTriggerInputSchema.safeParse({ handoutVersionId: "" }).success).toBe(false);
     expect(syncTriggerInputSchema.safeParse({ path: "/tmp/x" }).success).toBe(false);
   });
 

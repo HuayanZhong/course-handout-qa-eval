@@ -126,6 +126,8 @@ export type NormalizedParagraphsSyncPayload = z.infer<typeof normalizedParagraph
  * `chunks` 负载：片段文本 + 定位元数据 + 切分绑定；**不含向量 / tsvector / 索引版本列**
  * （`chunkSchema` 为 `.strict()`，未知字段如 `embedding` 直接拒绝）。
  * 服务端写入后置 `pendingIndex` 并派生索引任务。
+ * 允许 `chunks: []`（讲义无可用正文，与 `chunkingResultSchema` 的 `NO_BODY_TEXT` 口径一致；T7 据此停用该版本
+ * 旧活跃片段不生成索引任务——空数组仍受批内 `refineChunkSequence` 校验，无顺序 / 指针约束）。
  */
 export const chunksSyncPayloadSchema = z
   .object({
