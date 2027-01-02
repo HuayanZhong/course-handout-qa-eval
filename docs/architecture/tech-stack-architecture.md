@@ -1,8 +1,8 @@
 # 技术栈架构图 Tech Stack Architecture（可读版 v2 定稿）
 
-- 状态：定稿 v2.0（**可读版**；FOMA-14 重做，按项目负责人确认的技术栈口径与「能看懂」确认推进；取代 v1.1 骨架版主图源）；2027-01-02 FOMA-29 仅做最小文字同步（v2.1：`UI` 说明补「知识库 / 结构视图」、4.1 边界说明补知识库视图只读口径），结构、分层、边界与密钥边界均不动；2027-01-02 同步项目负责人已定事项（v2.2：BGE-M3 / 可选重排走托管 API、模型凭据阶段注入、此前 mock / stub；DD-31 定稿），主图不改；2027-01-02 模型来源核验（v2.3：生成模型改 `deepseek-v4.1-flash`（OpenCode Go）、向量模型改 `Qwen3-Embedding-8B`（`dimensions: 1024`）替代 BGE-M3，主图文字同步）
+- 状态：定稿 v2.0（**可读版**；FOMA-14 重做，按项目负责人确认的技术栈口径与「能看懂」确认推进；取代 v1.1 骨架版主图源）；2027-01-02 FOMA-29 仅做最小文字同步（v2.1：`UI` 说明补「知识库 / 结构视图」、4.1 边界说明补知识库视图只读口径），结构、分层、边界与密钥边界均不动；2027-01-02 同步项目负责人已定事项（v2.2：BGE-M3 / 可选重排走托管 API、模型凭据阶段注入、此前 mock / stub；DD-31 定稿），主图不改；2027-01-02 模型来源核验（v2.3：生成模型改 `deepseek-v4.1-flash`（OpenCode Go）、向量模型改 `Qwen3-Embedding-8B`（`dimensions: 1024`）替代 BGE-M3，主图文字同步）；2027-01-02 FOMA-37 数据访问层口径同步（v2.4：`API` 节点 / 图边 / 节点说明 / §4.1 / §4.4 / §5 由 MikroORM 改为 `pg` 参数化查询 + `PgRlsTransactionRunner`，Q-32 登记；分层、边界与密钥边界不变）
 - 定稿：项目负责人确认口径（2027-01-01，经 Mika 12:19 / 12:21 转达 + Q1–Q3 答复）；小花颜（首领）归档；架构师绘制（FOMA-14）
-- 关联：`decisions.md`（Q-01～Q-31）、`deferred-design.md`（DD 表）、`glossary.md`、`business-architecture.md`、OpenSpec change `define-architecture-skeleton`
+- 关联：`decisions.md`（Q-01～Q-32）、`deferred-design.md`（DD 表）、`glossary.md`、`business-architecture.md`、OpenSpec change `define-architecture-skeleton`
 - 定位：面向**项目负责人与非技术读者**也能一眼看懂的全栈分层图——每层写清「负责什么 + 用什么技术」，骨架级体现桌面端 / 前端 / 后端 / 数据 / 模型之间的调用与数据流；模块内部细节不堆进主图（模块与详细设计见 `glossary.md`、`deferred-design.md`）。
 - 编号约定：阶段一律写「阶段N」、环节一律写「环节N」；图内不写论文图号（图号见 `README.md` 对照表）。
 - 论文对应：第 2 章相关技术（选型依据）→ 第 4 章 图 4-2 技术栈架构图（子图 图 4-2a 随图 4-2 排版）。
@@ -30,7 +30,7 @@ flowchart TB
   end
 
   subgraph BE["③ 后端服务层 · NestJS（云端）"]
-    API["NestJS + Zod + MikroORM<br/>负责：HTTPS REST API、校验 Supabase JWT（JWKS / getClaims）、入参与结构化输出校验、业务数据持久化<br/>确定性业务编排：混合检索融合、引用定位校验、指标统计、评测批次、报告聚合"]
+    API["NestJS + Zod + pg（PgRlsTransactionRunner）<br/>负责：HTTPS REST API、校验 Supabase JWT（JWKS / getClaims）、入参与结构化输出校验、业务数据持久化<br/>确定性业务编排：混合检索融合、引用定位校验、指标统计、评测批次、报告聚合"]
   end
 
   subgraph AI["④ AI / RAG 层 · 模型环节（仅服务端调用）"]
@@ -85,7 +85,7 @@ flowchart TB
   BFF -->|"服务端登录 / 刷新会话（publishable key）"| AUTH
   API -.->|"校验 Supabase JWT（JWKS / getClaims）"| AUTH
   API -->|"模型调用：向量化 / 可选重排 / 答案生成"| LC
-  API -->|"业务读写（MikroORM + RLS 上下文）；向量（HNSW）与全文（GIN）召回；受控 RPC 聚合"| PG
+  API -->|"业务读写（pg 参数化查询 + PgRlsTransactionRunner RLS 上下文）；向量（HNSW）与全文（GIN）召回；受控 RPC 聚合"| PG
   API -->|"评测批次 / 索引任务入队与消费（pgmq）；Cron 触发定时维护"| QUEUE
   API -->|"报告导出产物上传 / 签名 URL 下载（不存原始讲义）"| STORAGE
   API -->|"批次进度与同步状态更新"| RT
@@ -132,7 +132,7 @@ flowchart LR
 | MAIN              | Electron 主进程                                   | 本地权限持有者：本地文件导入、解析调度、结构校正、切分与本地缓存；确定性环节（不调用模型）；按需同步经本机 BFF 转发。                                                                                                                                                      | ② 桌面端         |
 | PARSE             | 文档解析                                          | 把 PDF / DOCX / PPTX 讲义解析成结构树与段落：`pdfjs-dist`（PDF）/ `mammoth`（DOCX）/ `officeparser`（PPTX）；解析只在主进程，服务端不解析原始文件。                                                                                                                        | ② 桌面端         |
 | LWS               | 本地工作区                                        | 在本机保存原始讲义、解析中间结果、结构树、片段与校正记录（以及评测集 / 配置本地草稿与已同步记录缓存）；原始讲义不出本机。                                                                                                                                                  | ② 桌面端         |
-| API               | NestJS + Zod + MikroORM                           | 负责 HTTPS REST API、校验 Supabase JWT（JWKS / getClaims）、入参与结构化输出校验、业务数据持久化（MikroORM）；确定性业务编排：混合检索融合、引用定位校验、指标统计、评测批次、报告聚合。                                                                                   | ③ 后端服务层     |
+| API               | NestJS + Zod + pg（PgRlsTransactionRunner）       | 负责 HTTPS REST API、校验 Supabase JWT（JWKS / getClaims）、入参与结构化输出校验、业务数据持久化（`pg` 参数化查询 + `PgRlsTransactionRunner` 请求级 RLS 事务，Q-32）；确定性业务编排：混合检索融合、引用定位校验、指标统计、评测批次、报告聚合。                           | ③ 后端服务层     |
 | LC                | LangChain.js                                      | 负责统一模型调用与结构化输出解析（唯一模型调用出口）；不承担状态机、RRF、重排打分、定位校验与统计。                                                                                                                                                                        | ④ AI / RAG 层    |
 | DS                | deepseek-v4.1-flash（OpenCode Go）                | 生成模型（OpenAI 兼容 `base_url = https://opencode.ai/inference/go/openai/v1`，第三方 API）；chat 请求必须带 `x-opencode-session`（每会话稳定 ID）与自定义非通用 User-Agent；负责答案生成与评测时的支持度判定（支持度初判 / 忠实度只在评测批次，不参与在线门控）。         | ④ AI / RAG 层    |
 | EMB               | Qwen3-Embedding-8B                                | 1024 维向量（请求带 `dimensions: 1024`）；负责讲义片段与问题向量化。**经 OpenCode Go 托管 API（不自部署，Q-31 / DD-31 定稿）**，替代原 BGE-M3 口径；基址与凭据经运行环境变量注入，不进仓库 / 日志 / 前端。                                                                 | ④ AI / RAG 层    |
@@ -154,7 +154,7 @@ flowchart LR
 
 - **本地边界（信任域 A）**：界面渲染进程（sandbox、无 Node / 文件权限）+ 本机 Next.js 服务（App Router + Route Handlers BFF，本机 Node 运行时，随 Electron 运行、不单独部署）+ preload 受控桥 + Electron 主进程 + 本地工作区（+ 本机系统凭据库，如需保存本地凭据）。原始讲义文件本体、原始版面 / 坐标、解析临时文件、本地凭据与缓存不出本机。
 - **云端边界（信任域 B）**：NestJS 服务端 + Supabase（云端托管 PostgreSQL + pgvector、Auth、Vault、Storage、Realtime、Queues、Cron、RPC 等，均为受管云服务）。
-- **渲染进程不直连任何 Supabase 服务**：数据库、Storage、Auth、Realtime 均不由渲染进程直连——Auth 会话与 Realtime 订阅由本机 Next.js BFF 服务端对接（`supabase-js` + `@supabase/ssr` + publishable key）；Postgres（MikroORM）、RPC、Storage 写入、pgmq 消费由 NestJS 服务端完成（secret key / 服务端凭据）。**不向前端暴露 PostgREST / Data API**。
+- **渲染进程不直连任何 Supabase 服务**：数据库、Storage、Auth、Realtime 均不由渲染进程直连——Auth 会话与 Realtime 订阅由本机 Next.js BFF 服务端对接（`supabase-js` + `@supabase/ssr` + publishable key）；Postgres（`pg` 参数化查询 + `PgRlsTransactionRunner` 请求级 RLS 事务，Q-32）、RPC、Storage 写入、pgmq 消费由 NestJS 服务端完成（secret key / 服务端凭据）。**不向前端暴露 PostgREST / Data API**。
 - **同步开关（`EGRESS-SYNC`，同步层面的唯一出域通道）**：门控本地解析产物（结构树、规范化正文段落序列、片段等）出域以及索引构建、检索问答、评测批次、报告生成等依赖云端的能力；默认关闭，首次开启明示上传内容；仅开启时由主进程经**本机 BFF → HTTPS REST API（Supabase JWT）→ NestJS** 推送变更集；同步关闭只停止新的数据出域，不删除云端已同步数据；本地解析 / 校正 / 切分 / 片段检查链路不触网；同步关闭时评测集 / 配置可在本地编辑草稿，云端提交与同步需开启同步。
 - **业务通路**：界面 / 主进程 → 本机 Next.js BFF（Route Handlers 转发）→ NestJS 业务 API（**HTTPS REST API + Supabase JWT**）是受鉴权约束的业务通路，不属于同步数据出域；同步关闭时问答 / 评测入口禁用且不发请求。
 - **知识库 / 结构视图（只读）**：界面只读展示本地结构树（经受控 IPC 读本地工作区，与「校正结构」共用同一棵结构树）与云端同步 / 索引状态（经本机 BFF → HTTPS REST API → NestJS，同步状态经 Realtime → BFF SSE 推送）；视图本身不新增出域点、不改变本地 / 云端边界，编辑结构仍走「校正结构」。
@@ -181,7 +181,7 @@ flowchart LR
 
 | Supabase 服务                             | 结论                 | 用途与边界                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL + RLS                          | 采用                 | 业务主库（课程、讲义元数据、结构节点、片段、会话、引用、评测结果、业务 trace 等）；workspace 粒度 RLS 纵深防御（每请求事务 `SET LOCAL role authenticated` + `request.jwt.claims`，应用层同时显式过滤）；NestJS 经 MikroORM 直连                                                                                                          |
+| PostgreSQL + RLS                          | 采用                 | 业务主库（课程、讲义元数据、结构节点、片段、会话、引用、评测结果、业务 trace 等）；workspace 粒度 RLS 纵深防御（每请求事务 `SET LOCAL role authenticated` + `request.jwt.claims`，应用层同时显式过滤）；NestJS 经 `pg` 参数化查询 + `PgRlsTransactionRunner` 直连（Q-32，原 MikroORM 口径废止）                                          |
 | pgvector（HNSW）                          | 采用                 | 1024 维片段 / 问题向量相似度召回；向量由 `IndexModule` 唯一写入                                                                                                                                                                                                                                                                          |
 | 全文检索（tsvector + GIN）                | 采用                 | 预分词关键词召回；与向量召回并列，RRF 在 TS 确定性包完成                                                                                                                                                                                                                                                                                 |
 | Supabase Auth                             | 采用（认证唯一入口） | 注册登录、签发 / 刷新 JWT（非对称签名）；BFF 经 `@supabase/ssr` / `supabase-js` 管会话并转交 JWT；NestJS 以 JWKS / getClaims 校验；publishable key 客户端 / secret key 仅服务端；不使用旧 anon / service_role key                                                                                                                        |
@@ -195,14 +195,14 @@ flowchart LR
 | Supabase CLI                              | 采用（开发工具）     | 本地栈（`supabase start`）、迁移（`migration new` / `db reset` 本地）、类型生成（`gen types`）；仅本地开发与迁移管理，不做 `db push` 类自动上线 / CD；迁移走 `supabase/migrations/` 只前进不回改                                                                                                                                         |
 | Supabase Logs / Advisors                  | 采用（开发 / 排障）  | Dashboard Logs（API / Postgres / Auth / Storage / Realtime）+ Advisors（RLS 开启、索引、函数 `search_path` 建议）；不替代应用脱敏日志；严禁讲义正文 / 提示词 / 密钥出现在 SQL 与日志中                                                                                                                                                   |
 | Edge Functions                            | **本期不采用**       | 与 NestJS 主服务边界重叠（重复鉴权 / 密钥 / 确定性入口）；项目无入站 webhook 场景，定时与队列由 pg_cron / pgmq 覆盖；后续若出现真实 webhook 场景再由负责人指定后评估                                                                                                                                                                     |
-| PostgREST / Data API                      | **不向前端暴露**     | 业务表不经 Data API 开放；NestJS 用 MikroORM 直连 Postgres 并调用函数                                                                                                                                                                                                                                                                    |
+| PostgREST / Data API                      | **不向前端暴露**     | 业务表不经 Data API 开放；NestJS 用 `pg` 直连 Postgres 并调用函数（Q-32）                                                                                                                                                                                                                                                                |
 
 ## 5. 主要数据流
 
 1. **登录与会话**：BFF 服务端（`supabase-js` + `@supabase/ssr`，publishable key）对接 **Supabase Auth** 登录 / 刷新；Custom Access Token Hook 写入 workspace / role claims（来源限 `workspace_members` / `raw_app_meta_data`，不用 `user_metadata`）；BFF 转发业务请求时携带 Supabase JWT，NestJS 用 JWKS / getClaims 校验（secret key 仅服务端）。
 2. **本地导入与解析**：界面 → 受控 IPC → Electron 主进程 → `pdfjs-dist` / `mammoth` / `officeparser` → 本地工作区；**原始讲义留在本机**。
 3. **结构校正与切分**：在主进程内由确定性代码完成（结构树校正、按章节切分、稳定片段编号与定位），不触网、不调用模型。
-4. **按需同步（默认关闭）**：主进程经 **本机 BFF → HTTPS REST API（Supabase JWT）** 到 NestJS → MikroORM 写入 Supabase PostgreSQL；索引任务经 Supabase Queues（pgmq）异步执行（确定性预分词 tsvector + Qwen3-Embedding-8B 向量，1024 维），进度与同步状态经 Realtime 推送（BFF 服务端订阅私有频道后转 SSE 给界面）；**原始讲义文件不上传**。
+4. **按需同步（默认关闭）**：主进程经 **本机 BFF → HTTPS REST API（Supabase JWT）** 到 NestJS → `pg` + `PgRlsTransactionRunner` 写入 Supabase PostgreSQL（Q-32）；索引任务经 Supabase Queues（pgmq）异步执行（确定性预分词 tsvector + Qwen3-Embedding-8B 向量，1024 维），进度与同步状态经 Realtime 推送（BFF 服务端订阅私有频道后转 SSE 给界面）；**原始讲义文件不上传**。
 5. **检索问答**：BFF → HTTPS REST API → NestJS + Zod → 经 RPC 做向量（HNSW）与全文（GIN）候选召回 → **RRF 融合、章节邻近排序与引用定位校验在 TS 确定性包完成** → LangChain.js 调用 Qwen3-Embedding-8B 向量化与 deepseek-v4.1-flash 生成 → 返回带引用回答。
 6. **评测批次**：NestJS 创建批次并经 Supabase Queues（pgmq）入队、worker 消费（可断点续跑 / 重试）；确定性定位校验与 sum / count 聚合 + 模型支持度判定（LangChain.js → deepseek-v4.1-flash）；进度经 Realtime 推送；Cron 只做定时维护（过期产物 / 临时数据 / 过期队列清理、汇总刷新），不隐式触发评测。
 7. **报告与导出**：NestJS 经只读聚合 / RPC 查询 → 界面 ECharts 渲染 → 导出；导出产物由服务端上传 Supabase Storage 私有桶（RLS + 短时签名 URL，含引文先脱敏，**不存原始讲义**），也可本地另存。
@@ -238,7 +238,7 @@ flowchart LR
 ## 8. 关联记录
 
 - 业务架构图与可读版重做：Q-29（Supabase 服务采用范围与边界）、Q-30（可读版架构图与 FOMA-14 技术栈口径定稿）；业务侧 Q-01～Q-28 仍有效。
-- 技术栈相关议题：Q-04（向量化/重排位置）、Q-05（索引构建）、Q-07（批次执行位置）、Q-08（RLS 生效方式）、Q-09（客户端云端访问与鉴权口径）、Q-10（NestJS 部署形态）、Q-11（同步对象范围）、Q-12（服务端模块划分）、Q-13（全文检索分词）、Q-14（支持度判定）、Q-15（未覆盖归类）、Q-16（删引用与无召回）、Q-17（角色与隔离粒度）、Q-19（术语）、Q-20（模型环节范围）、Q-21（客户端承载与出网）、Q-22（解析与切分归属）、Q-23（健康检查与可观测）、Q-25（批次创建前校验）、Q-26（工程与交付层与共享确定性包）、Q-27（同步开关语义限定与第二出域点）、Q-28（在线门控确定性边界与检索排序分层）、Q-31（模型部署形态与模型凭据）。
+- 技术栈相关议题：Q-04（向量化/重排位置）、Q-05（索引构建）、Q-07（批次执行位置）、Q-08（RLS 生效方式）、Q-09（客户端云端访问与鉴权口径）、Q-10（NestJS 部署形态）、Q-11（同步对象范围）、Q-12（服务端模块划分）、Q-13（全文检索分词）、Q-14（支持度判定）、Q-15（未覆盖归类）、Q-16（删引用与无召回）、Q-17（角色与隔离粒度）、Q-19（术语）、Q-20（模型环节范围）、Q-21（客户端承载与出网）、Q-22（解析与切分归属）、Q-23（健康检查与可观测）、Q-25（批次创建前校验）、Q-26（工程与交付层与共享确定性包）、Q-27（同步开关语义限定与第二出域点）、Q-28（在线门控确定性边界与检索排序分层）、Q-31（模型部署形态与模型凭据）、Q-32（数据访问层 `pg` + `PgRlsTransactionRunner`，取代 MikroORM）。
 - 留待详细设计：见 `deferred-design.md`（含 DD-32 Supabase 新采用服务的详细设计）。
 
 ## 9. 修订记录
@@ -250,3 +250,4 @@ flowchart LR
 | v2.1        | 2027-01-02 | 架构师（绘制 / 落库）                                        | 最小文字同步（FOMA-29 补充需求）：前端层 `UI` 说明补「知识库 / 结构视图」；4.1 边界说明新增「知识库 / 结构视图（只读）」口径（只读展示本地结构树与云端同步 / 索引状态，不新增出域点）；结构、分层、边界与密钥边界均不动                                                                                                                                                                                                                                                                                                                | FOMA-29；负责人补充需求（知识库视图）                                                        |
 | v2.2        | 2027-01-02 | 架构师（落库）                                               | 同步项目负责人已定事项（2027-01-01，经 Mika 转达）：EMB / RR 节点与 4.1 出域点改为「BGE-M3 与可选重排均走托管 API、不自部署（DD-31 定稿）」；4.1 密钥边界补「模型 API Key 暂不提供，真实联调 / 真实评测前一律 mock / stub，凭据仅注入运行环境 / Supabase Vault」；关联记录补 Q-31；主图结构与分层不变                                                                                                                                                                                                                                  | 项目负责人已定事项（2027-01-01）；FOMA-32 评论（Mika）                                       |
 | v2.3        | 2027-01-02 | 架构师（落库）                                               | 模型来源核验（项目负责人 OpenCode Go 套餐，经 Mika 实测）：`DS` 节点与节点说明改为 `deepseek-v4.1-flash`（OpenAI 兼容 `base_url = https://opencode.ai/inference/go/openai/v1`，chat 须带 `x-opencode-session` + 自定义非通用 User-Agent）；`EMB` 节点与 4.1 出域点由 BGE-M3 改为 `Qwen3-Embedding-8B`（1024 维，`dimensions: 1024`，托管 API，原 BGE-M3 口径废止）；`RR` 保留可选托管 API 并标注 Go 套餐未含该模型、真实来源待启用时确认；§5 数据流同步模型名；主图结构与分层不变                                                      | FOMA-32 评论（Mika，模型来源已核验 2027-01-02）                                              |
+| v2.4        | 2027-01-02 | 架构师（落库）                                               | 数据访问层口径同步（FOMA-37 / Q-32）：`API` 节点、API→PG 图边、§3 节点说明、§4.1 云端边界、§4.4 PG 与 PostgREST 行、§5 数据流 4 由 MikroORM 改为 `pg` 参数化查询 + `PgRlsTransactionRunner`（原 MikroORM 口径废止，不引入 `@mikro-orm/*`）；§8 关联记录补 Q-32；分层、边界与密钥边界不变                                                                                                                                                                                                                                               | FOMA-37 首领分派 `01a2d5c5`；架构师把关 `01a2d5be` 第 10 项；计划 v2 `01a2d5c0` §B-5         |
