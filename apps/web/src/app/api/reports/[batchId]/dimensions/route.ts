@@ -18,8 +18,8 @@ interface ReportDimensionsContext {
 }
 
 /**
- * 维度汇总（`?dimension=` 仅单批次四维：course / handout / chapter / question_type）。
- * `dimension=eval_batch` 等非法值返回 400 `VALIDATION_ERROR`；fixture 缺省维度为 `chapter`（转发时省略）。
+ * 维度汇总（`?dimension=` 单批次五维：course / handout / chapter / question_type / eval_batch；
+ * `eval_batch` 返回 1 行）。非法维度返回 400 `VALIDATION_ERROR`；fixture 缺省维度为 `chapter`（转发时省略）。
  */
 export function GET(request: NextRequest, context: ReportDimensionsContext): Promise<Response> {
   return handleBffRoute({ method: "GET", route: "/api/reports/[batchId]/dimensions" }, async () => {
@@ -28,7 +28,7 @@ export function GET(request: NextRequest, context: ReportDimensionsContext): Pro
     const query = parseInput(
       reportDimensionsQuerySchema,
       raw,
-      "维度参数不合法（仅支持 course / handout / chapter / question_type）",
+      "维度参数不合法（仅支持 course / handout / chapter / question_type / eval_batch）",
       "dimension",
     );
     if (isServerFixtureMode()) {

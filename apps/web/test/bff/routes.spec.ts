@@ -381,7 +381,7 @@ describe("evaluation 路由", () => {
 });
 
 describe("reports 路由", () => {
-  it("GET /api/reports/[batchId]：完成批次返回报告，运行中批次 report=null", async () => {
+  it("GET /api/reports/[batchId]：仅 completed 批次返回报告（200）；非 completed → 409；未知批次 → 404", async () => {
     const bundle = await expectJson(
       await getReportBundle(
         asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}`)),
@@ -390,19 +390,23 @@ describe("reports 路由", () => {
       reportBundleResponseSchema,
     );
     expect(bundle.batch.status).toBe("completed");
-    expect(bundle.report).not.toBeNull();
-    expect(bundle.report?.metrics.length).toBe(8);
-    expect(bundle.report?.errorTypes.length).toBe(5);
+    expect(bundle.report.reportId).toMatch(UUID_PATTERN);
+    expect(bundle.report.metrics.length).toBe(8);
+    expect(bundle.report.errorTypes.length).toBe(5);
+    expect(bundle.report.outcomeDistribution.length).toBe(4);
 
-    const running = await expectJson(
-      await getReportBundle(
-        asNextRequest(jsonRequest(`/api/reports/${RUNNING_BATCH}`)),
-        reportContext(RUNNING_BATCH),
-      ),
-      reportBundleResponseSchema,
-    );
-    expect(running.report).toBeNull();
-    expect(running.batch.status).toBe("running");
+    for (const batchId of [
+      RUNNING_BATCH,
+      BFF_FIXTURE_IDS.batchFailed,
+      BFF_FIXTURE_IDS.batchQueued,
+    ]) {
+      const response = await getReportBundle(
+        asNextRequest(jsonRequest(`/api/reports/${batchId}`)),
+        reportContext(batchId),
+      );
+      const error = await expectErrorEnvelope(response, 409, "REPORT_NOT_READY");
+      expect(error.retryable).toBe(false);
+    }
 
     await expectErrorEnvelope(
       await getReportBundle(
@@ -414,7 +418,7 @@ describe("reports 路由", () => {
     );
   });
 
-  it("GET /api/reports/[batchId]/dimensions：仅允许单批次四维，拒绝 eval_batch", async () => {
+  it("GET /api/reports/[batchId]/dimensions：支持单批次五维（含 eval_batch 返回 1 行），拒绝未知维度", async () => {
     const defaultDimension = await expectJson(
       await getReportDimensions(
         asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}/dimensions`)),
@@ -424,6 +428,8 @@ describe("reports 路由", () => {
     );
     expect(defaultDimension.dimension).toBe("chapter");
     expect(defaultDimension.rows.length).toBe(1);
+    expect(defaultDimension.rowsAdditive).toBe(false);
+    expect(defaultDimension.aggregationNotice).toBeDefined();
 
     const questionType = await expectJson(
       await getReportDimensions(
@@ -435,18 +441,27 @@ describe("reports 路由", () => {
       reportDimensionsResponseSchema,
     );
     expect(questionType.dimension).toBe("question_type");
+    expect(questionType.rowsAdditive).toBe(true);
 
-    for (const dimension of ["eval_batch", "bogus"]) {
-      const response = await getReportDimensions(
+    const evalBatch = await expectJson(
+      await getReportDimensions(
         asNextRequest(
-          jsonRequest(`/api/reports/${COMPLETED_BATCH}/dimensions?dimension=${dimension}`),
+          jsonRequest(`/api/reports/${COMPLETED_BATCH}/dimensions?dimension=eval_batch`),
         ),
         reportContext(COMPLETED_BATCH),
-      );
-      expect((await expectErrorEnvelope(response, 400, "VALIDATION_ERROR")).detail?.field).toBe(
-        "dimension",
-      );
-    }
+      ),
+      reportDimensionsResponseSchema,
+    );
+    expect(evalBatch.dimension).toBe("eval_batch");
+    expect(evalBatch.rows.length).toBe(1);
+
+    const invalidDimension = await getReportDimensions(
+      asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}/dimensions?dimension=bogus`)),
+      reportContext(COMPLETED_BATCH),
+    );
+    expect(
+      (await expectErrorEnvelope(invalidDimension, 400, "VALIDATION_ERROR")).detail?.field,
+    ).toBe("dimension");
 
     await expectErrorEnvelope(
       await getReportDimensions(
@@ -466,7 +481,7 @@ describe("reports 路由", () => {
     );
   });
 
-  it("GET /api/reports/[batchId]/error-types：五类错误类型统计", async () => {
+  it("GET /api/reports/[batchId]/error-types：五类错误类型统计（固定顺序）", async () => {
     const body = await expectJson(
       await getReportErrorTypes(
         asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}/error-types`)),
@@ -478,9 +493,17 @@ describe("reports 路由", () => {
     for (const stat of body.errorTypes) {
       expect(errorTypeStatSchema.safeParse(stat).success).toBe(true);
     }
+    await expectErrorEnvelope(
+      await getReportErrorTypes(
+        asNextRequest(jsonRequest(`/api/reports/${RUNNING_BATCH}/error-types`)),
+        reportContext(RUNNING_BATCH),
+      ),
+      409,
+      "REPORT_NOT_READY",
+    );
   });
 
-  it("GET /api/reports/[batchId]/items：分页、筛选与参数校验", async () => {
+  it("GET /api/reports/[batchId]/items：分页（默认 20 / 上限 100）、筛选与参数校验", async () => {
     const all = await expectJson(
       await getReportItems(
         asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}/items`)),
@@ -490,8 +513,9 @@ describe("reports 路由", () => {
     );
     expect(all.total).toBe(1);
     expect(all.items.length).toBe(1);
+    expect(all.limit).toBe(20);
+    expect(all.offset).toBe(0);
     expect(evalItemResultSchema.safeParse(all.items[0]).success).toBe(true);
-    expect(JSON.stringify(all.items[0])).not.toContain('chunkId":"chunk-0001","claimText"');
     expect(all.items[0]).not.toHaveProperty("claimCitationPairs");
 
     const filtered = await expectJson(
@@ -508,6 +532,18 @@ describe("reports 路由", () => {
     expect(filtered.items).toEqual([]);
     expect(filtered.total).toBe(0);
 
+    const failureOnly = await expectJson(
+      await getReportItems(
+        asNextRequest(
+          jsonRequest(`/api/reports/${COMPLETED_BATCH}/items?failureOnly=true&limit=10&offset=0`),
+        ),
+        reportContext(COMPLETED_BATCH),
+      ),
+      reportItemsResponseSchema,
+    );
+    expect(failureOnly.items).toEqual([]);
+    expect(failureOnly.total).toBe(0);
+
     const paged = await expectJson(
       await getReportItems(
         asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}/items?limit=1&offset=1`)),
@@ -517,11 +553,15 @@ describe("reports 路由", () => {
     );
     expect(paged.items).toEqual([]);
     expect(paged.total).toBe(1);
+    expect(paged.limit).toBe(1);
+    expect(paged.offset).toBe(1);
 
     const invalidQueries: Array<[string, string]> = [
       ["dimension=chapter", "dimensionKey"],
-      ["dimension=eval_batch&dimensionKey=x", "dimension"],
+      ["dimension=bogus&dimensionKey=x", "dimension"],
       ["dimension=chapter&dimensionKey=ch-001&errorType=bogus", "errorType"],
+      ["failureOnly=maybe", "failureOnly"],
+      ["limit=101", "limit"],
       ["limit=201", "limit"],
       ["limit=0", "limit"],
       ["limit=abc", "limit"],
@@ -545,9 +585,17 @@ describe("reports 路由", () => {
       409,
       "REPORT_NOT_READY",
     );
+    await expectErrorEnvelope(
+      await getReportItems(
+        asNextRequest(jsonRequest(`/api/reports/${UNKNOWN_BATCH}/items`)),
+        reportContext(UNKNOWN_BATCH),
+      ),
+      404,
+      "REPORT_NOT_FOUND",
+    );
   });
 
-  it("GET /api/reports/[batchId]/exports/[exportId] 与 POST exports：fixture / 未接入返回 501", async () => {
+  it("GET /api/reports/[batchId]/exports/[exportId] 与 POST exports：fixture / 未接入返回 501，非法导出参数 400", async () => {
     const fixtureDownloadError = await expectErrorEnvelope(
       await getReportExportDownload(
         asNextRequest(jsonRequest(`/api/reports/${COMPLETED_BATCH}/exports/export-1`)),
@@ -562,7 +610,7 @@ describe("reports 路由", () => {
         asNextRequest(
           jsonRequest(`/api/reports/${COMPLETED_BATCH}/exports`, {
             method: "POST",
-            body: {},
+            body: { format: "csv" },
           }),
         ),
         reportContext(COMPLETED_BATCH),
@@ -587,7 +635,7 @@ describe("reports 路由", () => {
         asNextRequest(
           jsonRequest(`/api/reports/${COMPLETED_BATCH}/exports`, {
             method: "POST",
-            body: {},
+            body: { format: "csv" },
           }),
         ),
         reportContext(COMPLETED_BATCH),
@@ -596,6 +644,19 @@ describe("reports 路由", () => {
       "NOT_IMPLEMENTED",
     );
     expect(createError.message).toContain("API_BASE_URL");
+
+    const invalidFormat = await postReportExports(
+      asNextRequest(
+        jsonRequest(`/api/reports/${COMPLETED_BATCH}/exports`, {
+          method: "POST",
+          body: { format: "png" },
+        }),
+      ),
+      reportContext(COMPLETED_BATCH),
+    );
+    expect((await expectErrorEnvelope(invalidFormat, 400, "VALIDATION_ERROR")).detail?.field).toBe(
+      "format",
+    );
   });
 });
 

@@ -39,6 +39,8 @@ export interface AppContextValue {
   selectCourse: (courseId: string | null) => void;
   selectHandout: (handoutId: string | null) => void;
   selectVersion: (handoutVersionId: string | null) => void;
+  /** 来自 URL 的版本同步：按版本元数据解析所属课程 / 讲义；未知版本保留现有上下文不变。 */
+  selectVersionFromUrl: (handoutVersionId: string) => Promise<void>;
 }
 
 const AppContext = React.createContext<AppContextValue | null>(null);
@@ -65,6 +67,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
   const coursesRequest = React.useRef(0);
   const handoutsRequest = React.useRef(0);
   const versionsRequest = React.useRef(0);
+  const versionFromUrlRequest = React.useRef(0);
 
   // 挂载后再读 sessionStorage，保证服务端渲染与首次客户端渲染一致（避免 hydration 不匹配）。
   React.useEffect(() => {
@@ -206,27 +209,43 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
 
   const selectVersion = React.useCallback(
     (handoutVersionId: string | null): void => {
-      if (handoutVersionId === null) {
-        updateSelection({
-          ...(selectedCourseId === null ? {} : { selectedCourseId }),
-          ...(selectedHandoutId === null ? {} : { selectedHandoutId }),
-        });
-        return;
-      }
-      const match = versions.find((version) => version.handoutVersionId === handoutVersionId);
-      if (match === undefined) {
-        // 版本不在当前过滤列表（如 URL 指向另一讲义 / 课程的版本）：先只保留版本 ID 并清空可能陈旧的
-        // 课程 / 讲义，版本列表按 (null, null) 重新加载后由下方 reconciliation 回填所属课程 / 讲义。
-        updateSelection({ selectedHandoutVersionId: handoutVersionId });
-        return;
-      }
+      const match =
+        handoutVersionId === null
+          ? undefined
+          : versions.find((version) => version.handoutVersionId === handoutVersionId);
       updateSelection({
-        selectedCourseId: match.courseId,
-        selectedHandoutId: match.handoutId,
-        selectedHandoutVersionId: match.handoutVersionId,
+        // 列表内命中的版本按元数据联动课程 / 讲义；未命中时保留现有课程 / 讲义（不因未知版本清空上下文）。
+        selectedCourseId: match?.courseId ?? selectedCourseId ?? undefined,
+        selectedHandoutId: match?.handoutId ?? selectedHandoutId ?? undefined,
+        selectedHandoutVersionId: handoutVersionId ?? undefined,
       });
     },
     [selectedCourseId, selectedHandoutId, versions, updateSelection],
+  );
+
+  /** URL 版本同步：已加载列表命中直接用元数据；否则按 `handout.getVersion` 解析所属课程 / 讲义；未知版本保持现状。 */
+  const selectVersionFromUrl = React.useCallback(
+    async (handoutVersionId: string): Promise<void> => {
+      const request = ++versionFromUrlRequest.current;
+      const known = versions.find((version) => version.handoutVersionId === handoutVersionId);
+      let resolved: HandoutVersionSummary | null = known ?? null;
+      if (resolved === null) {
+        try {
+          resolved = await desktop.handout.getVersion({ handoutVersionId });
+        } catch {
+          resolved = null;
+        }
+      }
+      if (request !== versionFromUrlRequest.current || resolved === null) {
+        return;
+      }
+      updateSelection({
+        selectedCourseId: resolved.courseId,
+        selectedHandoutId: resolved.handoutId,
+        selectedHandoutVersionId: resolved.handoutVersionId,
+      });
+    },
+    [desktop, versions, updateSelection],
   );
 
   // 选中的版本已出现在版本列表时，确保顶栏课程 / 讲义与版本元数据一致（AC-03 联动）。
@@ -282,6 +301,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
       selectCourse,
       selectHandout,
       selectVersion,
+      selectVersionFromUrl,
     }),
     [
       courses,
@@ -300,6 +320,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
       selectCourse,
       selectHandout,
       selectVersion,
+      selectVersionFromUrl,
     ],
   );
 

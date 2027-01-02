@@ -74,6 +74,7 @@ describe("status-copy 状态文案唯一映射（§3.5.4）", () => {
       queued: { label: "排队中" },
       running: { label: "运行中" },
       completed: { label: "已完成" },
+      partially_failed: { label: "部分失败" },
       failed: { label: "失败" },
       cancelled: { label: "已取消" },
     });

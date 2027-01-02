@@ -24,6 +24,7 @@ import {
   UserRoundX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { REPORT_ERROR_TYPE_NAMES, REPORT_METRIC_NAMES } from "@handout/contracts";
 import type {
   AuthSessionStatus,
   ErrorType,
@@ -112,11 +113,12 @@ export const AUTH_SESSION_STATUS_COPY: Record<AuthSessionStatus, StatusCopy> = {
   unavailable: { label: "状态未知", tone: "warning", icon: UserRoundX },
 };
 
-/** 评测批次状态（字段名统一 `status`）。 */
+/** 评测批次状态（字段名统一 `status`；含 `partially_failed`）。 */
 export const EVAL_BATCH_STATUS_COPY: Record<EvalBatchStatus, StatusCopy> = {
   queued: { label: "排队中", tone: "muted", icon: Clock },
   running: { label: "运行中", tone: "info", icon: Play },
   completed: { label: "已完成", tone: "success", icon: CircleCheck },
+  partially_failed: { label: "部分失败", tone: "warning", icon: TriangleAlert },
   failed: { label: "失败", tone: "danger", icon: CircleX },
   cancelled: { label: "已取消", tone: "neutral", icon: Ban },
 };
@@ -128,13 +130,33 @@ export const SUPPORT_LEVEL_COPY: Record<SupportLevel, StatusCopy> = {
   not_supported: { label: "不支持", tone: "danger", icon: CircleX },
 };
 
-/** 错误类型五类（中文名按 glossary）。 */
+/** 错误类型五类（中文主名单一来源：契约 `REPORT_ERROR_TYPE_NAMES`）。 */
 export const ERROR_TYPE_COPY: Record<ErrorType, StatusCopy> = {
-  evidence_not_retrieved: { label: "未检索到证据", tone: "danger", icon: CircleX },
-  retrieved_not_cited: { label: "检索到但未引用", tone: "warning", icon: TriangleAlert },
-  wrong_page_citation: { label: "引用页码错误", tone: "warning", icon: CircleQuestionMark },
-  cited_chunk_does_not_support: { label: "引用片段不支持结论", tone: "danger", icon: CircleX },
-  answer_omits_evidence: { label: "回答遗漏证据", tone: "warning", icon: TriangleAlert },
+  evidence_not_retrieved: {
+    label: REPORT_ERROR_TYPE_NAMES.evidence_not_retrieved,
+    tone: "danger",
+    icon: CircleX,
+  },
+  retrieved_not_cited: {
+    label: REPORT_ERROR_TYPE_NAMES.retrieved_not_cited,
+    tone: "warning",
+    icon: TriangleAlert,
+  },
+  wrong_page_citation: {
+    label: REPORT_ERROR_TYPE_NAMES.wrong_page_citation,
+    tone: "warning",
+    icon: CircleQuestionMark,
+  },
+  cited_chunk_does_not_support: {
+    label: REPORT_ERROR_TYPE_NAMES.cited_chunk_does_not_support,
+    tone: "danger",
+    icon: CircleX,
+  },
+  answer_omits_evidence: {
+    label: REPORT_ERROR_TYPE_NAMES.answer_omits_evidence,
+    tone: "warning",
+    icon: TriangleAlert,
+  },
 };
 
 /** 问题类型六类。 */
@@ -147,16 +169,32 @@ export const QUESTION_TYPE_COPY: Record<QuestionType, StatusCopy> = {
   not_covered_by_handout: { label: "讲义未覆盖", tone: "warning", icon: TriangleAlert },
 };
 
-/** 报告 8 项指标。 */
+/** 报告 8 项指标（中文主名单一来源：契约 `REPORT_METRIC_NAMES`）。 */
 export const METRIC_KEY_COPY: Record<MetricKey, StatusCopy> = {
-  citation_precision: { label: "引用精确率", tone: "info", icon: CircleCheck },
-  citation_recall: { label: "引用召回率", tone: "info", icon: CircleCheck },
-  citation_f1: { label: "引用 F1", tone: "info", icon: CircleCheck },
-  support_rate: { label: "支持率", tone: "success", icon: CircleCheck },
-  unsupported_citation_rate: { label: "无依据引用率", tone: "danger", icon: CircleX },
-  retrieval_hit_rate: { label: "检索命中率", tone: "info", icon: CircleCheck },
-  mrr: { label: "MRR", tone: "info", icon: CircleCheck },
-  answer_faithfulness: { label: "回答忠实度", tone: "success", icon: CircleCheck },
+  citation_precision: {
+    label: REPORT_METRIC_NAMES.citation_precision,
+    tone: "info",
+    icon: CircleCheck,
+  },
+  citation_recall: { label: REPORT_METRIC_NAMES.citation_recall, tone: "info", icon: CircleCheck },
+  citation_f1: { label: REPORT_METRIC_NAMES.citation_f1, tone: "info", icon: CircleCheck },
+  support_rate: { label: REPORT_METRIC_NAMES.support_rate, tone: "success", icon: CircleCheck },
+  unsupported_citation_rate: {
+    label: REPORT_METRIC_NAMES.unsupported_citation_rate,
+    tone: "danger",
+    icon: CircleX,
+  },
+  retrieval_hit_rate: {
+    label: REPORT_METRIC_NAMES.retrieval_hit_rate,
+    tone: "info",
+    icon: CircleCheck,
+  },
+  mrr: { label: REPORT_METRIC_NAMES.mrr, tone: "info", icon: CircleCheck },
+  answer_faithfulness: {
+    label: REPORT_METRIC_NAMES.answer_faithfulness,
+    tone: "success",
+    icon: CircleCheck,
+  },
 };
 
 /**
