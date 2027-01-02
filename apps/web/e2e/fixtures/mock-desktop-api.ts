@@ -109,7 +109,7 @@ export function createE2eDesktopApiState(
     versionSync: {
       [E2E_DESKTOP_API_FIXTURES.pdfVersionId]: {
         syncState: "not_synced",
-        indexStatus: "not_indexed",
+        indexStatus: "absent",
       },
       [E2E_DESKTOP_API_FIXTURES.pptxVersionId]: { syncState: "synced", indexStatus: "ready" },
       [E2E_DESKTOP_API_FIXTURES.docxVersionId]: {

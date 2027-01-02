@@ -71,6 +71,8 @@ export interface QueryRewriteProvider {
 }
 
 export interface ModelRuntimeConfig {
+  /** `mock` 装配确定性 mock provider、零真实出网；`real` 装配 LangChain / HTTP provider。 */
+  mode: "mock" | "real";
   /** 生成 / 查询改写（OpenCode Go OpenAI 兼容端点；chat 请求必须携带会话与自定义 UA 头）。 */
   chat: {
     apiKey: string | null;
@@ -85,8 +87,9 @@ export interface ModelRuntimeConfig {
     sessionId: string;
     userAgent: string;
   };
-  /** 可选重排（`bge-reranker-v2-m3` 托管端点，默认关闭）。 */
+  /** 可选重排（`bge-reranker-v2-m3` 托管端点；`enabled=false`（RERANK_ENABLED 未启用）时调用直接失败、不出网）。 */
   rerank: {
+    enabled?: boolean;
     baseURL: string | null;
     apiKey: string | null;
   };

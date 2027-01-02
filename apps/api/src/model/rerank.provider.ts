@@ -76,7 +76,7 @@ export class HttpRerankProvider implements RerankProvider {
       return [];
     }
     const baseURL = this.config.baseURL;
-    if (baseURL === null) {
+    if (this.config.enabled === false || baseURL === null) {
       throw new ModelCallError("MODEL_UNAVAILABLE", "rerank");
     }
     const controller = new AbortController();

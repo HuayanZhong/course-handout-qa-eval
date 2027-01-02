@@ -81,22 +81,30 @@ export const VERSION_STATUS_COPY: Record<VersionStatus, StatusCopy> = {
   cancelled: { label: "已取消", tone: "neutral", icon: Ban },
 };
 
-/** 同步状态（冻结：`not_synced` / `pending` / `synced` / `failed` / `unknown`）。 */
+/**
+ * 同步状态（FOMA-37 A-1 单一来源六态：`not_synced` / `pending` / `syncing` / `synced` / `failed` / `stale`）。
+ * `unknown` 已移出枚举（前端不可用由 `syncSwitchSnapshotSchema.availability` / `AppError` 表达）；
+ * 未知运行期输入仍由 `lookupCopy` 回退 `UNKNOWN_STATUS_COPY`。
+ */
 export const SYNC_STATE_COPY: Record<SyncState, StatusCopy> = {
   not_synced: { label: "未同步", tone: "muted", icon: CircleDashed },
   pending: { label: "待同步", tone: "info", icon: Clock },
+  syncing: { label: "同步中", tone: "info", icon: LoaderCircle },
   synced: { label: "已同步", tone: "success", icon: CircleCheck },
   failed: { label: "同步失败", tone: "danger", icon: CircleX },
-  unknown: UNKNOWN_STATUS_COPY,
+  stale: { label: "同步已过期", tone: "warning", icon: TriangleAlert },
 };
 
-/** 索引状态（`pendingIndex` / `ready` 沿用 glossary，补 `not_indexed` / `failed` / `unknown`）。 */
+/**
+ * 索引状态（FOMA-37 A-1 单一来源四值：`absent` / `pendingIndex` / `ready` / `failed`）。
+ * `absent` 承接原「未建索引」文案（无活跃片段 / 未同步）；`failed` 为派生值（pendingIndex 且 index_error_code 非空）；
+ * 不再保留 `not_indexed` / `unknown` 键；未知运行期输入回退 `UNKNOWN_STATUS_COPY`。
+ */
 export const INDEX_STATUS_COPY: Record<IndexStatus, StatusCopy> = {
-  not_indexed: { label: "未建索引", tone: "muted", icon: CircleMinus },
+  absent: { label: "未建索引", tone: "muted", icon: CircleMinus },
   pendingIndex: { label: "索引待建", tone: "info", icon: Clock },
   ready: { label: "索引就绪", tone: "success", icon: CircleCheck },
   failed: { label: "索引失败", tone: "danger", icon: CircleX },
-  unknown: UNKNOWN_STATUS_COPY,
 };
 
 /** 同步开关（本地）：`unknown` 含未接入 / 读取失败。 */

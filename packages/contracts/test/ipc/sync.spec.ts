@@ -12,7 +12,11 @@ describe("sync IPC contracts", () => {
   it("uses namespaced channel names", () => {
     expect(SYNC_IPC_CHANNELS).toEqual({
       getState: "sync:getState",
+      getUploadDisclosure: "sync:getUploadDisclosure",
       setEnabled: "sync:setEnabled",
+      trigger: "sync:trigger",
+      getPendingSummary: "sync:getPendingSummary",
+      progress: "sync:progress",
       getVersionStatus: "sync:getVersionStatus",
     });
   });
@@ -63,7 +67,17 @@ describe("sync IPC contracts", () => {
       versionSyncStatusSchema.safeParse({ ...status, indexStatus: "pending_index" }).success,
     ).toBe(false);
     expect(
-      versionSyncStatusSchema.safeParse({ ...status, syncState: "unknown", indexStatus: "unknown" })
+      versionSyncStatusSchema.safeParse({ ...status, syncState: "unknown", indexStatus: "ready" })
+        .success,
+    ).toBe(false);
+    expect(versionSyncStatusSchema.safeParse({ ...status, indexStatus: "unknown" }).success).toBe(
+      false,
+    );
+    expect(
+      versionSyncStatusSchema.safeParse({ ...status, indexStatus: "not_indexed" }).success,
+    ).toBe(false);
+    expect(
+      versionSyncStatusSchema.safeParse({ ...status, syncState: "syncing", indexStatus: "absent" })
         .success,
     ).toBe(true);
   });

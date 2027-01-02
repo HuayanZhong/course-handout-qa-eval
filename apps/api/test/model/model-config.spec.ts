@@ -11,7 +11,7 @@ import {
   DEFAULT_MODEL_BASE_URL,
   MODEL_USER_AGENT,
   buildModelHeaders,
-  loadModelRuntimeConfig,
+  loadModelConfig,
 } from "../../src/model/model-config";
 import type { ModelRuntimeConfig } from "../../src/model/provider.types";
 
@@ -22,23 +22,25 @@ describe("model runtime config (OpenCode Go convention)", () => {
     expect(DEFAULT_MODEL_BASE_URL).toBe("https://opencode.ai/inference/go/openai/v1");
     expect(EMBEDDING_DIMENSION).toBe(1024);
 
-    const config = loadModelRuntimeConfig({});
+    const config = loadModelConfig({});
+    expect(config.mode).toBe("mock");
     expect(config.chat.apiKey).toBeNull();
     expect(config.chat.baseURL).toBe(DEFAULT_MODEL_BASE_URL);
     expect(config.embedding.apiKey).toBeNull();
     expect(config.embedding.baseURL).toBe(DEFAULT_MODEL_BASE_URL);
-    expect(config.rerank.baseURL).toBeNull();
+    expect(config.rerank).toEqual({ enabled: false, baseURL: null, apiKey: null });
     expect(config.chat.sessionId.length).toBeGreaterThan(0);
     expect(config.chat.userAgent).toBe(MODEL_USER_AGENT);
     expect(config.chat.userAgent).not.toContain("OpenAI");
   });
 
   it("reads env overrides (OPENCODE_GO_* shared by generation and embedding)", () => {
-    const config = loadModelRuntimeConfig({
+    const config = loadModelConfig({
       OPENCODE_GO_API_KEY: "test-key",
       OPENCODE_GO_BASE_URL: "https://opencode.example.test/v1",
       OPENCODE_SESSION_ID: "session-42",
       EMBEDDING_API_KEY: "embedding-key",
+      RERANK_ENABLED: true,
       RERANK_BASE_URL: "https://rerank.example.test/v1/rerank",
       RERANK_API_KEY: "rerank-key",
     });
@@ -53,6 +55,7 @@ describe("model runtime config (OpenCode Go convention)", () => {
       sessionId: "session-42",
     });
     expect(config.rerank).toEqual({
+      enabled: true,
       baseURL: "https://rerank.example.test/v1/rerank",
       apiKey: "rerank-key",
     });
