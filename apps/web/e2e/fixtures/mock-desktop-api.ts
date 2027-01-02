@@ -1,3 +1,4 @@
+import type { HandoutVersionSummary } from "@handout/contracts";
 import type { Page } from "@playwright/test";
 
 /**
@@ -5,7 +6,8 @@ import type { Page } from "@playwright/test";
  *
  * 约束：
  * - 只含合成 / 脱敏小样本与合成 UUID，不含真实讲义正文、密钥、token 或个人凭据；
- * - 所有通道返回 `IpcResult<T>` 信封（`{ ok: true; data }` | `{ ok: false; error }`），错误码按 v2.1
+ * - 除既有 `getAppInfo`（返回裸 `AppInfo`，与契约 `DesktopApi` / 真实 preload 一致）外，所有通道返回
+ *   `IpcResult<T>` 信封（`{ ok: true; data }` | `{ ok: false; error }`），错误码按 v2.1
  *   （入参校验 `VALIDATION_ERROR` + `detail.field`、重名 `CONFLICT`、领域 `*_NOT_FOUND`）；
  * - 预期降级用 `ok: true` 结果状态表达（`source:locate` 的 `source_missing` / `located_degraded` / `locate_failed`），
  *   界面按 R4「未在本地原件中定位（降级展示）」呈现，不当成错误；
@@ -15,6 +17,10 @@ import type { Page } from "@playwright/test";
  *   以 `@handout/contracts/ipc` 的 `DesktopApi` 对齐补齐（此处不自造契约类型）。
  * - 状态保存在当前文档内存中，刷新 / 重新导航后回到初始夹具状态（mock 不写真实本地存储）。
  */
+
+/** 合成讲义正文（E2E mock 用于合法触发 `locate_failed`：`quotedText` 未匹配或区间越界）。 */
+export const E2E_HANDOUT_BODY_TEXT =
+  "定义：栈是后进先出的线性表。结论：栈与队列都是受限的线性结构。";
 
 export const E2E_DESKTOP_API_FIXTURES = {
   // 合法 UUID（计划 v2.1：夹具 ID 用有效 UUID，与契约 schema 对齐）；全部为合成 ID。
@@ -29,30 +35,18 @@ export const E2E_DESKTOP_API_FIXTURES = {
   updatedAt: "2027-01-01T00:05:00.000Z",
 } as const;
 
-/** 注入到页面的可序列化夹具状态（仅 E2E mock 数据，非契约类型定义）。 */
+/** 注入到页面的可序列化夹具状态（仅 E2E mock 数据；`versions` 直接复用契约 `HandoutVersionSummary`）。 */
 export interface E2eDesktopApiState {
   courses: Array<{ courseId: string; name: string; createdAt?: string }>;
   handouts: Array<{ handoutId: string; courseId: string; title: string }>;
-  versions: Array<{
-    schemaVersion: 1;
-    handoutVersionId: string;
-    courseId: string;
-    handoutId: string;
-    title: string;
-    format: "pdf" | "pptx" | "docx";
-    versionStatus: "pending" | "parsing" | "succeeded" | "failed" | "cancelled";
-    structureVersion: number;
-    totalPages: number;
-    pageIndexKind: "pdf_physical" | "pptx_slide" | "docx_logical_page";
-    localSourceAvailable: boolean;
-    createdAt: string;
-    updatedAt: string;
-  }>;
+  versions: HandoutVersionSummary[];
   sync: {
     switch: "on" | "off" | "unknown";
     availability: "available" | "not_connected" | "read_failed";
   };
   versionSync: Record<string, { syncState: string; indexStatus: string }>;
+  /** 合成讲义正文（相对 `normalizedBodyText` 的 locate 合法边界）。 */
+  bodyText: string;
 }
 
 export function createE2eDesktopApiState(
@@ -110,6 +104,7 @@ export function createE2eDesktopApiState(
         localSourceAvailable: false,
       },
     ],
+    bodyText: E2E_HANDOUT_BODY_TEXT,
     sync: { switch: "off", availability: "available" },
     versionSync: {
       [E2E_DESKTOP_API_FIXTURES.pdfVersionId]: {
@@ -154,8 +149,9 @@ function injectMockDesktopApi(rawState: unknown): void {
     state.versions.find((version) => version.handoutVersionId === handoutVersionId);
 
   const api = {
+    // 既有通道：返回裸 `AppInfo`（契约 `DesktopApi.getAppInfo(): Promise<AppInfo>`，与真实 preload 一致）。
     getAppInfo: () =>
-      Promise.resolve(ok({ name: "课程讲义问答与评估系统", version: "0.0.0-e2e-fixture" })),
+      Promise.resolve({ name: "课程讲义问答与评估系统", version: "0.0.0-e2e-fixture" }),
     course: {
       list: () => Promise.resolve(ok({ courses: state.courses })),
       create: (input: { name?: string } = {}) => {
@@ -200,6 +196,14 @@ function injectMockDesktopApi(rawState: unknown): void {
     sync: {
       getState: () => Promise.resolve(ok({ ...state.sync })),
       setEnabled: (input: { enabled?: boolean } = {}) => {
+        if (typeof input.enabled !== "boolean") {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "同步开关入参不合法", { detail: { field: "enabled" } }),
+          );
+        }
+        if (state.sync.availability !== "available") {
+          return Promise.resolve(fail("NOT_IMPLEMENTED", "同步协调器尚未接入（E2E 合成数据）"));
+        }
         state.sync = { ...state.sync, switch: input.enabled ? "on" : "off" };
         return Promise.resolve(ok({ ...state.sync }));
       },
@@ -214,46 +218,127 @@ function injectMockDesktopApi(rawState: unknown): void {
       },
     },
     source: {
-      locate: (
-        input: {
-          handoutVersionId?: string;
-          page?: number;
-          charStart?: number;
-          charEnd?: number;
-          quotedText?: string;
-        } = {},
-      ) => {
-        const version = findVersion(input.handoutVersionId);
+      locate: (rawInput: unknown = {}) => {
+        // 契约 sourceLocateInputSchema（.strict()）：先校验入参，非法返回 VALIDATION_ERROR + detail.field。
+        if (typeof rawInput !== "object" || rawInput === null || Array.isArray(rawInput)) {
+          return Promise.resolve(fail("VALIDATION_ERROR", "定位入参必须为对象"));
+        }
+        const input = rawInput as Record<string, unknown>;
+        const allowedKeys = ["handoutVersionId", "page", "charStart", "charEnd", "quotedText"];
+        const unknownKey = Object.keys(input).find((key) => !allowedKeys.includes(key));
+        if (unknownKey !== undefined) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", `定位入参包含未声明字段 ${unknownKey}`, {
+              detail: { field: unknownKey },
+            }),
+          );
+        }
+        const handoutVersionId = input.handoutVersionId;
+        if (typeof handoutVersionId !== "string" || handoutVersionId.length === 0) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "handoutVersionId 必填", {
+              detail: { field: "handoutVersionId" },
+            }),
+          );
+        }
+        const page = input.page;
+        if (typeof page !== "number" || !Number.isInteger(page) || page < 1) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "page 必须为不小于 1 的整数", {
+              detail: { field: "page" },
+            }),
+          );
+        }
+        const charStart = input.charStart;
+        if (
+          charStart !== undefined &&
+          (typeof charStart !== "number" || !Number.isInteger(charStart) || charStart < 0)
+        ) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "charStart 必须为非负整数", {
+              detail: { field: "charStart" },
+            }),
+          );
+        }
+        const charEnd = input.charEnd;
+        if (
+          charEnd !== undefined &&
+          (typeof charEnd !== "number" || !Number.isInteger(charEnd) || charEnd < 1)
+        ) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "charEnd 必须为不小于 1 的整数", {
+              detail: { field: "charEnd" },
+            }),
+          );
+        }
+        if ((charStart === undefined) !== (charEnd === undefined)) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "charStart 与 charEnd 必须同时提供", {
+              detail: { field: "charStart" },
+            }),
+          );
+        }
+        if (typeof charStart === "number" && typeof charEnd === "number" && charEnd <= charStart) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "charEnd 必须大于 charStart", {
+              detail: { field: "charEnd" },
+            }),
+          );
+        }
+        const quotedText = input.quotedText;
+        if (
+          quotedText !== undefined &&
+          (typeof quotedText !== "string" || quotedText.length === 0)
+        ) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "quotedText 必须为非空字符串", {
+              detail: { field: "quotedText" },
+            }),
+          );
+        }
+
+        const version = findVersion(handoutVersionId);
         if (!version) {
           return Promise.resolve(
             fail("HANDOUT_VERSION_NOT_FOUND", "未找到讲义版本（E2E 合成数据）"),
+          );
+        }
+        if (version.pageIndexKind === null) {
+          return Promise.resolve(
+            fail("VERSION_NOT_PARSED", "讲义尚未解析成功（E2E 合成数据）", {
+              retryable: false,
+            }),
           );
         }
         const base = {
           schemaVersion: 1 as const,
           handoutVersionId: version.handoutVersionId,
           pageIndexKind: version.pageIndexKind,
-          page: typeof input.page === "number" ? input.page : 1,
+          page,
         };
-        if (
-          typeof input.charStart === "number" &&
-          typeof input.charEnd === "number" &&
-          input.charEnd <= input.charStart
-        ) {
-          return Promise.resolve(
-            ok({
-              ...base,
-              status: "locate_failed",
-              notice: "字符区间无效，未在本地原件中定位（降级展示）",
-            }),
-          );
-        }
         if (!version.localSourceAvailable) {
           return Promise.resolve(
             ok({
               ...base,
               status: "source_missing",
               notice: "本地无原件，未在本地原件中定位（降级展示）",
+            }),
+          );
+        }
+        // 契约合法触发 locate_failed：quotedText 未在正文匹配，或码点区间越界（不把非法入参当降级）。
+        const bodyCodePointLength = Array.from(state.bodyText).length;
+        const quotedTextNotMatched =
+          typeof quotedText === "string" && !state.bodyText.includes(quotedText);
+        const rangeOutOfBounds =
+          typeof charEnd === "number" &&
+          (charEnd > bodyCodePointLength ||
+            (typeof charStart === "number" && charStart >= bodyCodePointLength));
+        if (quotedTextNotMatched || rangeOutOfBounds) {
+          return Promise.resolve(
+            ok({
+              ...base,
+              status: "locate_failed",
+              notice: "引用内容未在本地原件中定位（降级展示）",
             }),
           );
         }

@@ -5,17 +5,23 @@ import {
   installMockDesktopApi,
 } from "./fixtures/mock-desktop-api";
 
-interface IpcEnvelope {
-  ok: boolean;
+interface DesktopApiInvocation {
+  /** `getAppInfo` 返回裸 `AppInfo`（无 `ok` 信封）；其余通道为 `IpcResult<T>`。 */
+  ok?: boolean;
   data?: Record<string, unknown>;
   error?: Record<string, unknown>;
+  [key: string]: unknown;
 }
 
 /**
- * 经页面上下文调用注入的 mock `window.desktopAPI`（模拟渲染端 adapter 的解包前原始信封）。
- * 仅用于测试基建 smoke：确认 addInitScript 注入与 IpcResult 信封形状。
+ * 经页面上下文调用注入的 mock `window.desktopAPI`（模拟渲染端 adapter 的解包前原始响应）。
+ * 仅用于测试基建 smoke：确认 addInitScript 注入与 IpcResult 信封 / 裸 AppInfo 形状。
  */
-async function invokeDesktopApi(page: Page, method: string, input?: unknown): Promise<IpcEnvelope> {
+async function invokeDesktopApi(
+  page: Page,
+  method: string,
+  input?: unknown,
+): Promise<DesktopApiInvocation> {
   const result = await page.evaluate(
     async ({ method: methodPath, input: arg }) => {
       const root = (window as unknown as { desktopAPI?: Record<string, unknown> }).desktopAPI;
@@ -36,18 +42,25 @@ async function invokeDesktopApi(page: Page, method: string, input?: unknown): Pr
     },
     { method, input },
   );
-  return result as unknown as IpcEnvelope;
+  return result as unknown as DesktopApiInvocation;
 }
 
 test.describe("测试基建 smoke：mock desktopAPI 注入与同源约束（FOMA-33 T2）", () => {
-  test("根页面可渲染；mock desktopAPI 返回 IpcResult 信封且不写浏览器存储", async ({ page }) => {
+  test("根页面可渲染；getAppInfo 返回裸 AppInfo、其余返回 IpcResult 信封且不写浏览器存储", async ({
+    page,
+  }) => {
     await installMockDesktopApi(page);
     await page.goto("/");
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("课程讲义问答与评估系统");
 
+    // 契约 getAppInfo(): Promise<AppInfo> 返回裸 { name, version }（非 IpcResult，与真实 preload 一致）。
     const appInfo = await invokeDesktopApi(page, "getAppInfo");
-    expect(appInfo.ok).toBe(true);
+    expect(appInfo).toMatchObject({
+      name: "课程讲义问答与评估系统",
+      version: "0.0.0-e2e-fixture",
+    });
+    expect("ok" in appInfo).toBe(false);
 
     const courses = await invokeDesktopApi(page, "course.list");
     expect(courses).toMatchObject({
@@ -129,15 +142,58 @@ test.describe("测试基建 smoke：mock desktopAPI 注入与同源约束（FOMA
       data: { status: "source_missing" },
     });
 
+    // locate_failed 为契约合法入参下的预期降级：quotedText 未在正文中匹配 / 区间越界。
     const locateFailed = await invokeDesktopApi(page, "source.locate", {
+      handoutVersionId: FIXTURES.pdfVersionId,
+      page: 1,
+      quotedText: "未出现在合成讲义正文中的引用文本（E2E）",
+    });
+    expect(locateFailed).toMatchObject({
+      ok: true,
+      data: { status: "locate_failed" },
+    });
+
+    // 契约非法入参不是降级结果：按 sourceLocateInputSchema 返回 VALIDATION_ERROR + detail.field。
+    const invalidRange = await invokeDesktopApi(page, "source.locate", {
       handoutVersionId: FIXTURES.pdfVersionId,
       page: 1,
       charStart: 10,
       charEnd: 10,
     });
-    expect(locateFailed).toMatchObject({
+    expect(invalidRange).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR", detail: { field: "charEnd" } },
+    });
+    const unpairedRange = await invokeDesktopApi(page, "source.locate", {
+      handoutVersionId: FIXTURES.pdfVersionId,
+      page: 1,
+      charStart: 0,
+    });
+    expect(unpairedRange).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR", detail: { field: "charStart" } },
+    });
+  });
+
+  test("sync 未接入（availability != available）时 setEnabled 返回 NOT_IMPLEMENTED，状态保持契约合法", async ({
+    page,
+  }) => {
+    await installMockDesktopApi(page, {
+      sync: { switch: "unknown", availability: "not_connected" },
+    });
+    await page.goto("/");
+
+    const state = await invokeDesktopApi(page, "sync.getState");
+    expect(state).toMatchObject({
       ok: true,
-      data: { status: "locate_failed" },
+      data: { switch: "unknown", availability: "not_connected" },
+    });
+    const setEnabled = await invokeDesktopApi(page, "sync.setEnabled", { enabled: true });
+    expect(setEnabled).toMatchObject({ ok: false, error: { code: "NOT_IMPLEMENTED" } });
+    const after = await invokeDesktopApi(page, "sync.getState");
+    expect(after).toMatchObject({
+      ok: true,
+      data: { switch: "unknown", availability: "not_connected" },
     });
   });
 
