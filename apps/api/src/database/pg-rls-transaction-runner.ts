@@ -10,7 +10,8 @@ import type { RlsContext, RlsTransaction, RlsTransactionRunner } from "./rls-tra
  *   （仅事务内生效，仅传已验证 JWT payload，不传原始 token）；
  * - claims 的 `workspace_ids` 在边界收敛为本次选定的单个 `workspaceId`，使 RLS 按选中
  *   workspace 强制隔离（多 workspace 身份不会在本次请求内读到他选 workspace 行）；
- * - 仓储查询同时显式带 `workspace_id = ctx.workspaceId` 过滤（纵深防御）。
+ * - 仓储查询同时显式带 `workspace_id = ctx.workspaceId` 过滤（纵深防御）；
+ * - 回滚失败或连接异常时以 `release(true)` 销毁连接，避免把损坏 / 仍在事务中的连接放回池。
  */
 @Injectable()
 export class PgRlsTransactionRunner implements RlsTransactionRunner, OnModuleDestroy {
@@ -26,8 +27,13 @@ export class PgRlsTransactionRunner implements RlsTransactionRunner, OnModuleDes
   }
 
   async run<T>(ctx: RlsContext, work: (tx: RlsTransaction) => Promise<T>): Promise<T> {
-    const client = await this.getPool().connect();
+    const pool = this.getPool();
+    const client = await pool.connect();
     const scopedClaims = { ...ctx.claims, workspace_ids: [ctx.workspaceId] };
+    let clientBroken = false;
+    client.on?.("error", () => {
+      clientBroken = true;
+    });
     try {
       await client.query("begin; set local role authenticated");
       await client.query("select set_config('request.jwt.claims', $1, true)", [
@@ -46,11 +52,15 @@ export class PgRlsTransactionRunner implements RlsTransactionRunner, OnModuleDes
       try {
         await client.query("rollback");
       } catch {
-        // ignore rollback failure, rethrow original error
+        clientBroken = true;
       }
       throw error;
     } finally {
-      client.release();
+      if (clientBroken) {
+        client.release(true);
+      } else {
+        client.release();
+      }
     }
   }
 

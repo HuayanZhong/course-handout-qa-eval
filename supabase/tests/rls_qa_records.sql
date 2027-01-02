@@ -17,7 +17,8 @@
 --   RLS-04 写他 workspace 被拒：A 身份 INSERT B 行触发 insufficient_privilege；
 --   RLS-05/06 UPDATE / DELETE 被拒（无策略且未授予权限）；
 --   RLS-07 多 workspace claims：A + B 可见两 workspace 行（ANY 匹配）；
---   RLS-08 validation_record 跨 workspace 关联被复合外键拒绝。
+--   RLS-08 validation_record 跨 workspace 关联被复合外键拒绝；
+--   RLS-09 biz_trace 跨 workspace 关联被复合外键拒绝。
 -- 数据均为合成 UUID，不包含真实讲义 / 用户信息。
 
 begin;
@@ -472,6 +473,44 @@ begin
       '[]'::jsonb
     );
     raise exception 'RLS-08 failed: cross-workspace validation_record link was NOT rejected';
+  exception
+    when foreign_key_violation then
+      null;
+  end;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- RLS-09：A 身份写 biz_trace 关联 B 的 qa_record 被拒（复合外键防跨 workspace 关联）
+-- ---------------------------------------------------------------------------
+do $$
+begin
+  begin
+    insert into public.biz_trace (
+      id,
+      request_id,
+      workspace_id,
+      user_id,
+      qa_record_id,
+      handout_version_id,
+      config_snapshot_id,
+      error_code,
+      duration_ms,
+      payload
+    )
+    values (
+      '40000000-0000-4000-8000-000000000005',
+      '30000000-0000-4000-8000-000000000005',
+      'aaaaaaaa-0000-4000-8000-000000000001',
+      'eeeeeeee-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000002',
+      'cccccccc-0000-4000-8000-000000000001',
+      'dddddddd-0000-4000-8000-000000000001',
+      null,
+      1,
+      '{"stage":"rls-09"}'::jsonb
+    );
+    raise exception 'RLS-09 failed: cross-workspace biz_trace link was NOT rejected';
   exception
     when foreign_key_violation then
       null;

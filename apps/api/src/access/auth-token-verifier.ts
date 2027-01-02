@@ -38,10 +38,17 @@ export class SupabaseJwtVerifier implements AuthTokenVerifier {
   }
 
   async verify(token: string): Promise<VerifiedAuthClaims | null> {
-    const { data, error } = await this.getClient().auth.getClaims(token);
-    if (error || !data) {
+    const client = this.getClient();
+    try {
+      const { data, error } = await client.auth.getClaims(token);
+      if (error || !data) {
+        return null;
+      }
+      return { claims: data.claims as unknown as Record<string, unknown> };
+    } catch {
+      // 畸形 token / 不支持的签名算法等（getClaims 内部抛普通 Error）一律按无效凭证拒绝，
+      // 不把校验异常升级为 500，也不记录 token 内容。
       return null;
     }
-    return { claims: data.claims as unknown as Record<string, unknown> };
   }
 }

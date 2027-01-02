@@ -22,6 +22,7 @@ as $$
           else '[]'::jsonb
         end
       ) as t(value)
+      where t.value ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ),
     array[]::uuid[]
   )
@@ -155,7 +156,7 @@ create table public.biz_trace (
   request_id uuid not null,
   workspace_id uuid not null,
   user_id uuid null,
-  qa_record_id uuid null references public.qa_record (id) on delete set null,
+  qa_record_id uuid null,
   handout_version_id uuid null,
   config_snapshot_id uuid null,
   error_code text null,
@@ -163,6 +164,8 @@ create table public.biz_trace (
   payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   constraint biz_trace_request_id_key unique (request_id),
+  constraint biz_trace_qa_record_fk foreign key (qa_record_id, workspace_id)
+    references public.qa_record (id, workspace_id) on delete set null (qa_record_id),
   constraint biz_trace_error_code_chk check (
     error_code is null
     or error_code in (
