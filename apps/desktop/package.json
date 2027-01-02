@@ -13,7 +13,11 @@
     "package": "pnpm run build && electron-forge package"
   },
   "dependencies": {
-    "@handout/contracts": "workspace:*"
+    "@handout/contracts": "workspace:*",
+    "@handout/deterministic": "workspace:*",
+    "mammoth": "1.13.1",
+    "officeparser": "5.2.2",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.1.2",

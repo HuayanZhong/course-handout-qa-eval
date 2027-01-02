@@ -1,8 +1,14 @@
+import fs from "node:fs";
 import path from "node:path";
 
-import { app, BrowserWindow, session } from "electron";
+import { app, BrowserWindow, dialog, session, shell } from "electron";
+import type { OpenDialogOptions, SaveDialogOptions } from "electron";
 
 import { registerIpcHandlers } from "./ipc";
+import { attachParseProgressEmitter } from "./ipc/progress";
+import { InProcessParseExecutor, UtilityProcessParseExecutor } from "./parse/worker-host";
+import { createDesktopRuntime } from "./runtime";
+import type { DesktopRuntime } from "./runtime";
 
 /**
  * 桌面端 CSP 基线（FOMA-33 计划 v2 §3.7 / B4；主进程为唯一权威，`next.config.ts` 不设第二份 CSP）。
@@ -149,10 +155,66 @@ function openMainWindow(): BrowserWindow {
   return window;
 }
 
+function createRuntime(): DesktopRuntime {
+  const workspaceRoot = path.join(app.getPath("userData"), "workspace");
+  const workerEntryPath = path.join(__dirname, "parse", "worker-entry.mjs");
+  const executor = fs.existsSync(workerEntryPath)
+    ? new UtilityProcessParseExecutor(workerEntryPath)
+    : new InProcessParseExecutor();
+
+  const runtime = createDesktopRuntime({
+    workspaceRoot,
+    executor,
+    pickFileDialog: async () => {
+      const options: OpenDialogOptions = {
+        properties: ["openFile"],
+        filters: [{ name: "讲义文件", extensions: ["pdf", "pptx", "docx"] }],
+      };
+      const window = mainWindow;
+      const result =
+        window !== null
+          ? await dialog.showOpenDialog(window, options)
+          : await dialog.showOpenDialog(options);
+      if (result.canceled || result.filePaths.length === 0) {
+        return null;
+      }
+      return result.filePaths[0] ?? null;
+    },
+    saveJsonDialog: async (defaultFileName: string) => {
+      const options: SaveDialogOptions = {
+        defaultPath: defaultFileName,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      };
+      const window = mainWindow;
+      const result =
+        window !== null
+          ? await dialog.showSaveDialog(window, options)
+          : await dialog.showSaveDialog(options);
+      if (result.canceled || result.filePath === undefined || result.filePath.length === 0) {
+        return null;
+      }
+      return result.filePath;
+    },
+    openPath: (filePath: string) => shell.openPath(filePath),
+  });
+
+  attachParseProgressEmitter(runtime, () => mainWindow);
+  return runtime;
+}
+
 function bootstrap(): void {
   void app.whenReady().then(() => {
     applyContentSecurityPolicy();
-    registerIpcHandlers(() => mainWindow);
+    let runtime: DesktopRuntime | undefined;
+    if (typeof app.getPath === "function") {
+      try {
+        runtime = createRuntime();
+        void runtime.ensureReady().catch(() => undefined);
+      } catch {
+        runtime = undefined;
+      }
+    }
+    registerIpcHandlers(() => mainWindow, runtime);
     openMainWindow();
 
     app.on("activate", () => {
