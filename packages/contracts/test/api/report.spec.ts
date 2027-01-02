@@ -898,6 +898,22 @@ describe("dimensionRowSchema & dimensions response (C2 / C3-6 / S-14)", () => {
         rowsAdditive: false,
       }).success,
     ).toBe(false);
+    // 空维度返回 rows: []（不填 0 值行）；非章节维度 rowsAdditive 必须为 true；未知字段拒绝
+    expect(
+      reportDimensionsResponseSchema.safeParse({
+        dimension: "course",
+        rows: [],
+        rowsAdditive: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      reportDimensionsResponseSchema.safeParse({
+        dimension: "eval_batch",
+        rows: [{ ...row, dimensionKey: "batch-1", label: "batch-1" }],
+        rowsAdditive: true,
+        extra: 1,
+      }).success,
+    ).toBe(false);
   });
 
   it("accepts all five dimensions in query and rejects unknown ones", () => {
@@ -960,6 +976,10 @@ describe("filters & pagination (C2 / C3-3)", () => {
       reportItemsQuerySchema.safeParse({ dimension: "eval_batch", dimensionKey: "batch-1" })
         .success,
     ).toBe(true);
+    // extend 后仍继承 reportFiltersSchema 的 dimension/dimensionKey 成对校验与 strict
+    expect(reportItemsQuerySchema.safeParse({ dimension: "chapter" }).success).toBe(false);
+    expect(reportItemsQuerySchema.safeParse({ dimensionKey: "ch-1" }).success).toBe(false);
+    expect(reportItemsQuerySchema.safeParse({ unknown: "x" }).success).toBe(false);
   });
 
   it("lists reports with datasetVersionId only, default 20 / max 100", () => {
@@ -1145,6 +1165,7 @@ describe("chunk locator, validation record & item detail (C3-6)", () => {
     expect(parsed.chunks?.[0]?.chunkId).toBe("chunk-001");
     expect(evalItemResultSchema.safeParse(item).success).toBe(true);
     expect(evalItemResultSchema.safeParse({ ...item, extra: 1 }).success).toBe(false);
+    expect(evalItemResultSchema.safeParse({ ...item, itemOrder: -1 }).success).toBe(false);
     expect(
       evalItemResultSchema.safeParse({ ...item, chunks: [{ ...chunkLocator, citedPage: 5 }] })
         .success,
