@@ -12,6 +12,7 @@ import {
   qaCitationSchema,
   qaDroppedSummarySchema,
   qaRecordSchema,
+  REPORT_ITEMS_DEFAULT_LIMIT,
   reportBundleResponseSchema,
   reportDimensionsResponseSchema,
   reportItemsResponseSchema,
@@ -90,6 +91,7 @@ function fixtureMetric(
   sampleSize: number | null,
   lower?: number,
   upper?: number,
+  judgmentSource: ReportMetric["judgmentSource"] = null,
 ): ReportMetric {
   return reportMetricSchema.parse({
     key,
@@ -97,6 +99,8 @@ function fixtureMetric(
     sampleSize,
     confidenceInterval:
       lower === undefined || upper === undefined ? null : { lower, upper, confidenceLevel: 0.95 },
+    insufficientSample: false,
+    judgmentSource,
   });
 }
 
@@ -105,21 +109,46 @@ export function fixtureReportMetrics(): ReportMetric[] {
     fixtureMetric("citation_precision", 0.8, 10, 0.55, 0.93),
     fixtureMetric("citation_recall", 0.6, 10, 0.35, 0.8),
     fixtureMetric("citation_f1", 0.68, 10, 0.45, 0.85),
-    fixtureMetric("support_rate", 1, 10, 0.72, 1),
-    fixtureMetric("unsupported_citation_rate", 0, 10),
+    fixtureMetric("support_rate", 1, 10, 0.72, 1, "model_prejudgment"),
+    fixtureMetric("unsupported_citation_rate", 0, 10, undefined, undefined, "model_prejudgment"),
     fixtureMetric("retrieval_hit_rate", null, null),
     fixtureMetric("mrr", 0.75, 10, 0.5, 0.9),
-    fixtureMetric("answer_faithfulness", 0.9, 10, 0.7, 0.98),
+    fixtureMetric("answer_faithfulness", 0.9, 10, 0.7, 0.98, "model_prejudgment"),
   ];
 }
 
 export function fixtureErrorTypeStats(): ErrorTypeStat[] {
   return [
-    errorTypeStatSchema.parse({ errorType: "evidence_not_retrieved", count: 2, ratio: 0.2 }),
-    errorTypeStatSchema.parse({ errorType: "retrieved_not_cited", count: 0, ratio: 0 }),
-    errorTypeStatSchema.parse({ errorType: "wrong_page_citation", count: 3, ratio: 0.3 }),
-    errorTypeStatSchema.parse({ errorType: "cited_chunk_does_not_support", count: 1, ratio: 0.1 }),
-    errorTypeStatSchema.parse({ errorType: "answer_omits_evidence", count: 0, ratio: 0 }),
+    errorTypeStatSchema.parse({
+      errorType: "evidence_not_retrieved",
+      count: 2,
+      ratio: 0.2,
+      judgmentSource: null,
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "retrieved_not_cited",
+      count: 0,
+      ratio: 0,
+      judgmentSource: null,
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "wrong_page_citation",
+      count: 3,
+      ratio: 0.3,
+      judgmentSource: null,
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "cited_chunk_does_not_support",
+      count: 1,
+      ratio: 0.1,
+      judgmentSource: "model_prejudgment",
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "answer_omits_evidence",
+      count: 0,
+      ratio: 0,
+      judgmentSource: null,
+    }),
   ];
 }
 
@@ -297,55 +326,89 @@ export function fixtureQaRecords(): QaRecord[] {
   ];
 }
 
+const BFF_FIXTURE_REPORT_ID = "b8888888-8888-4888-8888-888888888801";
+
+const BFF_REPORT_METADATA = {
+  reportId: BFF_FIXTURE_REPORT_ID,
+  batchId: BFF_FIXTURE_IDS.batch,
+  evalDatasetVersionId: BFF_FIXTURE_IDS.datasetVersion,
+  configSnapshotId: BFF_FIXTURE_IDS.configSnapshot,
+  reportSchemaVersion: "report-v1",
+  metricDefinitionVersion: "metric-v1",
+  statsMethodVersion: "stats-v1",
+  confidenceLevel: 0.95,
+  minSampleSize: 10,
+  generatedAt: BFF_FIXTURE_IDS.updatedAt,
+  generatedBy: "system",
+} as const;
+
+const BFF_OUTCOME_DISTRIBUTION: ReportSummary["outcomeDistribution"] = [
+  { outcome: "answered", count: 7, ratio: 0.7 },
+  { outcome: "no_retrieval", count: 2, ratio: 0.2 },
+  { outcome: "citation_check_failed", count: 1, ratio: 0.1 },
+  { outcome: "model_judged_not_covered", count: 0, ratio: 0 },
+];
+
+const BFF_NOT_COVERED_REFUSAL: ReportSummary["notCoveredRefusal"] = {
+  total: 3,
+  correctRefusalCount: 2,
+  incorrectAnswerCount: 1,
+  refusalRate: 2 / 3,
+};
+
+const BFF_ERROR_TYPES: readonly ReportSummary["errorTypes"][number]["errorType"][] = [
+  "evidence_not_retrieved",
+  "retrieved_not_cited",
+  "wrong_page_citation",
+  "cited_chunk_does_not_support",
+  "answer_omits_evidence",
+] as const;
+
 export function fixtureReportSummary(hasSample = true): ReportSummary {
   if (!hasSample) {
     return reportSummarySchema.parse({
-      batchId: BFF_FIXTURE_IDS.batch,
-      evalDatasetVersionId: BFF_FIXTURE_IDS.datasetVersion,
-      configSnapshotId: BFF_FIXTURE_IDS.configSnapshot,
-      sampleSize: null,
-      generatedAt: BFF_FIXTURE_IDS.updatedAt,
+      ...BFF_REPORT_METADATA,
+      sampleSize: 0,
       metrics: fixtureReportMetrics().map((metric) =>
         reportMetricSchema.parse({
           key: metric.key,
           mean: null,
-          sampleSize: null,
+          sampleSize: 0,
           confidenceInterval: null,
+          insufficientSample: false,
+          judgmentSource: null,
         }),
       ),
-      errorTypes: [],
+      errorTypes: BFF_ERROR_TYPES.map((errorType) => ({
+        errorType,
+        count: 0,
+        ratio: null,
+        judgmentSource: null,
+      })),
+      outcomeDistribution: BFF_OUTCOME_DISTRIBUTION.map((entry) => ({
+        outcome: entry.outcome,
+        count: 0,
+        ratio: null,
+      })),
+      notCoveredRefusal: {
+        total: 0,
+        correctRefusalCount: 0,
+        incorrectAnswerCount: 0,
+        refusalRate: null,
+      },
     });
   }
   return reportSummarySchema.parse({
-    batchId: BFF_FIXTURE_IDS.batch,
-    evalDatasetVersionId: BFF_FIXTURE_IDS.datasetVersion,
-    configSnapshotId: BFF_FIXTURE_IDS.configSnapshot,
+    ...BFF_REPORT_METADATA,
     sampleSize: 10,
-    generatedAt: BFF_FIXTURE_IDS.updatedAt,
     metrics: fixtureReportMetrics(),
     errorTypes: fixtureErrorTypeStats(),
+    outcomeDistribution: BFF_OUTCOME_DISTRIBUTION,
+    notCoveredRefusal: BFF_NOT_COVERED_REFUSAL,
   });
 }
 
-export function fixtureReportBundle(batchId: string = BFF_FIXTURE_IDS.batch): ReportBundleResponse {
-  if (batchId === BFF_FIXTURE_IDS.batchRunning) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: fixtureEvalBatchSummary("running"),
-    });
-  }
-  if (batchId === BFF_FIXTURE_IDS.batchFailed) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: fixtureEvalBatchSummary("failed"),
-    });
-  }
-  if (batchId === BFF_FIXTURE_IDS.batchQueued) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: fixtureEvalBatchSummary("queued"),
-    });
-  }
+export function fixtureReportBundle(): ReportBundleResponse {
   return reportBundleResponseSchema.parse({
     report: fixtureReportSummary(true),
     batch: fixtureEvalBatchSummary("completed"),
@@ -360,6 +423,7 @@ const BFF_DIMENSION_BASE: Record<
   handout: { dimensionKey: BFF_FIXTURE_IDS.handout, label: "第 1 章 线性表（合成样例）" },
   chapter: { dimensionKey: "ch-001", label: "第 1 章 线性表（合成样例）" },
   question_type: { dimensionKey: "concept_definition", label: "概念定义" },
+  eval_batch: { dimensionKey: BFF_FIXTURE_IDS.batch, label: "已完成批次（合成样例）" },
 };
 
 export function fixtureReportDimensions(
@@ -372,10 +436,17 @@ export function fixtureReportDimensions(
       dimensionRowSchema.parse({
         ...base,
         sampleSize: 10,
-        metrics: fixtureReportMetrics().slice(0, 3),
+        metrics: fixtureReportMetrics(),
         errorTypes: fixtureErrorTypeStats(),
+        outcomeDistribution: BFF_OUTCOME_DISTRIBUTION,
+        notCoveredRefusal: BFF_NOT_COVERED_REFUSAL,
+        ...(dimension === "chapter" ? { flags: ["cross_chapter"] } : {}),
       }),
     ],
+    rowsAdditive: dimension !== "chapter",
+    ...(dimension === "chapter"
+      ? { aggregationNotice: "跨章题项在多章重复计入，各行不可直接相加" }
+      : {}),
   });
 }
 
@@ -440,7 +511,12 @@ export function fixtureReportItems(
   outcome: EvalItemResult["outcome"] = "answered",
 ): ReportItemsResponse {
   const items = [fixtureEvalItemResult(outcome)];
-  return reportItemsResponseSchema.parse({ items, total: items.length });
+  return reportItemsResponseSchema.parse({
+    items,
+    total: items.length,
+    limit: REPORT_ITEMS_DEFAULT_LIMIT,
+    offset: 0,
+  });
 }
 
 export function fixtureKbCloudStatus(

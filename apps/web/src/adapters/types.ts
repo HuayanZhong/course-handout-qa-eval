@@ -1,6 +1,7 @@
 import type {
   AuthLoginRequest,
   AuthSession,
+  Dimension,
   EvalBatchCreateRequest,
   EvalBatchProgress,
   EvalBatchSummary,
@@ -17,7 +18,6 @@ import type {
   ReportFilters,
   ReportItemsQuery,
   ReportItemsResponse,
-  SingleBatchDimension,
 } from "@handout/contracts";
 import type { DesktopApi } from "@handout/contracts/ipc";
 
@@ -82,10 +82,7 @@ export interface CloudAdapter {
   };
   report: {
     getBundle(batchId: string): Promise<ReportBundleResponse>;
-    getDimensions(
-      batchId: string,
-      dimension: SingleBatchDimension,
-    ): Promise<ReportDimensionsResponse>;
+    getDimensions(batchId: string, dimension: Dimension): Promise<ReportDimensionsResponse>;
     getErrorTypes(batchId: string): Promise<ErrorTypeStat[]>;
     getItems(batchId: string, query?: ReportItemsQueryInput): Promise<ReportItemsResponse>;
   };

@@ -506,23 +506,37 @@ describe("fixture CloudAdapter（同源 BFF 语义）", () => {
       configSnapshotId: FIXTURE_IDS.configSnapshot,
     });
     expect(created.status).toBe("queued");
-    const createdBundle = await cloud.report.getBundle(created.batchId);
-    expect(createdBundle.report).toBeNull();
-    expect(createdBundle.batch.batchId).toBe(created.batchId);
+    await expect(catchAppError(cloud.report.getBundle(created.batchId))).resolves.toMatchObject({
+      code: "REPORT_NOT_READY",
+      guidance: expect.stringContaining("queued"),
+    });
     expect((await cloud.evaluation.getOptions()).datasetVersions.length).toBeGreaterThan(0);
 
     const bundle = reportBundleResponseSchema.parse(
       await cloud.report.getBundle(FIXTURE_IDS.batchCompleted),
     );
-    expect(bundle.report?.metrics).toHaveLength(8);
-    const runningBundle = await cloud.report.getBundle(FIXTURE_IDS.batchRunning);
-    expect(runningBundle.report).toBeNull();
+    expect(bundle.report.metrics).toHaveLength(8);
+    expect(bundle.batch.status).toBe("completed");
+    await expect(
+      catchAppError(cloud.report.getBundle(FIXTURE_IDS.batchRunning)),
+    ).resolves.toMatchObject({ code: "REPORT_NOT_READY" });
+    await expect(
+      catchAppError(cloud.report.getDimensions(FIXTURE_IDS.batchRunning, "chapter")),
+    ).resolves.toMatchObject({ code: "REPORT_NOT_READY" });
     await expect(catchAppError(cloud.report.getBundle("unknown-batch"))).resolves.toMatchObject({
       code: "REPORT_NOT_FOUND",
     });
 
     const dimensions = await cloud.report.getDimensions(FIXTURE_IDS.batchCompleted, "chapter");
     expect(dimensions.dimension).toBe("chapter");
+    expect(dimensions.rowsAdditive).toBe(false);
+    expect(dimensions.aggregationNotice).toBeTruthy();
+    const batchDimension = await cloud.report.getDimensions(
+      FIXTURE_IDS.batchCompleted,
+      "eval_batch",
+    );
+    expect(batchDimension.rows[0]?.dimensionKey).toBe(FIXTURE_IDS.batchCompleted);
+    expect(batchDimension.rowsAdditive).toBe(true);
     expect((await cloud.report.getErrorTypes(FIXTURE_IDS.batchCompleted)).length).toBe(5);
 
     const filtered = reportItemsResponseSchema.parse(
@@ -550,7 +564,7 @@ describe("fixture CloudAdapter（同源 BFF 语义）", () => {
         dimension: "question_type",
         dimensionKey: "factual_query",
       }),
-    ).toEqual({ items: [], total: 0 });
+    ).toEqual({ items: [], total: 0, limit: 20, offset: 0 });
     expect(
       (
         await cloud.report.getItems(FIXTURE_IDS.batchCompleted, {

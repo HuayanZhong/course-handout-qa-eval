@@ -20,6 +20,7 @@ import {
   qaCitationSchema,
   qaDroppedSummarySchema,
   qaRecordSchema,
+  REPORT_ITEMS_DEFAULT_LIMIT,
   reportBundleResponseSchema,
   reportDimensionsResponseSchema,
   reportItemsResponseSchema,
@@ -974,21 +975,84 @@ const ALL_ERROR_TYPES: readonly ErrorType[] = [
   "answer_omits_evidence",
 ] as const;
 
+const FIXTURE_REPORT_ID = "88888888-8888-4888-8888-888888888801";
+
+const FIXTURE_REPORT_METADATA = {
+  reportId: FIXTURE_REPORT_ID,
+  batchId: FIXTURE_IDS.batchCompleted,
+  evalDatasetVersionId: FIXTURE_IDS.datasetVersion,
+  configSnapshotId: FIXTURE_IDS.configSnapshot,
+  reportSchemaVersion: "report-v1",
+  metricDefinitionVersion: "metric-v1",
+  statsMethodVersion: "stats-v1",
+  confidenceLevel: 0.95,
+  minSampleSize: 10,
+  generatedAt: FIXTURE_TIMESTAMPS.updatedAt,
+  generatedBy: "system",
+} as const;
+
+const FIXTURE_OUTCOME_DISTRIBUTION_10: ReportSummary["outcomeDistribution"] = [
+  { outcome: "answered", count: 7, ratio: 0.7 },
+  { outcome: "no_retrieval", count: 2, ratio: 0.2 },
+  { outcome: "citation_check_failed", count: 1, ratio: 0.1 },
+  { outcome: "model_judged_not_covered", count: 0, ratio: 0 },
+];
+
+const FIXTURE_NOT_COVERED_REFUSAL: ReportSummary["notCoveredRefusal"] = {
+  total: 3,
+  correctRefusalCount: 2,
+  incorrectAnswerCount: 1,
+  refusalRate: 2 / 3,
+};
+
+function zeroOutcomeDistribution(): ReportSummary["outcomeDistribution"] {
+  return FIXTURE_OUTCOME_DISTRIBUTION_10.map((entry) => ({
+    outcome: entry.outcome,
+    count: 0,
+    ratio: null,
+  }));
+}
+
 /** 有样本但各类均为 0：5 类齐全、`count: 0`、`ratio = count / sampleSize = 0`。 */
 export function createFixtureErrorTypesWithZeros(): ErrorTypeStat[] {
   return ALL_ERROR_TYPES.map((errorType) =>
-    errorTypeStatSchema.parse({ errorType, count: 0, ratio: 0 }),
+    errorTypeStatSchema.parse({ errorType, count: 0, ratio: 0, judgmentSource: null }),
   );
 }
 
 /** 有样本（sampleSize=10）且部分命中：`ratio = count / sampleSize`（5 类齐全）。 */
 export function createFixtureErrorTypesMixed(): ErrorTypeStat[] {
   return [
-    errorTypeStatSchema.parse({ errorType: "evidence_not_retrieved", count: 2, ratio: 0.2 }),
-    errorTypeStatSchema.parse({ errorType: "retrieved_not_cited", count: 0, ratio: 0 }),
-    errorTypeStatSchema.parse({ errorType: "wrong_page_citation", count: 3, ratio: 0.3 }),
-    errorTypeStatSchema.parse({ errorType: "cited_chunk_does_not_support", count: 1, ratio: 0.1 }),
-    errorTypeStatSchema.parse({ errorType: "answer_omits_evidence", count: 0, ratio: 0 }),
+    errorTypeStatSchema.parse({
+      errorType: "evidence_not_retrieved",
+      count: 2,
+      ratio: 0.2,
+      judgmentSource: null,
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "retrieved_not_cited",
+      count: 0,
+      ratio: 0,
+      judgmentSource: null,
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "wrong_page_citation",
+      count: 3,
+      ratio: 0.3,
+      judgmentSource: null,
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "cited_chunk_does_not_support",
+      count: 1,
+      ratio: 0.1,
+      judgmentSource: "model_prejudgment",
+    }),
+    errorTypeStatSchema.parse({
+      errorType: "answer_omits_evidence",
+      count: 0,
+      ratio: 0,
+      judgmentSource: null,
+    }),
   ];
 }
 
@@ -999,81 +1063,111 @@ export function createFixtureReportMetrics(): ReportMetric[] {
       mean: 0.8,
       sampleSize: 10,
       confidenceInterval: { lower: 0.55, upper: 0.93, confidenceLevel: 0.95 },
+      insufficientSample: false,
+      judgmentSource: null,
     }),
     reportMetricSchema.parse({
       key: "citation_recall",
       mean: 0.6,
       sampleSize: 10,
       confidenceInterval: { lower: 0.35, upper: 0.8, confidenceLevel: 0.95 },
+      insufficientSample: false,
+      judgmentSource: null,
     }),
     reportMetricSchema.parse({
       key: "citation_f1",
       mean: 0.68,
       sampleSize: 10,
       confidenceInterval: { lower: 0.45, upper: 0.85 },
+      insufficientSample: false,
+      judgmentSource: null,
     }),
     reportMetricSchema.parse({
       key: "support_rate",
       mean: 1,
       sampleSize: 10,
       confidenceInterval: { lower: 0.72, upper: 1, confidenceLevel: 0.95 },
+      insufficientSample: false,
+      judgmentSource: "model_prejudgment",
     }),
     reportMetricSchema.parse({
       key: "unsupported_citation_rate",
       mean: 0,
       sampleSize: 10,
       confidenceInterval: null,
+      insufficientSample: false,
+      judgmentSource: "model_prejudgment",
     }),
     reportMetricSchema.parse({
       key: "retrieval_hit_rate",
       mean: null,
       sampleSize: null,
       confidenceInterval: null,
+      insufficientSample: false,
+      judgmentSource: null,
     }),
     reportMetricSchema.parse({
       key: "mrr",
       mean: 0.75,
       sampleSize: 10,
       confidenceInterval: { lower: 0.5, upper: 0.9, confidenceLevel: 0.95 },
+      insufficientSample: false,
+      judgmentSource: null,
     }),
     reportMetricSchema.parse({
       key: "answer_faithfulness",
       mean: 0.9,
       sampleSize: 10,
       confidenceInterval: { lower: 0.7, upper: 0.98, confidenceLevel: 0.95 },
+      insufficientSample: false,
+      judgmentSource: "model_prejudgment",
     }),
   ];
+}
+
+function zeroReportMetrics(): ReportMetric[] {
+  return createFixtureReportMetrics().map((metric) =>
+    reportMetricSchema.parse({
+      key: metric.key,
+      mean: null,
+      sampleSize: 0,
+      confidenceInterval: null,
+      insufficientSample: false,
+      judgmentSource: null,
+    }),
+  );
 }
 
 export function createFixtureReportSummary(options: { hasSample?: boolean } = {}): ReportSummary {
   const { hasSample = true } = options;
   if (!hasSample) {
     return reportSummarySchema.parse({
-      batchId: FIXTURE_IDS.batchCompleted,
-      evalDatasetVersionId: FIXTURE_IDS.datasetVersion,
-      configSnapshotId: FIXTURE_IDS.configSnapshot,
-      sampleSize: null,
-      generatedAt: FIXTURE_TIMESTAMPS.updatedAt,
-      metrics: createFixtureReportMetrics().map((metric) =>
-        reportMetricSchema.parse({
-          key: metric.key,
-          mean: null,
-          sampleSize: null,
-          confidenceInterval: null,
-        }),
-      ),
-      // 无样本 → errorTypes 为 []（界面「暂无数据」，不画 0 值图）；与有样本含 0 区分。
-      errorTypes: [],
+      ...FIXTURE_REPORT_METADATA,
+      sampleSize: 0,
+      metrics: zeroReportMetrics(),
+      // 样本量 0 → 5 类错误类型与 4 项 outcome 仍齐全：count 0、ratio null（不臆造 0）。
+      errorTypes: ALL_ERROR_TYPES.map((errorType) => ({
+        errorType,
+        count: 0,
+        ratio: null,
+        judgmentSource: null,
+      })),
+      outcomeDistribution: zeroOutcomeDistribution(),
+      notCoveredRefusal: {
+        total: 0,
+        correctRefusalCount: 0,
+        incorrectAnswerCount: 0,
+        refusalRate: null,
+      },
     });
   }
   return reportSummarySchema.parse({
-    batchId: FIXTURE_IDS.batchCompleted,
-    evalDatasetVersionId: FIXTURE_IDS.datasetVersion,
-    configSnapshotId: FIXTURE_IDS.configSnapshot,
+    ...FIXTURE_REPORT_METADATA,
     sampleSize: 10,
-    generatedAt: FIXTURE_TIMESTAMPS.updatedAt,
     metrics: createFixtureReportMetrics(),
     errorTypes: createFixtureErrorTypesMixed(),
+    outcomeDistribution: FIXTURE_OUTCOME_DISTRIBUTION_10,
+    notCoveredRefusal: FIXTURE_NOT_COVERED_REFUSAL,
   });
 }
 
@@ -1088,6 +1182,7 @@ const FIXTURE_DIMENSION_BASE: Record<
   handout: { dimensionKey: FIXTURE_IDS.handoutDs, label: "第 1 章 线性表（合成样例）" },
   chapter: { dimensionKey: FIXTURE_CHAPTER_KEY, label: "1.1 栈的存储结构（合成样例）" },
   question_type: { dimensionKey: "concept_definition", label: "概念定义" },
+  eval_batch: { dimensionKey: FIXTURE_IDS.batchCompleted, label: "已完成批次（合成样例）" },
 };
 
 export function createFixtureDimensionRows(
@@ -1098,15 +1193,11 @@ export function createFixtureDimensionRows(
     dimensionRowSchema.parse({
       ...base,
       sampleSize: 10,
-      metrics: createFixtureReportMetrics().slice(0, 3),
+      metrics: createFixtureReportMetrics(),
       errorTypes: createFixtureErrorTypesMixed(),
-    }),
-    dimensionRowSchema.parse({
-      dimensionKey: `${base.dimensionKey}-empty`,
-      label: `${base.label}（无样本）`,
-      sampleSize: 0,
-      metrics: [],
-      errorTypes: [],
+      outcomeDistribution: FIXTURE_OUTCOME_DISTRIBUTION_10,
+      notCoveredRefusal: FIXTURE_NOT_COVERED_REFUSAL,
+      ...(dimension === "chapter" ? { flags: ["cross_chapter"] } : {}),
     }),
   ];
 }
@@ -1218,36 +1309,9 @@ export function createFixtureEvalItemResult(
 export function createFixtureReportBundle(
   batchId: string = FIXTURE_IDS.batchCompleted,
 ): ReportBundleResponse {
-  if (batchId === FIXTURE_IDS.batchRunning) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: createFixtureEvalBatchSummary("running"),
-    });
-  }
-  if (batchId === FIXTURE_IDS.batchFailed) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: createFixtureEvalBatchSummary("failed"),
-    });
-  }
-  if (batchId === FIXTURE_IDS.batchQueued) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: createFixtureEvalBatchSummary("queued"),
-    });
-  }
-  if (batchId === FIXTURE_IDS.batchCreated) {
-    return reportBundleResponseSchema.parse({
-      report: null,
-      batch: createFixtureEvalBatchSummary("queued", {
-        batchId: FIXTURE_IDS.batchCreated,
-        total: 0,
-      }),
-    });
-  }
   return reportBundleResponseSchema.parse({
-    report: createFixtureReportSummary({ hasSample: true }),
-    batch: createFixtureEvalBatchSummary("completed"),
+    report: { ...createFixtureReportSummary({ hasSample: true }), batchId },
+    batch: createFixtureEvalBatchSummary("completed", { batchId }),
   });
 }
 
@@ -1257,6 +1321,10 @@ export function createFixtureReportDimensions(
   return reportDimensionsResponseSchema.parse({
     dimension,
     rows: createFixtureDimensionRows(dimension),
+    rowsAdditive: dimension !== "chapter",
+    ...(dimension === "chapter"
+      ? { aggregationNotice: "跨章题项在多章重复计入，各行不可直接相加" }
+      : {}),
   });
 }
 
@@ -1276,6 +1344,8 @@ export function createFixtureReportItemsResponse(
   return reportItemsResponseSchema.parse({
     items,
     total: options.total ?? items.length,
+    limit: REPORT_ITEMS_DEFAULT_LIMIT,
+    offset: 0,
   });
 }
 
