@@ -3,9 +3,10 @@ import { z } from "zod";
 /**
  * 切分错误码 / 原因码（FOMA-31 计划 v2 §3.3）。
  *
- * 复用统一 `HandoutError` 信封（见 `./handout.ts`），不另起独立 `ChunkingError`；
+ * 复用统一 `AppError` 信封（`errors/app.ts`），不另起独立 `ChunkingError`；
  * 取消不是错误（不设 `CHUNK_CANCELLED`）。切分分类码放在 `detail.reasonCode`。
- * 全局 `HANDOUT_ERROR_CODES` 在 `./handout.ts` 追加 `CHUNK_ERROR_CODES`。
+ * 全局 `ERROR_CODES`（`errors/codes.ts`）并入 `CHUNK_ERROR_CODES`，并合并本文件的
+ * HTTP 状态 / 可重试 / 默认文案映射。
  */
 
 export const CHUNK_ERROR_CODES = [
