@@ -6,6 +6,7 @@ import {
   EXPERIMENT_VARIABLES,
   PROMPT_BINDING_KEYS,
   PROMPT_HASH_DRIFT,
+  configSnapshotCopyAsBaselineRequestSchema,
   configSnapshotCopyRequestSchema,
   configSnapshotCreateRequestSchema,
   configSnapshotDiffEntrySchema,
@@ -113,9 +114,28 @@ describe("config snapshot metadata / overrides / diff / effective", () => {
       false,
     );
     expect(configSnapshotCopyRequestSchema.safeParse({}).success).toBe(true);
-    expect(configSnapshotCopyRequestSchema.safeParse({ configVersion: "cfg-v2" }).success).toBe(
-      true,
-    );
+    expect(
+      configSnapshotCopyRequestSchema.safeParse({
+        configVersion: "cfg-v2",
+        name: "复制并调参",
+        overrides: { retrieval: { topK: 5 } },
+      }).success,
+    ).toBe(true);
+    expect(
+      configSnapshotCopyRequestSchema.safeParse({ overrides: { unknownGroup: {} } }).success,
+    ).toBe(false);
+    expect(configSnapshotCopyAsBaselineRequestSchema.safeParse({}).success).toBe(true);
+    expect(
+      configSnapshotCopyAsBaselineRequestSchema.safeParse({
+        configVersion: "cfg-baseline",
+        name: "基线副本",
+      }).success,
+    ).toBe(true);
+    expect(
+      configSnapshotCopyAsBaselineRequestSchema.safeParse({
+        overrides: { retrieval: { topK: 5 } },
+      }).success,
+    ).toBe(false);
   });
 
   it("validates diff entries by kind and sorted unique paths", () => {

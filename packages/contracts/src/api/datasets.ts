@@ -5,9 +5,10 @@ import {
   annotationRecordSchema,
   type AnnotationRecord,
   type AdjudicationRecord,
-} from "../dataset/annotations.ts";
+} from "../dataset/annotation.ts";
 import type { GoldEvidence } from "../dataset/gold-evidence.ts";
 import {
+  evalItemBaseFields,
   evalItemFields,
   evalItemInputSchema,
   evalItemSchema,
@@ -84,11 +85,22 @@ export const datasetVersionSummarySchema = z.object(datasetVersionSummaryFields)
 export type DatasetVersionSummary = z.infer<typeof datasetVersionSummarySchema>;
 
 /**
- * 题项新增 / 修改请求体（PATCH 时路径 `:itemId` 必须与请求体 `itemId` 一致，由服务端校验）。
- * `itemOrder` 可省略（新增按顺序追加；修改省略保持原顺序）；显式提供须为正整数。
+ * 题项新增请求体（`POST /dataset-versions/:id/items`）：`itemOrder` 可省略（按顺序追加 `max+1`）；
+ * 显式提供须为正整数且版本内不重复（由服务端 / DB `unique(dataset_version_id, item_order)` 校验）。
  */
 export const datasetItemUpsertRequestSchema = evalItemInputSchema;
 export type DatasetItemUpsertRequest = z.infer<typeof datasetItemUpsertRequestSchema>;
+
+/**
+ * 题项修改请求体（`PATCH /dataset-versions/:id/items/:itemId`）：**不接受 `itemOrder`**——
+ * 题项稳定顺序仅由新增 / 导入 / 复制重排赋值，修改不得改序（出现 `itemOrder` 字段按
+ * `VALIDATION_ERROR` 拒绝，`.strict()`）；路径 `:itemId` 必须与请求体 `itemId` 一致（服务端校验）。
+ */
+export const datasetItemUpdateRequestSchema = z
+  .object(evalItemBaseFields)
+  .strict()
+  .superRefine(refineEvalItem);
+export type DatasetItemUpdateRequest = z.infer<typeof datasetItemUpdateRequestSchema>;
 
 /** 题项响应（单条）。 */
 export const datasetItemResponseSchema = z.object({ item: evalItemSchema }).strict();

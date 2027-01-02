@@ -118,6 +118,15 @@ describe("support annotation / adjudication submissions", () => {
         quotedText: "",
       }).success,
     ).toBe(true);
+    expect(
+      supportAnnotationSubmissionSchema.safeParse({
+        recordType: "annotation",
+        ...base(),
+        citationId: null,
+        claimText: null,
+        quotedText: null,
+      }).success,
+    ).toBe(true);
   });
 
   it("rejects self-reported identity and unknown fields via strict", () => {
@@ -174,10 +183,27 @@ describe("shared read records", () => {
       createdAt: "2027-01-02T10:00:00.000Z",
     };
     expect(supportAnnotationRecordSchema.safeParse(record).success).toBe(true);
-    expect(supportAnnotationSubmitResponseSchema.safeParse(record).success).toBe(true);
     expect(supportAnnotationRecordSchema.safeParse({ ...record, recordId: ID_A }).success).toBe(
       false,
     );
+    // API 响应为对外投影：含 recordType、不含 workspaceId / contentDigest / createdAt
+    expect(supportAnnotationSubmitResponseSchema.safeParse(record).success).toBe(false);
+    const projection = {
+      recordType: "annotation",
+      id: ID_A,
+      batchId: ID_A,
+      itemId: "q-001",
+      citationPairIndex: 0,
+      citationPairFingerprint: FINGERPRINT,
+      annotatorId: ID_B,
+      supportLevel: "fully_supported",
+      note: null,
+      submittedAt: "2027-01-02T10:00:00.000Z",
+    };
+    expect(supportAnnotationSubmitResponseSchema.safeParse(projection).success).toBe(true);
+    expect(
+      supportAnnotationSubmitResponseSchema.safeParse({ ...projection, workspaceId: ID_B }).success,
+    ).toBe(false);
   });
 
   it("validates adjudication record with adjudicatedAt and optional fields", () => {
@@ -208,6 +234,29 @@ describe("shared read records", () => {
     expect(supportAdjudicationRecordSchema.safeParse({ ...record, reason: "" }).success).toBe(
       false,
     );
+    const adjudicationProjection = {
+      recordType: "adjudication",
+      id: ID_A,
+      batchId: ID_A,
+      itemId: "q-001",
+      citationPairIndex: 1,
+      citationPairFingerprint: FINGERPRINT,
+      adjudicatorId: ID_B,
+      supportLevel: "partially_supported",
+      reason: "部分支持",
+      adjudicatedRecordIds: null,
+      disputed: null,
+      adjudicatedAt: "2027-01-02T10:00:00.000Z",
+    };
+    expect(supportAnnotationSubmitResponseSchema.safeParse(adjudicationProjection).success).toBe(
+      true,
+    );
+    expect(
+      supportAnnotationSubmitResponseSchema.safeParse({
+        ...adjudicationProjection,
+        contentDigest: "f".repeat(64),
+      }).success,
+    ).toBe(false);
   });
 });
 

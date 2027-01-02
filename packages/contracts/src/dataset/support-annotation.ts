@@ -1,11 +1,7 @@
 import { z } from "zod";
 
 import { supportLevelSchema } from "../api/enums.ts";
-import {
-  SHA256_HEX_PATTERN,
-  isoTimestampSchema,
-  sha256HexSchema,
-} from "../structure/primitives.ts";
+import { citationPairFingerprintSchema } from "./annotation.ts";
 import { itemIdSchema } from "./item.ts";
 import { textImportRequestSchema } from "./templates.ts";
 
@@ -38,20 +34,14 @@ export const SUPPORT_RECORD_TYPES = ["annotation", "adjudication"] as const;
 export const supportRecordTypeSchema = z.enum(SUPPORT_RECORD_TYPES);
 export type SupportRecordType = z.infer<typeof supportRecordTypeSchema>;
 
-/** 引用对指纹：64 位小写 hex，无前缀（无 `cpf_`）。 */
-export const CITATION_PAIR_FINGERPRINT_PATTERN = SHA256_HEX_PATTERN;
-export const citationPairFingerprintSchema = z.string().regex(CITATION_PAIR_FINGERPRINT_PATTERN, {
-  message: "citationPairFingerprint 必须为 64 位小写 hex（无前缀）",
-});
-
 const supportContextFields = {
   batchId: z.string().uuid(),
   itemId: itemIdSchema,
   citationPairIndex: z.number().int().min(0),
-  // 上下文列：仅接收、不落库、不进日志 / trace（CSV 空单元格或 JSON 省略均允许）
-  citationId: z.string().optional(),
-  claimText: z.string().optional(),
-  quotedText: z.string().optional(),
+  // 上下文列：仅接收、不落库、不进日志 / trace（CSV 空单元格 ""、JSON 省略或 null 均允许）
+  citationId: z.string().nullable().optional(),
+  claimText: z.string().nullable().optional(),
+  quotedText: z.string().nullable().optional(),
   citationPairFingerprint: citationPairFingerprintSchema,
   supportLevel: supportLevelSchema,
 } as const;
@@ -85,46 +75,6 @@ export const supportSubmissionSchema = z.discriminatedUnion("recordType", [
   supportAdjudicationSubmissionSchema,
 ]);
 export type SupportSubmission = z.infer<typeof supportSubmissionSchema>;
-
-/** 两表读取契约共用的基础字段（共享：M4 `AnnotationPort` 只读；响应主键 `id` 不用 `recordId`）。 */
-const supportRecordBaseFields = {
-  id: z.string().uuid(),
-  workspaceId: z.string().uuid(),
-  batchId: z.string().uuid(),
-  itemId: itemIdSchema,
-  citationPairIndex: z.number().int().min(0),
-  citationPairFingerprint: citationPairFingerprintSchema,
-  supportLevel: supportLevelSchema,
-  contentDigest: sha256HexSchema,
-  createdAt: isoTimestampSchema,
-} as const;
-
-/**
- * 支持度标注读取契约（共享：M4 `AnnotationPort` 只读本表；时间 `submittedAt`；
- * 不含草稿 / 批次状态字段）。
- */
-export const supportAnnotationRecordSchema = z
-  .object({
-    ...supportRecordBaseFields,
-    annotatorId: z.string().uuid(),
-    note: z.string().min(1).nullable(),
-    submittedAt: isoTimestampSchema,
-  })
-  .strict();
-export type SupportAnnotationRecord = z.infer<typeof supportAnnotationRecordSchema>;
-
-/** 支持度裁决读取契约（共享；时间 `adjudicatedAt`；`adjudicatedRecordIds` / `disputed` 可空）。 */
-export const supportAdjudicationRecordSchema = z
-  .object({
-    ...supportRecordBaseFields,
-    adjudicatorId: z.string().uuid(),
-    reason: z.string().min(1),
-    adjudicatedRecordIds: z.array(z.string().uuid()).nullable(),
-    disputed: z.boolean().nullable(),
-    adjudicatedAt: isoTimestampSchema,
-  })
-  .strict();
-export type SupportAdjudicationRecord = z.infer<typeof supportAdjudicationRecordSchema>;
 
 /**
  * 支持度标注导入统一 CSV 表头（`POST /annotations/support/import`，无身份列；

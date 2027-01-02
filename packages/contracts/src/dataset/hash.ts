@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { pageUnavailableReasonSchema } from "../chunk/chunk.ts";
 import { sha256HexSchema } from "../structure/primitives.ts";
-import { annotationLabelsSchema, disputedFieldsSchema } from "./annotations.ts";
+import { annotationLabelsSchema, disputedFieldsSchema } from "./annotation.ts";
 import {
   addDuplicateGoldEvidenceIssues,
   addGoldEvidenceRuleIssues,

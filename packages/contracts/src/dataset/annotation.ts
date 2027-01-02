@@ -1,16 +1,29 @@
 import { z } from "zod";
 
-import { isoTimestampSchema } from "../structure/primitives.ts";
+import { questionTypeSchema, supportLevelSchema } from "../api/enums.ts";
+import {
+  SHA256_HEX_PATTERN,
+  isoTimestampSchema,
+  sha256HexSchema,
+} from "../structure/primitives.ts";
 import {
   addDuplicateGoldEvidenceIssues,
   goldEvidenceSchema,
   type GoldEvidence,
 } from "./gold-evidence.ts";
-import { questionTypeSchema } from "../api/enums.ts";
 import { itemIdSchema } from "./item.ts";
 
 /**
- * 标注与裁决记录契约（FOMA-36 / REQ-M6-001 F-06、F-07；计划 v2.1 §3.4 / A7）。
+ * 标注与裁决记录共享契约（FOMA-36 / REQ-M6-001 F-06、F-07、F-38、F-41 / AC-43；计划 v3.1）。
+ *
+ * **本文件为 M6 / M4 共享单文件（`@handout/contracts/src/dataset/annotation.ts`）**：
+ * - 评测题项级单表 `annotation_adjudication_record`（`recordType: annotation | adjudication`）schema；
+ * - 批次作用域支持度标注 / 裁决**共享读取契约** `supportAnnotationRecordSchema` /
+ *   `supportAdjudicationRecordSchema`（M4 `AnnotationPort` 只读消费，主键 `id`、时间
+ *   `submittedAt` / `adjudicatedAt`，含审计字段 `workspaceId` / `contentDigest` / `createdAt`）；
+ * - 支持度标注写入 / 导入契约在 `./support-annotation.ts`，只引用本文件的指纹与读取 schema。
+ *
+ * 评测题项级单表 `annotation_adjudication_record`，以 `recordType: annotation | adjudication` 区分：
  *
  * 单一对象 `annotation_adjudication_record`，以 `recordType: annotation | adjudication` 区分：
  * - `annotation`（独立标注）：`labels`（`referenceAnswer` / `goldEvidence[]` / `questionType`）+ 可选 `note`；
@@ -207,5 +220,59 @@ export type AnnotationAdjudicationRecordRow = z.infer<typeof annotationAdjudicat
 export const annotationImportJsonSchema = z.array(annotationSubmissionSchema).min(1);
 /** 裁决导入 JSON 模板：`[{ itemId, finalLabels: {...}, disputedFields, disputeNote }]`。 */
 export const adjudicationImportJsonSchema = z.array(adjudicationSubmissionSchema).min(1);
+
+// ---------------------------------------------------------------------------
+// 引用对级支持度标注 / 裁决：共享读取契约（F-38、F-41 / AC-39、AC-43；M4 `AnnotationPort` 只读）
+// ---------------------------------------------------------------------------
+
+/** 引用对指纹：64 位小写 hex，无前缀（无 `cpf_`；preimage 由 M4 `citationPairFingerprint` 纯函数定义）。 */
+export const CITATION_PAIR_FINGERPRINT_PATTERN = SHA256_HEX_PATTERN;
+export const citationPairFingerprintSchema = z.string().regex(CITATION_PAIR_FINGERPRINT_PATTERN, {
+  message: "citationPairFingerprint 必须为 64 位小写 hex（无前缀）",
+});
+export type CitationPairFingerprint = z.infer<typeof citationPairFingerprintSchema>;
+
+/** 两表读取契约共用基础字段（DB 列 `citation_pair_fingerprint`；响应 / 共享读取主键 `id`）。 */
+const supportRecordBaseFields = {
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  batchId: z.string().uuid(),
+  itemId: itemIdSchema,
+  citationPairIndex: z.number().int().min(0),
+  citationPairFingerprint: citationPairFingerprintSchema,
+  supportLevel: supportLevelSchema,
+  contentDigest: sha256HexSchema,
+  createdAt: isoTimestampSchema,
+} as const;
+
+/**
+ * 支持度标注共享读取契约（`support_annotation_record`；append-only）：
+ * 主键 `id`（不用 `recordId`）、时间 `submittedAt`、`note` 可空。
+ */
+export const supportAnnotationRecordSchema = z
+  .object({
+    ...supportRecordBaseFields,
+    annotatorId: z.string().uuid(),
+    note: z.string().min(1).nullable(),
+    submittedAt: isoTimestampSchema,
+  })
+  .strict();
+export type SupportAnnotationRecord = z.infer<typeof supportAnnotationRecordSchema>;
+
+/**
+ * 支持度裁决共享读取契约（`support_adjudication_record`；append-only）：
+ * 时间 `adjudicatedAt`；`adjudicatedRecordIds` / `disputed` 可空。
+ */
+export const supportAdjudicationRecordSchema = z
+  .object({
+    ...supportRecordBaseFields,
+    adjudicatorId: z.string().uuid(),
+    reason: z.string().min(1),
+    adjudicatedRecordIds: z.array(z.string().uuid()).nullable(),
+    disputed: z.boolean().nullable(),
+    adjudicatedAt: isoTimestampSchema,
+  })
+  .strict();
+export type SupportAdjudicationRecord = z.infer<typeof supportAdjudicationRecordSchema>;
 
 export type { GoldEvidence };

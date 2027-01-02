@@ -96,6 +96,12 @@ export const configSnapshotOverridesSchema = z
   .strict();
 export type ConfigSnapshotOverrides = z.infer<typeof configSnapshotOverridesSchema>;
 
+/**
+ * `POST /config-snapshots` 创建（F-11「从默认值创建 / 按覆盖项创建」）：
+ * 服务端以 deterministic 默认值为底合并 `overrides` → 完整 schema 校验 → 派生 `promptBindings` →
+ * 计算 `contentHash` 并落库；新行 `source="created"`、`copiedFromSnapshotId=null`。
+ * `isBaseline` 可在创建时置 true（作为基线快照角色）；**不允许**后续原地修改。
+ */
 export const configSnapshotCreateRequestSchema = z
   .object({
     configVersion: configVersionSchema.optional(),
@@ -107,12 +113,39 @@ export const configSnapshotCreateRequestSchema = z
   .strict();
 export type ConfigSnapshotCreateRequest = z.infer<typeof configSnapshotCreateRequestSchema>;
 
+/**
+ * `POST /config-snapshots/:id/copy` 复制既有快照并可选覆盖部分字段（F-11「从已有快照复制并覆盖部分
+ * 字段创建新快照」）：从源快照 `content` 继承完整四组 `config` + `promptBindings` → 合并 `overrides`
+ * （按 `split` / `retrieval` / `qa` / `evaluation` 分组合并；`split` / `evaluation` 覆盖项待 M4 PR-A 扩展）→
+ * 完整 schema 校验 → 重新派生 `promptBindings` 并计算 `contentHash`。新行 `source="copied"`、
+ * `copiedFromSnapshotId=源 id`、`isBaseline=false`；未给 `overrides` 时 `contentHash` 与源相同；
+ * **不修改源快照行**。与「复制为基线」互斥：本接口不设 `isBaseline` 字段。
+ */
 export const configSnapshotCopyRequestSchema = z
   .object({
     configVersion: configVersionSchema.optional(),
+    name: configSnapshotNameSchema.optional(),
+    description: z.string().trim().min(1).nullable().optional(),
+    overrides: configSnapshotOverridesSchema.optional(),
   })
   .strict();
 export type ConfigSnapshotCopyRequest = z.infer<typeof configSnapshotCopyRequestSchema>;
+
+/**
+ * `POST /config-snapshots/:id/copy-as-baseline` 复制为基线（F-13）：内容与源快照完全一致、
+ * `contentHash` 与源相同（**不接受 `overrides`**）；新行 `source="copied"`、`isBaseline=true`、
+ * `copiedFromSnapshotId=源 id`；源行不变；不允许原地把既有快照改为基线（`CONFLICT`）。
+ */
+export const configSnapshotCopyAsBaselineRequestSchema = z
+  .object({
+    configVersion: configVersionSchema.optional(),
+    name: configSnapshotNameSchema.optional(),
+    description: z.string().trim().min(1).nullable().optional(),
+  })
+  .strict();
+export type ConfigSnapshotCopyAsBaselineRequest = z.infer<
+  typeof configSnapshotCopyAsBaselineRequestSchema
+>;
 
 /** 配置快照确定性比对差异项（只比 `config` 四组，不含 `promptBindings`；按 `path` 码点序稳定排序）。 */
 export const CONFIG_SNAPSHOT_DIFF_KINDS = ["changed", "added", "removed"] as const;
@@ -163,6 +196,7 @@ export const configSnapshotDiffRequestSchema = z
 export type ConfigSnapshotDiffRequest = z.infer<typeof configSnapshotDiffRequestSchema>;
 
 /** 配置快照比对结果（跨 workspace → `FORBIDDEN`；不存在 → `CONFIG_SNAPSHOT_NOT_FOUND`；不调用模型）。 */
+/** diff 响应字段为 `entries`（非 `diffs`）；T4.1 / 客户端 / 实验对比统一按 `entries` 消费。 */
 export const configSnapshotDiffResponseSchema = z
   .object({
     fromSnapshotId: z.string().uuid(),

@@ -47,6 +47,7 @@ export const datasetManifestSchema = z
     courseCounts: z.array(datasetCourseCountSchema),
     questionTypeCounts: questionTypeCountsSchema,
     contentHash: sha256HexSchema,
+    // 导入原件 SHA-256（REQ F-08「导入原件 sha256（如有）」）；无导入原件时为 null
     sourceFileSha256: sha256HexSchema.nullable(),
     publishedAt: isoTimestampSchema,
   })
