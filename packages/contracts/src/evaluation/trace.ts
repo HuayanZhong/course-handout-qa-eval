@@ -51,14 +51,20 @@ export const evaluationTraceSummarySchema = z
       }
       return;
     }
-    if (
-      summary.outcome === "answered" &&
-      (summary.components.pairCount === 0 || summary.components.assertionCount === 0)
-    ) {
+    const pairOrAssertionCount = summary.components.pairCount + summary.components.assertionCount;
+    if (summary.outcome === "answered") {
+      if (summary.components.pairCount === 0 || summary.components.assertionCount === 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["components"],
+          message: "answered evaluation trace requires at least one pair and one assertion",
+        });
+      }
+    } else if (pairOrAssertionCount !== 0) {
       ctx.addIssue({
         code: "custom",
         path: ["components"],
-        message: "answered evaluation trace requires at least one pair and one assertion",
+        message: `outcome=${summary.outcome} must not carry citation pairs or assertions`,
       });
     }
     const expectedRefusalCorrect =
@@ -69,15 +75,6 @@ export const evaluationTraceSummarySchema = z
         path: ["refusalCorrect"],
         message: "refusalCorrect must equal (notCoveredQuestion && outcome !== answered)",
       });
-    }
-    if (summary.outcome !== "answered") {
-      if (summary.components.pairCount !== 0 || summary.components.assertionCount !== 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["components"],
-          message: `outcome=${summary.outcome} must not carry citation pairs or assertions`,
-        });
-      }
     }
   });
 export type EvaluationTraceSummary = z.infer<typeof evaluationTraceSummarySchema>;

@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { supportLevelSchema } from "../api/enums.ts";
-import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
+import {
+  SHA256_HEX_PATTERN,
+  isoTimestampSchema,
+  sha256HexSchema,
+} from "../structure/primitives.ts";
 
 /**
  * 支持度人工标注 / 裁决**共享读取契约**（与模块 6 共用同一份；REQ-M4-001 F-11 / F-17、计划 v3.1 §3.7）。
@@ -27,7 +31,7 @@ export const evaluationItemIdSchema = z.string().regex(EVALUATION_ITEM_ID_PATTER
 export type EvaluationItemId = z.infer<typeof evaluationItemIdSchema>;
 
 /** 引用对指纹：64 位小写 hex，无前缀（无 `cpf_`）。 */
-export const citationPairFingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/, {
+export const citationPairFingerprintSchema = z.string().regex(SHA256_HEX_PATTERN, {
   message: "citationPairFingerprint 必须为 64 位小写 hex（无前缀）",
 });
 export type CitationPairFingerprint = z.infer<typeof citationPairFingerprintSchema>;

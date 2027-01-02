@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { sha256HexSchema } from "../structure/primitives.ts";
 import { evaluationConfigSchema } from "./evaluation.ts";
-import { qaConfigSchema } from "./qa.ts";
+import { qaConfigSchema, qaConfigSnapshotSchema } from "./qa.ts";
 import { retrievalConfigSchema } from "./retrieval.ts";
 import { splitConfigSchema } from "./split.ts";
 
@@ -21,7 +22,9 @@ import { splitConfigSchema } from "./split.ts";
  *   3. `promptBindings.queryRewrite` 非空 ⇔ `retrieval.queryRewriteEnabled=true`，且
  *      `version === config.qa.queryRewritePromptVersion`（未启用必须为 `null`）；
  *   4. `promptBindings.supportJudge.version === config.evaluation.supportJudgePromptVersion`；
- *   5. `promptBindings.faithfulness.version === config.evaluation.faithfulnessPromptVersion`。
+ *   5. `promptBindings.faithfulness.version === config.evaluation.faithfulnessPromptVersion`；
+ *   6. 检索 + 问答跨组规则（`queryRewriteEnabled=true` 时改写模型 / 提示词版本必填）复用
+ *      `qaConfigSnapshotSchema`（单一实现）。
  * - 提示词未注册（`VALIDATION_ERROR` + `detail.field="promptBindings.<key>"`）与哈希漂移
  *   （`CONFLICT`(409) + `detail.reasonCode="PROMPT_HASH_DRIFT"`）与注册表的比对归 PR-C
  *   `prompts/registry.ts` 校验 helper（唯一实现）；本文件只导出版本配对表与原因码常量。
@@ -47,12 +50,10 @@ export const PROMPT_BUNDLE_PAIR_BY_QA_VERSION = {
 } as const;
 export type QaPromptBundleVersion = keyof typeof PROMPT_BUNDLE_PAIR_BY_QA_VERSION;
 
-const PROMPT_CONTENT_HASH_PATTERN = /^[0-9a-f]{64}$/;
-
 export const promptBindingSchema = z
   .object({
     version: z.string().trim().min(1),
-    contentHash: z.string().regex(PROMPT_CONTENT_HASH_PATTERN),
+    contentHash: sha256HexSchema,
   })
   .strict();
 export type PromptBinding = z.infer<typeof promptBindingSchema>;
@@ -67,6 +68,56 @@ export const promptBindingsSchema = z
   })
   .strict();
 export type PromptBindings = z.infer<typeof promptBindingsSchema>;
+
+/** 断言 2：`regenerate` 必须为与 `qa.version` 配对的版本（配置快照与批次 `versions` 共用）。 */
+export function addPromptBundlePairIssues(
+  promptBindings: Pick<PromptBindings, "qa" | "regenerate">,
+  ctx: z.RefinementCtx,
+  basePath: readonly (string | number)[] = ["promptBindings"],
+): void {
+  const qaVersion = promptBindings.qa.version;
+  const expectedRegenerate = Object.hasOwn(PROMPT_BUNDLE_PAIR_BY_QA_VERSION, qaVersion)
+    ? PROMPT_BUNDLE_PAIR_BY_QA_VERSION[qaVersion as QaPromptBundleVersion]
+    : undefined;
+  if (expectedRegenerate === undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "qa", "version"],
+      message: "promptBindings.qa.version is not a known qa prompt bundle version",
+    });
+  } else if (promptBindings.regenerate.version !== expectedRegenerate) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "regenerate", "version"],
+      message: "promptBindings.regenerate.version must be paired with promptBindings.qa.version",
+    });
+  }
+}
+
+/** 断言 4 / 5：`supportJudge` / `faithfulness` 版本与 evaluation 配置一致（快照与批次 `versions` 共用）。 */
+export function addJudgePromptBindingIssues(
+  promptBindings: Pick<PromptBindings, "supportJudge" | "faithfulness">,
+  evaluation: { supportJudgePromptVersion: string; faithfulnessPromptVersion: string },
+  ctx: z.RefinementCtx,
+  basePath: readonly (string | number)[] = ["promptBindings"],
+): void {
+  if (promptBindings.supportJudge.version !== evaluation.supportJudgePromptVersion) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "supportJudge", "version"],
+      message:
+        "promptBindings.supportJudge.version must equal config.evaluation.supportJudgePromptVersion",
+    });
+  }
+  if (promptBindings.faithfulness.version !== evaluation.faithfulnessPromptVersion) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "faithfulness", "version"],
+      message:
+        "promptBindings.faithfulness.version must equal config.evaluation.faithfulnessPromptVersion",
+    });
+  }
+}
 
 /** 快照 `config` 四组（严格对象，无未知分组）。 */
 export const configSnapshotConfigSchema = z
@@ -99,24 +150,8 @@ export const configSnapshotContentSchema = z
       );
     }
 
-    // 2. regenerate 必须为与 qa.version 配对的版本
-    const expectedRegenerate = Object.hasOwn(
-      PROMPT_BUNDLE_PAIR_BY_QA_VERSION,
-      promptBindings.qa.version,
-    )
-      ? PROMPT_BUNDLE_PAIR_BY_QA_VERSION[promptBindings.qa.version as QaPromptBundleVersion]
-      : undefined;
-    if (expectedRegenerate === undefined) {
-      addIssue(
-        ["promptBindings", "qa", "version"],
-        "promptBindings.qa.version is not a known qa prompt bundle version",
-      );
-    } else if (promptBindings.regenerate.version !== expectedRegenerate) {
-      addIssue(
-        ["promptBindings", "regenerate", "version"],
-        "promptBindings.regenerate.version must be paired with promptBindings.qa.version",
-      );
-    }
+    // 2. regenerate 与 qa.version 配对
+    addPromptBundlePairIssues(promptBindings, ctx);
 
     // 3. queryRewrite 非空 ⇔ queryRewriteEnabled=true，且版本与 queryRewritePromptVersion 一致
     if (config.retrieval.queryRewriteEnabled) {
@@ -125,24 +160,10 @@ export const configSnapshotContentSchema = z
           ["promptBindings", "queryRewrite"],
           "promptBindings.queryRewrite must be non-null when retrieval.queryRewriteEnabled=true",
         );
-      } else if (
-        promptBindings.queryRewrite.version !== (config.qa.queryRewritePromptVersion ?? "")
-      ) {
+      } else if (promptBindings.queryRewrite.version !== config.qa.queryRewritePromptVersion) {
         addIssue(
           ["promptBindings", "queryRewrite", "version"],
           "promptBindings.queryRewrite.version must equal config.qa.queryRewritePromptVersion",
-        );
-      }
-      if ((config.qa.queryRewriteModelVersion ?? "").trim().length === 0) {
-        addIssue(
-          ["config", "qa", "queryRewriteModelVersion"],
-          "queryRewriteEnabled=true 时 queryRewriteModelVersion 必填",
-        );
-      }
-      if ((config.qa.queryRewritePromptVersion ?? "").trim().length === 0) {
-        addIssue(
-          ["config", "qa", "queryRewritePromptVersion"],
-          "queryRewriteEnabled=true 时 queryRewritePromptVersion 必填",
         );
       }
     } else if (promptBindings.queryRewrite !== null) {
@@ -152,18 +173,21 @@ export const configSnapshotContentSchema = z
       );
     }
 
+    // 6. 复用检索 + 问答跨组规则（queryRewriteEnabled=true 时改写模型 / 提示词版本必填）
+    const qaCheck = qaConfigSnapshotSchema.safeParse({
+      retrieval: config.retrieval,
+      qa: config.qa,
+    });
+    if (!qaCheck.success) {
+      for (const issue of qaCheck.error.issues) {
+        const path = issue.path.filter(
+          (segment): segment is string | number => typeof segment !== "symbol",
+        );
+        addIssue(["config", ...path], issue.message);
+      }
+    }
+
     // 4 / 5. supportJudge / faithfulness 版本与 evaluation 配置一致
-    if (promptBindings.supportJudge.version !== config.evaluation.supportJudgePromptVersion) {
-      addIssue(
-        ["promptBindings", "supportJudge", "version"],
-        "promptBindings.supportJudge.version must equal config.evaluation.supportJudgePromptVersion",
-      );
-    }
-    if (promptBindings.faithfulness.version !== config.evaluation.faithfulnessPromptVersion) {
-      addIssue(
-        ["promptBindings", "faithfulness", "version"],
-        "promptBindings.faithfulness.version must equal config.evaluation.faithfulnessPromptVersion",
-      );
-    }
+    addJudgePromptBindingIssues(promptBindings, config.evaluation, ctx);
   });
 export type ConfigSnapshotContent = z.infer<typeof configSnapshotContentSchema>;

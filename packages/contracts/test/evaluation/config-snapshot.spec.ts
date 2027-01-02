@@ -113,21 +113,16 @@ describe("evaluationConfigSchema（9 字段，无默认值字面量）", () => {
 
 describe("validateEvaluationCiMethodForP0（ciMethod=t 拒绝双字段）", () => {
   it("accepts bootstrap", () => {
-    expect(validateEvaluationCiMethodForP0("bootstrap")).toEqual({
-      ok: true,
-      ciMethod: "bootstrap",
-    });
+    expect(validateEvaluationCiMethodForP0("bootstrap")).toEqual({ ok: true });
   });
 
   it("rejects t with BOTH reasonCode and field in detail", () => {
-    const result = validateEvaluationCiMethodForP0("t");
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reasonCode).toBe("CI_METHOD_UNSUPPORTED");
-    expect(result.field).toBe("evaluation.ciMethod");
-    expect(result.detail).toEqual({
-      reasonCode: CI_METHOD_UNSUPPORTED_REASON,
-      field: EVALUATION_CI_METHOD_FIELD,
+    expect(validateEvaluationCiMethodForP0("t")).toEqual({
+      ok: false,
+      detail: {
+        reasonCode: CI_METHOD_UNSUPPORTED_REASON,
+        field: EVALUATION_CI_METHOD_FIELD,
+      },
     });
   });
 });

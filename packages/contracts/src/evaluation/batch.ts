@@ -2,18 +2,14 @@ import { z } from "zod";
 
 import { evaluationConfigSchema } from "../config/evaluation.ts";
 import {
-  PROMPT_BUNDLE_PAIR_BY_QA_VERSION,
+  addJudgePromptBindingIssues,
+  addPromptBundlePairIssues,
   promptBindingsSchema,
-  type QaPromptBundleVersion,
 } from "../config/snapshot.ts";
 import { splitConfigSchema } from "../config/split.ts";
 import { evaluationItemIdSchema } from "../dataset/annotation.ts";
 import { errorCodeSchema } from "../errors/codes.ts";
-import {
-  SHA256_HEX_PATTERN,
-  isoTimestampSchema,
-  sha256HexSchema,
-} from "../structure/primitives.ts";
+import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
 import {
   evaluationBatchFailedStageSchema,
   evaluationBatchFailureReasonSchema,
@@ -22,6 +18,7 @@ import {
   evaluationItemFailureReasonSchema,
   evaluationItemStatusSchema,
   EVALUATION_FAILURE_CODE_MAP,
+  EVALUATION_LABEL_MAX_LENGTH,
   type EvaluationBatchFailedStage,
   type EvaluationBatchFailureReason,
   type EvaluationBatchState,
@@ -107,25 +104,7 @@ export const evaluationVersionsSchema = z
     const addIssue = (path: (string | number)[], message: string): void => {
       ctx.addIssue({ code: "custom", path, message });
     };
-    const expectedRegenerate = Object.hasOwn(
-      PROMPT_BUNDLE_PAIR_BY_QA_VERSION,
-      versions.promptBindings.qa.version,
-    )
-      ? PROMPT_BUNDLE_PAIR_BY_QA_VERSION[
-          versions.promptBindings.qa.version as QaPromptBundleVersion
-        ]
-      : undefined;
-    if (expectedRegenerate === undefined) {
-      addIssue(
-        ["promptBindings", "qa", "version"],
-        "promptBindings.qa.version is not a known qa prompt bundle version",
-      );
-    } else if (versions.promptBindings.regenerate.version !== expectedRegenerate) {
-      addIssue(
-        ["promptBindings", "regenerate", "version"],
-        "promptBindings.regenerate.version must be paired with promptBindings.qa.version",
-      );
-    }
+    addPromptBundlePairIssues(versions.promptBindings, ctx);
     if (versions.models.supportJudgeModelVersion !== versions.evaluation.supportJudgeModelVersion) {
       addIssue(
         ["models", "supportJudgeModelVersion"],
@@ -138,22 +117,7 @@ export const evaluationVersionsSchema = z
         "models.faithfulnessModelVersion must equal evaluation.faithfulnessModelVersion",
       );
     }
-    if (
-      versions.promptBindings.supportJudge.version !== versions.evaluation.supportJudgePromptVersion
-    ) {
-      addIssue(
-        ["promptBindings", "supportJudge", "version"],
-        "promptBindings.supportJudge.version must equal evaluation.supportJudgePromptVersion",
-      );
-    }
-    if (
-      versions.promptBindings.faithfulness.version !== versions.evaluation.faithfulnessPromptVersion
-    ) {
-      addIssue(
-        ["promptBindings", "faithfulness", "version"],
-        "promptBindings.faithfulness.version must equal evaluation.faithfulnessPromptVersion",
-      );
-    }
+    addJudgePromptBindingIssues(versions.promptBindings, versions.evaluation, ctx);
     if (
       (versions.promptBindings.queryRewrite !== null) !==
       (versions.models.queryRewriteModelVersion !== null)
@@ -223,6 +187,12 @@ export function addEvaluationBatchInvariantIssues(
   if (value.failureReason !== null && value.failedStage !== "batch_prep") {
     addIssue(["failureReason"], "failureReason is only allowed with failedStage=batch_prep");
   }
+  if (
+    state !== "failed" &&
+    (value.errorCode !== null || value.failureReason !== null || value.failedStage !== null)
+  ) {
+    addIssue(["errorCode"], "non-failed batch must not have errorCode/failureReason/failedStage");
+  }
 
   switch (state) {
     case "queued": {
@@ -235,9 +205,6 @@ export function addEvaluationBatchInvariantIssues(
       if (value.startedAt !== null || value.completedAt !== null) {
         addIssue(["startedAt"], "queued batch must have startedAt and completedAt null");
       }
-      if (value.errorCode !== null || value.failureReason !== null || value.failedStage !== null) {
-        addIssue(["errorCode"], "queued batch must not have errorCode/failureReason/failedStage");
-      }
       break;
     }
     case "running": {
@@ -246,9 +213,6 @@ export function addEvaluationBatchInvariantIssues(
       }
       if (value.completedAt !== null) {
         addIssue(["completedAt"], "running batch must have completedAt null");
-      }
-      if (value.errorCode !== null || value.failureReason !== null || value.failedStage !== null) {
-        addIssue(["errorCode"], "running batch must not have errorCode/failureReason/failedStage");
       }
       break;
     }
@@ -265,12 +229,6 @@ export function addEvaluationBatchInvariantIssues(
       if (value.completedAt === null) {
         addIssue(["completedAt"], "completed batch must have completedAt");
       }
-      if (value.errorCode !== null || value.failureReason !== null || value.failedStage !== null) {
-        addIssue(
-          ["errorCode"],
-          "completed batch must not have errorCode/failureReason/failedStage",
-        );
-      }
       break;
     }
     case "partially_failed": {
@@ -285,12 +243,6 @@ export function addEvaluationBatchInvariantIssues(
       }
       if (value.completedAt === null) {
         addIssue(["completedAt"], "partially_failed batch must have completedAt");
-      }
-      if (value.errorCode !== null || value.failureReason !== null || value.failedStage !== null) {
-        addIssue(
-          ["errorCode"],
-          "partially_failed batch must not have errorCode/failureReason/failedStage",
-        );
       }
       break;
     }
@@ -325,12 +277,6 @@ export function addEvaluationBatchInvariantIssues(
       break;
     }
     case "cancelled": {
-      if (value.errorCode !== null || value.failureReason !== null || value.failedStage !== null) {
-        addIssue(
-          ["errorCode"],
-          "cancelled batch must not have errorCode/failureReason/failedStage",
-        );
-      }
       break;
     }
   }
@@ -343,9 +289,9 @@ export const evaluationBatchSchema = z
     workspaceId: z.string().uuid(),
     datasetVersionId: z.string().uuid(), // 弱引用模块 6
     configSnapshotId: z.string().uuid(), // 弱引用模块 6
-    configSnapshotHash: z.string().regex(SHA256_HEX_PATTERN),
+    configSnapshotHash: sha256HexSchema,
     experimentId: z.string().uuid().nullable(), // 弱引用模块 6
-    label: z.string().trim().min(1).max(120).nullable(),
+    label: z.string().trim().min(1).max(EVALUATION_LABEL_MAX_LENGTH).nullable(),
     state: evaluationBatchStateSchema,
     totalItems: z.number().int().min(1),
     processedItems: z.number().int().min(0),
@@ -513,7 +459,7 @@ export function isP1EvaluationBatchTransition(
   from: EvaluationBatchState,
   to: EvaluationBatchState,
 ): boolean {
-  return from !== to && (from === "queued" || from === "running") && to === "cancelled";
+  return EVALUATION_BATCH_P1_TRANSITIONS.some((item) => item.from === from && item.to === to);
 }
 
 /** 迁移合法性（不含 `queued → failed` 的上下文约束；完整校验请用 `validateEvaluationBatchTransition`）。 */

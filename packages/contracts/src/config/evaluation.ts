@@ -16,9 +16,6 @@ export const EVALUATION_CI_METHODS = ["bootstrap", "t"] as const;
 export const evaluationCiMethodSchema = z.enum(EVALUATION_CI_METHODS);
 export type EvaluationCiMethod = z.infer<typeof evaluationCiMethodSchema>;
 
-/** P0 支持的区间方法（仅 `bootstrap`）。 */
-export const P0_SUPPORTED_CI_METHODS = ["bootstrap"] as const;
-
 export const EVALUATION_CI_METHOD_FIELD = "evaluation.ciMethod" as const;
 export const CI_METHOD_UNSUPPORTED_REASON = "CI_METHOD_UNSUPPORTED" as const;
 
@@ -43,13 +40,8 @@ export interface CiMethodUnsupportedDetail {
 }
 
 export type EvaluationCiMethodCheckResult =
-  | { ok: true; ciMethod: "bootstrap" }
-  | {
-      ok: false;
-      reasonCode: typeof CI_METHOD_UNSUPPORTED_REASON;
-      field: typeof EVALUATION_CI_METHOD_FIELD;
-      detail: CiMethodUnsupportedDetail;
-    };
+  | { ok: true }
+  | { ok: false; detail: CiMethodUnsupportedDetail };
 
 /**
  * P0 创建批次预检：`evaluation.ciMethod="t"` 拒绝，`detail` **同时**带
@@ -60,12 +52,10 @@ export function validateEvaluationCiMethodForP0(
   ciMethod: EvaluationCiMethod,
 ): EvaluationCiMethodCheckResult {
   if (ciMethod === "bootstrap") {
-    return { ok: true, ciMethod: "bootstrap" };
+    return { ok: true };
   }
   return {
     ok: false,
-    reasonCode: CI_METHOD_UNSUPPORTED_REASON,
-    field: EVALUATION_CI_METHOD_FIELD,
     detail: {
       reasonCode: CI_METHOD_UNSUPPORTED_REASON,
       field: EVALUATION_CI_METHOD_FIELD,

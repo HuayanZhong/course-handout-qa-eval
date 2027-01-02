@@ -65,7 +65,7 @@ const qaRecordRowFields = {
   question: nonBlankStringSchema,
   source: qaRecordSourceSchema,
   batchId: z.string().uuid().nullable(),
-  /** 评测题项 id（仅  且  非空时允许；在线记录恒为 null / 省略）。 */
+  /** 评测题项 id（仅 source="replay" 且 batchId 非空时允许；在线记录恒为 null / 省略）。 */
   evaluationItemId: z.string().uuid().nullable().optional(),
   retrievalResult: z.array(qaRetrievalResultItemSchema),
   outcome: outcomeSchema,
@@ -146,9 +146,12 @@ const validationRecordFields = {
 };
 
 export function addValidationRecordIssues(
-  value: z.infer<z.ZodObject<typeof validationRecordFields>>,
+  value: Omit<z.infer<z.ZodObject<typeof validationRecordFields>>, "droppedItems"> & {
+    droppedItems?: readonly z.infer<typeof qaDroppedSummaryItemSchema>[];
+  },
   ctx: z.RefinementCtx,
 ): void {
+  const droppedItems = value.droppedItems ?? [];
   addGenerationCountIssues(value, ctx);
   if (value.schemaChecks.length !== value.generationCallCount) {
     ctx.addIssue({
@@ -186,7 +189,7 @@ export function addValidationRecordIssues(
       message: `outcome=${value.outcome} 时不得存在 kept=true 的引用`,
     });
   }
-  if (value.droppedItems.length > 0 && value.generationCallCount !== 2) {
+  if (droppedItems.length > 0 && value.generationCallCount !== 2) {
     ctx.addIssue({
       code: "custom",
       path: ["droppedItems"],
@@ -201,7 +204,7 @@ export function addValidationRecordIssues(
         message: "outcome=no_retrieval 时 citationChecks 必须为空",
       });
     }
-    if (value.droppedItems.length !== 0) {
+    if (droppedItems.length !== 0) {
       ctx.addIssue({
         code: "custom",
         path: ["droppedItems"],

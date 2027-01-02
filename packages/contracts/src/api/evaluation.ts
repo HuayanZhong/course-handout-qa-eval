@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import {
+  addEvaluationBatchInvariantIssues,
+  addEvaluationItemFailureIssues,
   evaluationHandoutBindingsSchema,
   evaluationVersionsSchema,
-  addEvaluationBatchInvariantIssues,
 } from "../evaluation/batch.ts";
 import {
   evaluationBatchFailedStageSchema,
@@ -11,7 +12,7 @@ import {
   evaluationBatchStateSchema,
   evaluationItemErrorCodeSchema,
   evaluationItemFailureReasonSchema,
-  EVALUATION_FAILURE_CODE_MAP,
+  EVALUATION_LABEL_MAX_LENGTH,
 } from "../evaluation/enums.ts";
 import { evaluationBatchSummarySchema } from "../evaluation/metrics.ts";
 import { evaluationItemResultSchema } from "../evaluation/result.ts";
@@ -103,7 +104,6 @@ export type EvalBatchCreateResponse = z.infer<typeof evalBatchCreateResponseSche
 
 export const EVALUATION_PAGE_DEFAULT_LIMIT = 20;
 export const EVALUATION_PAGE_MAX_LIMIT = 100;
-export const EVALUATION_LABEL_MAX_LENGTH = 120;
 
 /** Realtime 私有频道 topic：`workspace:{workspaceId}:evaluation`；事件 `batch_progress`（只推计数）。 */
 export const EVALUATION_PROGRESS_EVENT = "batch_progress" as const;
@@ -112,7 +112,6 @@ export function evaluationProgressTopic(workspaceId: string): string {
   return `workspace:${workspaceId}:evaluation`;
 }
 
-const nonEmptyTextSchema = z.string().trim().min(1);
 const countSchema = z.number().int().min(0);
 
 /** `POST /evaluation/batches` 入参（strict；不接受客户端自报 workspaceId / userId / source / requestId，不得覆盖配置）。 */
@@ -158,47 +157,33 @@ export const evaluationBatchListQuerySchema = z
   .strict();
 export type EvaluationBatchListQuery = z.infer<typeof evaluationBatchListQuerySchema>;
 
+const evaluationBatchViewFields = {
+  batchId: z.string().uuid(),
+  datasetVersionId: z.string().uuid(),
+  configSnapshotId: z.string().uuid(),
+  experimentId: z.string().uuid().nullable(),
+  label: z.string().min(1).max(EVALUATION_LABEL_MAX_LENGTH).nullable(),
+  state: evaluationBatchStateSchema,
+  totalItems: z.number().int().min(1),
+  processedItems: countSchema,
+  succeededItems: countSchema,
+  failedItems: countSchema,
+  estimatedRemaining: countSchema,
+  errorCode: errorCodeSchema.nullable(),
+  failureReason: evaluationBatchFailureReasonSchema.nullable(),
+  failedStage: evaluationBatchFailedStageSchema.nullable(),
+  createdAt: isoTimestampSchema,
+  startedAt: isoTimestampSchema.nullable(),
+  completedAt: isoTimestampSchema.nullable(),
+  updatedAt: isoTimestampSchema,
+} as const;
+
 /** 批次列表项（含派生 `estimatedRemaining`；不含 variants / 原文）。 */
 export const evaluationBatchListItemSchema = z
-  .object({
-    batchId: z.string().uuid(),
-    datasetVersionId: z.string().uuid(),
-    configSnapshotId: z.string().uuid(),
-    experimentId: z.string().uuid().nullable(),
-    label: z.string().min(1).max(EVALUATION_LABEL_MAX_LENGTH).nullable(),
-    state: evaluationBatchStateSchema,
-    totalItems: z.number().int().min(1),
-    processedItems: countSchema,
-    succeededItems: countSchema,
-    failedItems: countSchema,
-    estimatedRemaining: countSchema,
-    errorCode: errorCodeSchema.nullable(),
-    failureReason: z
-      .enum(["gold_evidence_unmapped", "body_digest_mismatch", "prep_failed"])
-      .nullable(),
-    failedStage: z.enum(["batch_prep"]).nullable(),
-    createdAt: isoTimestampSchema,
-    startedAt: isoTimestampSchema.nullable(),
-    completedAt: isoTimestampSchema.nullable(),
-    updatedAt: isoTimestampSchema,
-  })
+  .object(evaluationBatchViewFields)
   .strict()
   .superRefine((item, ctx) => {
-    addEvaluationBatchInvariantIssues(
-      {
-        state: item.state,
-        totalItems: item.totalItems,
-        processedItems: item.processedItems,
-        succeededItems: item.succeededItems,
-        failedItems: item.failedItems,
-        errorCode: item.errorCode,
-        failureReason: item.failureReason,
-        failedStage: item.failedStage,
-        startedAt: item.startedAt,
-        completedAt: item.completedAt,
-      },
-      ctx,
-    );
+    addEvaluationBatchInvariantIssues(item, ctx);
     if (item.estimatedRemaining !== item.totalItems - item.processedItems) {
       ctx.addIssue({
         code: "custom",
@@ -224,56 +209,23 @@ export type EvaluationBatchListResponse = z.infer<typeof evaluationBatchListResp
  * `GET /evaluation/batches/:batchId`（及 `POST .../retry`）响应：批次主信息 + 计数（含派生
  * `estimatedRemaining`）+ 版本绑定 + `errorCode` / `failedStage` + 终态 `summary`
  * （`queued` / `running` / `cancelled` 为 `null`；`completed` / `partially_failed` 必有汇总；
- * `failed` 时为 `null` 或 0 成功题项汇总）。
+ * `failed` 时为 `null` 或 0 成功题项汇总；prep 失败批次恒为 `null`）。
  */
 export const evaluationBatchDetailSchema = z
   .object({
-    batchId: z.string().uuid(),
-    datasetVersionId: z.string().uuid(),
-    configSnapshotId: z.string().uuid(),
+    ...evaluationBatchViewFields,
     configSnapshotHash: sha256HexSchema,
-    experimentId: z.string().uuid().nullable(),
-    label: z.string().min(1).max(EVALUATION_LABEL_MAX_LENGTH).nullable(),
-    state: evaluationBatchStateSchema,
-    totalItems: z.number().int().min(1),
-    processedItems: countSchema,
-    succeededItems: countSchema,
-    failedItems: countSchema,
-    estimatedRemaining: countSchema,
-    errorCode: errorCodeSchema.nullable(),
-    failureReason: z
-      .enum(["gold_evidence_unmapped", "body_digest_mismatch", "prep_failed"])
-      .nullable(),
-    failedStage: z.enum(["batch_prep"]).nullable(),
     splitSummary: splitConfigSchema,
     versions: evaluationVersionsSchema,
     handoutBindings: evaluationHandoutBindingsSchema,
     summary: evaluationBatchSummarySchema.nullable(),
-    createdAt: isoTimestampSchema,
-    startedAt: isoTimestampSchema.nullable(),
-    completedAt: isoTimestampSchema.nullable(),
-    updatedAt: isoTimestampSchema,
   })
   .strict()
   .superRefine((detail, ctx) => {
     const addIssue = (path: (string | number)[], message: string): void => {
       ctx.addIssue({ code: "custom", path, message });
     };
-    addEvaluationBatchInvariantIssues(
-      {
-        state: detail.state,
-        totalItems: detail.totalItems,
-        processedItems: detail.processedItems,
-        succeededItems: detail.succeededItems,
-        failedItems: detail.failedItems,
-        errorCode: detail.errorCode,
-        failureReason: detail.failureReason,
-        failedStage: detail.failedStage,
-        startedAt: detail.startedAt,
-        completedAt: detail.completedAt,
-      },
-      ctx,
-    );
+    addEvaluationBatchInvariantIssues(detail, ctx);
     if (detail.estimatedRemaining !== detail.totalItems - detail.processedItems) {
       addIssue(["estimatedRemaining"], "estimatedRemaining must equal totalItems - processedItems");
     }
@@ -297,18 +249,13 @@ export const evaluationBatchDetailSchema = z
         return;
       }
     }
-    if (detail.summary !== null && detail.state === "failed") {
-      if (
-        detail.summary.evaluatedItems !== 0 ||
-        detail.summary.failedItems !== detail.failedItems
-      ) {
+    if (detail.summary !== null) {
+      if (detail.state === "failed" && detail.summary.evaluatedItems !== 0) {
         addIssue(
-          ["summary"],
-          "failed batch summary must have evaluatedItems = 0 and failedItems = batch failedItems",
+          ["summary", "evaluatedItems"],
+          "failed batch summary must have evaluatedItems = 0",
         );
       }
-    }
-    if (detail.summary !== null) {
       if (detail.summary.evaluatedItems !== detail.succeededItems) {
         addIssue(["summary", "evaluatedItems"], "summary.evaluatedItems must equal succeededItems");
       }
@@ -382,7 +329,7 @@ export type EvaluationBatchSucceededResultItem = z.infer<
 export const evaluationBatchFailedResultItemSchema = z
   .object({
     status: z.literal("failed"),
-    itemId: nonEmptyTextSchema,
+    itemId: evaluationItemIdSchema,
     itemOrder: z.number().int().min(1),
     evalItemId: z.string().uuid(),
     questionType: questionTypeSchema,
@@ -392,13 +339,7 @@ export const evaluationBatchFailedResultItemSchema = z
   })
   .strict()
   .superRefine((item, ctx) => {
-    if (EVALUATION_FAILURE_CODE_MAP[item.failureReason] !== item.errorCode) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["errorCode"],
-        message: "errorCode must equal EVALUATION_FAILURE_CODE_MAP[failureReason]",
-      });
-    }
+    addEvaluationItemFailureIssues(item, ctx);
   });
 export type EvaluationBatchFailedResultItem = z.infer<typeof evaluationBatchFailedResultItemSchema>;
 

@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { WHITESPACE_CODE_POINTS } from "../config/chunking.ts";
 import {
   FIXED_LENGTH_OVERLAP_CHARS,
   FIXED_LENGTH_SPLIT_VERSION,
@@ -9,9 +8,10 @@ import {
 import { validationCodePointLength } from "../structure/primitives.ts";
 import {
   chunkPageStatusSchema,
+  countVisibleCharsForContract,
   pageSpanSchema,
   pageUnavailableReasonSchema,
-  type PageSpan,
+  refineChunkPageSpans,
 } from "./chunk.ts";
 
 /**
@@ -30,70 +30,6 @@ import {
 export const FIXED_LENGTH_CHUNK_ID_REGEX = /^fchk_[0-9a-f]{16}(?:_[0-9]+)?$/;
 export const fixedLengthChunkIdSchema = z.string().regex(FIXED_LENGTH_CHUNK_ID_REGEX);
 export type FixedLengthChunkId = z.infer<typeof fixedLengthChunkIdSchema>;
-
-const WHITESPACE_CODE_POINT_SET: ReadonlySet<number> = new Set(WHITESPACE_CODE_POINTS);
-
-/** 契约层 `visible-v1` 可见字符计数（不对外导出；算法唯一实现在 deterministic）。 */
-function countVisibleCharsForContract(text: string): number {
-  let count = 0;
-  for (let index = 0; index < text.length;) {
-    const codePoint = text.codePointAt(index);
-    if (codePoint === undefined) break;
-    index += codePoint > 0xffff ? 2 : 1;
-    if (!WHITESPACE_CODE_POINT_SET.has(codePoint)) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-/** 片段页子区间连续覆盖 `[0, codePointLength(text))`、页号非降、首尾与 pageStart/pageEnd 一致。 */
-function addPageSpanIssues(
-  spans: readonly PageSpan[],
-  expected: { charEnd: number; pageStart: number; pageEnd: number },
-  report: (path: (string | number)[], message: string) => void,
-): void {
-  if (expected.pageStart > expected.pageEnd) {
-    report(["pageEnd"], "pageEnd must be >= pageStart");
-  }
-  const first = spans[0];
-  if (first === undefined) {
-    report(["pageSpans"], "pageSpans must be non-empty");
-    return;
-  }
-  if (first.charStart !== 0) {
-    report(["pageSpans", 0, "charStart"], "first pageSpan charStart must be 0");
-  }
-  if (first.page !== expected.pageStart) {
-    report(["pageStart"], "pageStart must equal the first pageSpan page");
-  }
-  for (let index = 1; index < spans.length; index += 1) {
-    const prev = spans[index - 1];
-    const cur = spans[index];
-    if (prev === undefined || cur === undefined) continue;
-    if (cur.charStart !== prev.charEnd) {
-      report(
-        ["pageSpans", index, "charStart"],
-        "pageSpans must be contiguous (charStart === previous charEnd)",
-      );
-    }
-    if (cur.page < prev.page) {
-      report(["pageSpans", index, "page"], "pageSpans pages must be non-decreasing");
-    }
-  }
-  const last = spans[spans.length - 1];
-  if (last !== undefined) {
-    if (last.charEnd !== expected.charEnd) {
-      report(
-        ["pageSpans", spans.length - 1, "charEnd"],
-        "last pageSpan charEnd must equal the code point length of chunk text",
-      );
-    }
-    if (last.page !== expected.pageEnd) {
-      report(["pageEnd"], "pageEnd must equal the last pageSpan page");
-    }
-  }
-}
 
 /**
  * 固定长度基线片段（与模块 2 `Chunk` 共享坐标 / 字数 / 页码语义的子集；无结构路径字段）。
@@ -162,7 +98,7 @@ export const fixedLengthChunkSchema = z
       );
       return;
     }
-    addPageSpanIssues(
+    refineChunkPageSpans(
       chunk.pageSpans,
       { charEnd: textCodePointLength, pageStart: chunk.pageStart, pageEnd: chunk.pageEnd },
       addIssue,

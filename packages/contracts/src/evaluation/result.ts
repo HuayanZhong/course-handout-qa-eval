@@ -7,16 +7,13 @@ import {
   validationSchemaCheckSchema,
 } from "../api/qa-records.ts";
 import { generationCallCountSchema, regeneratedCountSchema } from "../api/qa.ts";
-import { evaluationItemIdSchema } from "../dataset/annotation.ts";
+import { citationPairFingerprintSchema, evaluationItemIdSchema } from "../dataset/annotation.ts";
 import { outcomeSchema } from "../errors/outcome.ts";
-import {
-  isoTimestampSchema,
-  SHA256_HEX_PATTERN,
-  sha256HexSchema,
-} from "../structure/primitives.ts";
+import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
 import { evaluationVersionsSchema } from "./batch.ts";
 import { evaluationBatchChunkIdSchema } from "./chunk.ts";
 import { faithfulnessSourceSchema, resolvedSupportSourceSchema } from "./enums.ts";
+import { addFaithfulnessSupportIssues } from "./model-output.ts";
 
 /**
  * 评测逐题结果与评测批次校验记录契约（REQ-M4-001 F-07～F-17 / AC-10 / AC-14 / AC-17 / AC-19 / AC-28、计划 v3.1 §3.4）。
@@ -72,21 +69,25 @@ export const evaluationGoldAnchorMappingSchema = z
   })
   .strict()
   .superRefine((mapping, ctx) => {
-    addUniqueIssues(mapping.chunkIds, ["chunkIds"], ctx);
-    addUniqueIssues(
-      mapping.chunkCharRanges.map((range) => range.chunkId),
-      ["chunkCharRanges"],
-      ctx,
-    );
-    const rangeIds = new Set(mapping.chunkCharRanges.map((range) => range.chunkId));
-    if (
-      rangeIds.size !== new Set(mapping.chunkIds).size ||
-      mapping.chunkIds.some((id) => !rangeIds.has(id))
-    ) {
+    const seen = new Set<string>();
+    mapping.chunkIds.forEach((chunkId, index) => {
+      if (seen.has(chunkId)) {
+        ctx.addIssue({ code: "custom", path: ["chunkIds"], message: "chunkIds must be unique" });
+      }
+      seen.add(chunkId);
+      if (mapping.chunkCharRanges[index]?.chunkId !== chunkId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["chunkCharRanges", index, "chunkId"],
+          message: "chunkCharRanges must correspond 1:1 with chunkIds",
+        });
+      }
+    });
+    if (mapping.chunkCharRanges.length !== mapping.chunkIds.length) {
       ctx.addIssue({
         code: "custom",
         path: ["chunkCharRanges"],
-        message: "chunkCharRanges must cover exactly the same chunkIds",
+        message: "chunkCharRanges must correspond 1:1 with chunkIds",
       });
     }
   });
@@ -182,7 +183,7 @@ export type EvaluationAnnotationSummary = z.infer<typeof evaluationAnnotationSum
 export const evaluationCitationPairResultSchema = z
   .object({
     citationPairIndex: z.number().int().min(0),
-    citationPairFingerprint: z.string().regex(SHA256_HEX_PATTERN),
+    citationPairFingerprint: citationPairFingerprintSchema,
     claimId: nonEmptyTextSchema,
     citationId: nonEmptyTextSchema,
     goldHit: z.boolean(),
@@ -211,8 +212,9 @@ export const evaluationCitationPairResultSchema = z
 
     const { annotationSummary: summary } = pair;
     const annotatorCount = summary.annotatorCount;
-    const levels = new Set(summary.validAnnotations.map((annotation) => annotation.supportLevel));
-    const allAnnotatorsAgree = levels.size === 1;
+    const allAnnotatorsAgree =
+      annotatorCount >= 2 &&
+      new Set(summary.validAnnotations.map((annotation) => annotation.supportLevel)).size === 1;
 
     if (pair.insufficientAnnotation !== (annotatorCount === 1)) {
       addIssue(
@@ -300,12 +302,6 @@ export const evaluationCitationPairResultSchema = z
         );
       }
     }
-    if (
-      pair.resolvedSource === "model_prejudgment" &&
-      pair.resolvedSupportLevel !== pair.modelSupportLevel
-    ) {
-      addIssue(["resolvedSupportLevel"], "model_prejudgment must resolve to modelSupportLevel");
-    }
   });
 export type EvaluationCitationPairResult = z.infer<typeof evaluationCitationPairResultSchema>;
 
@@ -324,31 +320,10 @@ export const evaluationFaithfulnessAssertionResultSchema = z
   })
   .strict()
   .superRefine((assertion, ctx) => {
-    const addIssue = (path: (string | number)[], message: string): void => {
-      ctx.addIssue({ code: "custom", path, message });
-    };
     addUniqueIssues(assertion.citationIds, ["citationIds"], ctx);
-    addUniqueIssues(assertion.supportingCitationIds, ["supportingCitationIds"], ctx);
-    if (assertion.grounded) {
-      if (assertion.supportingCitationIds.length === 0) {
-        addIssue(
-          ["supportingCitationIds"],
-          "supportingCitationIds must be non-empty when grounded=true",
-        );
-      }
-      const allowed = new Set(assertion.citationIds);
-      if (assertion.supportingCitationIds.some((id) => !allowed.has(id))) {
-        addIssue(
-          ["supportingCitationIds"],
-          "supportingCitationIds must be a subset of the assertion citationIds",
-        );
-      }
-    } else if (assertion.supportingCitationIds.length > 0) {
-      addIssue(
-        ["supportingCitationIds"],
-        "supportingCitationIds must be empty when grounded=false",
-      );
-    }
+    addFaithfulnessSupportIssues(assertion, ctx, {
+      allowedCitationIds: new Set(assertion.citationIds),
+    });
   });
 export type EvaluationFaithfulnessAssertionResult = z.infer<
   typeof evaluationFaithfulnessAssertionResultSchema
@@ -467,6 +442,42 @@ export const evaluationAssertionSummarySchema = z
   });
 export type EvaluationAssertionSummary = z.infer<typeof evaluationAssertionSummarySchema>;
 
+/** outcome 与引用对 / 断言计数关系（结果行与评测校验记录共用）：answered 至少 1 对 / 1 断言，其余为 0。 */
+export function addOutcomePairAssertionIssues(
+  outcome: z.infer<typeof outcomeSchema>,
+  count: { pairCount: number; assertionCount: number },
+  ctx: z.RefinementCtx,
+  paths: { pairPath: (string | number)[]; assertionPath: (string | number)[] },
+): void {
+  const answered = outcome === "answered";
+  if (answered && count.pairCount === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: paths.pairPath,
+      message: "outcome=answered requires at least one citation pair",
+    });
+  } else if (!answered && count.pairCount !== 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: paths.pairPath,
+      message: `outcome=${outcome} must have zero citation pairs`,
+    });
+  }
+  if (answered && count.assertionCount === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: paths.assertionPath,
+      message: "outcome=answered requires at least one assertion",
+    });
+  } else if (!answered && count.assertionCount !== 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: paths.assertionPath,
+      message: `outcome=${outcome} must have zero assertions`,
+    });
+  }
+}
+
 /** `evaluation_item_result` 行契约（每个 `succeeded` 题项恰 1 份；与 `qa_record` / 校验记录 1—1）。 */
 export const evaluationItemResultSchema = z
   .object({
@@ -538,34 +549,18 @@ export const evaluationItemResultSchema = z
       );
     }
 
-    // 未作答题无引用对 / 断言；已回答题至少 1 对 / 1 断言
-    if (result.outcome === "answered") {
-      if (pairSummary.citationPairCount === 0) {
-        addIssue(
-          ["pairSummary", "citationPairCount"],
-          "answered item must have at least 1 citation pair",
-        );
-      }
-      if (assertionSummary.assertionCount === 0) {
-        addIssue(
-          ["assertionSummary", "assertionCount"],
-          "answered item must have at least 1 assertion",
-        );
-      }
-    } else {
-      if (pairSummary.citationPairCount !== 0) {
-        addIssue(
-          ["pairSummary", "citationPairCount"],
-          `outcome=${result.outcome} must have zero citation pairs`,
-        );
-      }
-      if (assertionSummary.assertionCount !== 0) {
-        addIssue(
-          ["assertionSummary", "assertionCount"],
-          `outcome=${result.outcome} must have zero assertions`,
-        );
-      }
-    }
+    addOutcomePairAssertionIssues(
+      result.outcome,
+      {
+        pairCount: pairSummary.citationPairCount,
+        assertionCount: assertionSummary.assertionCount,
+      },
+      ctx,
+      {
+        pairPath: ["pairSummary", "citationPairCount"],
+        assertionPath: ["assertionSummary", "assertionCount"],
+      },
+    );
 
     // 正确拒答仅在「未覆盖题且非 answered」时为 true
     const expectedRefusalCorrect = components.notCoveredQuestion && result.outcome !== "answered";
@@ -611,37 +606,22 @@ export const evaluationBatchValidationRecordSchema = z
       ctx.addIssue({ code: "custom", path, message });
     };
 
-    // 复用在线校验记录尝试 / 结果一致性规则（schemaChecks / citationChecks / droppedItems 为空）
-    addValidationRecordIssues({ ...record, droppedItems: [] }, ctx);
+    // 复用在线校验记录尝试 / 结果一致性规则（schemaChecks / citationChecks）
+    addValidationRecordIssues(record, ctx);
 
     const answered = record.outcome === "answered";
-    if (answered) {
-      if (record.citationPairResults.length === 0) {
-        addIssue(
-          ["citationPairResults"],
-          "outcome=answered requires at least one citation pair result",
-        );
-      }
-      if (record.faithfulnessResults.length === 0) {
-        addIssue(
-          ["faithfulnessResults"],
-          "outcome=answered requires at least one faithfulness assertion result",
-        );
-      }
-    } else {
-      if (record.citationPairResults.length !== 0) {
-        addIssue(
-          ["citationPairResults"],
-          `outcome=${record.outcome} must have zero citation pair results`,
-        );
-      }
-      if (record.faithfulnessResults.length !== 0) {
-        addIssue(
-          ["faithfulnessResults"],
-          `outcome=${record.outcome} must have zero faithfulness results`,
-        );
-      }
-    }
+    addOutcomePairAssertionIssues(
+      record.outcome,
+      {
+        pairCount: record.citationPairResults.length,
+        assertionCount: record.faithfulnessResults.length,
+      },
+      ctx,
+      {
+        pairPath: ["citationPairResults"],
+        assertionPath: ["faithfulnessResults"],
+      },
+    );
 
     record.citationPairResults.forEach((pair, index) => {
       if (pair.citationPairIndex !== index) {

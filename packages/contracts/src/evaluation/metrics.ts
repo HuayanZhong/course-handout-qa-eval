@@ -3,14 +3,20 @@ import { z } from "zod";
 import { evaluationCiMethodSchema } from "../config/evaluation.ts";
 import { errorTypeSchema, questionTypeSchema } from "../api/enums.ts";
 import { evaluationItemIdSchema } from "../dataset/annotation.ts";
-import { outcomeSchema } from "../errors/outcome.ts";
+import { OUTCOMES, outcomeSchema } from "../errors/outcome.ts";
 import { sha256HexSchema } from "../structure/primitives.ts";
 import { evaluationVersionsSchema } from "./batch.ts";
 import {
   evaluationCiNullReasonSchema,
   EVALUATION_METRIC_IDS,
-  type EvaluationMetricId,
+  EVALUATION_SUPPORT_SOURCES,
 } from "./enums.ts";
+
+const METRIC_IDS_EXCEPT_FIRST = EVALUATION_METRIC_IDS.slice(1);
+const ERROR_TYPE_KEYS = errorTypeSchema.options;
+const ZERO_ERROR_TYPE_COUNTS: Record<string, number> = Object.fromEntries(
+  ERROR_TYPE_KEYS.map((key) => [key, 0]),
+);
 
 /**
  * 9 项指标、样本量 / 置信区间与批次汇总契约（REQ-M4-001 F-13 / F-14 / F-16 / F-17 / AC-28、计划 v3.1 §3.4）。
@@ -124,9 +130,8 @@ export const evaluationMetricsSchema = z
   })
   .strict()
   .superRefine((metrics, ctx) => {
-    const ids: readonly EvaluationMetricId[] = EVALUATION_METRIC_IDS;
     const first = metrics.citation_precision;
-    for (const id of ids.slice(1)) {
+    for (const id of METRIC_IDS_EXCEPT_FIRST) {
       const metric = metrics[id];
       if (metric.confidenceLevel !== first.confidenceLevel) {
         ctx.addIssue({
@@ -314,14 +319,8 @@ export const evaluationBatchSummarySchema = z
       addIssue(["totalItems"], "evaluatedItems + failedItems must equal totalItems");
     }
 
-    const outcomeKeys = [
-      "answered",
-      "no_retrieval",
-      "citation_check_failed",
-      "model_judged_not_covered",
-    ] as const;
     let outcomeSum = 0;
-    for (const key of outcomeKeys) {
+    for (const key of OUTCOMES) {
       outcomeSum += summary.outcomeCounts[key];
       addRatioIssues(
         summary.outcomeCounts[key],
@@ -336,9 +335,8 @@ export const evaluationBatchSummarySchema = z
     }
 
     const supportUnits = summary.metrics.support_rate.sampleSizeUnits;
-    const sourceKeys = ["model_prejudgment", "human_review", "arbitration"] as const;
     let sourceSum = 0;
-    for (const key of sourceKeys) {
+    for (const key of EVALUATION_SUPPORT_SOURCES) {
       sourceSum += summary.supportSourceCounts[key];
       addRatioIssues(
         summary.supportSourceCounts[key],
@@ -364,13 +362,7 @@ export const evaluationBatchSummarySchema = z
       );
     }
 
-    const failureCountByType: Record<string, number> = {
-      evidence_not_retrieved: 0,
-      retrieved_not_cited: 0,
-      wrong_page_citation: 0,
-      cited_chunk_does_not_support: 0,
-      answer_omits_evidence: 0,
-    };
+    const failureCountByType: Record<string, number> = { ...ZERO_ERROR_TYPE_COUNTS };
     const seenItemIds = new Set<string>();
     summary.failureCaseIndex.forEach((entry, index) => {
       if (seenItemIds.has(entry.itemId)) {

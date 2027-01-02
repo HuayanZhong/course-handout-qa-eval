@@ -48,10 +48,12 @@ export const supportJudgeOutputSchema = z
   });
 export type SupportJudgeOutput = z.infer<typeof supportJudgeOutputSchema>;
 
-/** 生成带「覆盖 `0..expectedPairCount-1` 恰一次」校验的支持度输出 schema。 */
+/**
+ * 生成带「覆盖 `0..expectedPairCount-1` 恰一次」校验的支持度输出 schema。
+ * 依赖基础 schema 已保证索引唯一：索引均 `< N` 且条数 `=== N` 即覆盖 `0..N-1`。
+ */
 export function createSupportJudgeOutputSchema(expectedPairCount: number) {
   return supportJudgeOutputSchema.superRefine((output, ctx) => {
-    const seen = new Set<number>();
     output.results.forEach((item, index) => {
       if (item.citationPairIndex >= expectedPairCount) {
         ctx.addIssue({
@@ -60,17 +62,7 @@ export function createSupportJudgeOutputSchema(expectedPairCount: number) {
           message: "citationPairIndex must be < expectedPairCount",
         });
       }
-      seen.add(item.citationPairIndex);
     });
-    for (let index = 0; index < expectedPairCount; index += 1) {
-      if (!seen.has(index)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["results"],
-          message: `missing citationPairIndex ${index}`,
-        });
-      }
-    }
     if (output.results.length !== expectedPairCount) {
       ctx.addIssue({
         code: "custom",
@@ -81,6 +73,60 @@ export function createSupportJudgeOutputSchema(expectedPairCount: number) {
   });
 }
 
+export interface FaithfulnessSupportFields {
+  grounded: boolean;
+  supportingCitationIds: readonly string[];
+}
+
+/**
+ * 断言 grounded 与支撑引用编号关系（模型输出与落库忠实度结果共用）：
+ * - `supportingCitationIds` 不重复；
+ * - `grounded=true` ⇒ 非空；`grounded=false` ⇒ 为空；
+ * - 提供 `allowedCitationIds` 时 `supportingCitationIds ⊆ allowedCitationIds`。
+ */
+export function addFaithfulnessSupportIssues(
+  value: FaithfulnessSupportFields,
+  ctx: z.RefinementCtx,
+  options: {
+    basePath?: readonly (string | number)[];
+    allowedCitationIds?: ReadonlySet<string>;
+  } = {},
+): void {
+  const basePath = options.basePath ?? [];
+  if (new Set(value.supportingCitationIds).size !== value.supportingCitationIds.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "supportingCitationIds"],
+      message: "supportingCitationIds must be unique",
+    });
+  }
+  if (value.grounded) {
+    if (value.supportingCitationIds.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: [...basePath, "supportingCitationIds"],
+        message: "supportingCitationIds must be non-empty when grounded=true",
+      });
+    }
+    if (
+      options.allowedCitationIds !== undefined &&
+      value.supportingCitationIds.some((id) => !options.allowedCitationIds?.has(id))
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [...basePath, "supportingCitationIds"],
+        message: "supportingCitationIds must be a subset of the assertion citationIds",
+      });
+    }
+  } else if (value.supportingCitationIds.length > 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "supportingCitationIds"],
+      message: "supportingCitationIds must be empty when grounded=false",
+    });
+  }
+}
+
 export const faithfulnessResultItemSchema = z
   .object({
     assertionIndex: z.number().int().min(0),
@@ -89,28 +135,7 @@ export const faithfulnessResultItemSchema = z
   })
   .strict()
   .superRefine((item, ctx) => {
-    if (new Set(item.supportingCitationIds).size !== item.supportingCitationIds.length) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["supportingCitationIds"],
-        message: "supportingCitationIds must be unique",
-      });
-    }
-    if (item.grounded) {
-      if (item.supportingCitationIds.length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["supportingCitationIds"],
-          message: "supportingCitationIds must be non-empty when grounded=true",
-        });
-      }
-    } else if (item.supportingCitationIds.length > 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["supportingCitationIds"],
-        message: "supportingCitationIds must be empty when grounded=false",
-      });
-    }
+    addFaithfulnessSupportIssues(item, ctx);
   });
 export type FaithfulnessResultItem = z.infer<typeof faithfulnessResultItemSchema>;
 
@@ -138,16 +163,15 @@ export interface FaithfulnessAssertionCitationSet {
   citationIds: readonly string[];
 }
 
-/** 生成带断言覆盖 + 支撑引用编号白名单校验的忠实度输出 schema。 */
+/** 生成带断言覆盖 + 支撑引用编号白名单校验的忠实度输出 schema（预计算各断言引用集合）。 */
 export function createFaithfulnessOutputSchema(
   assertions: readonly FaithfulnessAssertionCitationSet[],
 ) {
+  const allowedByAssertion = assertions.map((assertion) => new Set(assertion.citationIds));
   return faithfulnessOutputSchema.superRefine((output, ctx) => {
-    const seen = new Set<number>();
     output.results.forEach((item, index) => {
-      const assertion = assertions[item.assertionIndex];
-      seen.add(item.assertionIndex);
-      if (assertion === undefined) {
+      const allowed = allowedByAssertion[item.assertionIndex];
+      if (allowed === undefined) {
         ctx.addIssue({
           code: "custom",
           path: ["results", index, "assertionIndex"],
@@ -155,9 +179,7 @@ export function createFaithfulnessOutputSchema(
         });
         return;
       }
-      const allowed = new Set(assertion.citationIds);
-      const invalidIds = item.supportingCitationIds.filter((id) => !allowed.has(id));
-      if (invalidIds.length > 0) {
+      if (item.supportingCitationIds.some((id) => !allowed.has(id))) {
         ctx.addIssue({
           code: "custom",
           path: ["results", index, "supportingCitationIds"],
@@ -165,15 +187,6 @@ export function createFaithfulnessOutputSchema(
         });
       }
     });
-    for (let index = 0; index < assertions.length; index += 1) {
-      if (!seen.has(index)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["results"],
-          message: `missing assertionIndex ${index}`,
-        });
-      }
-    }
     if (output.results.length !== assertions.length) {
       ctx.addIssue({
         code: "custom",

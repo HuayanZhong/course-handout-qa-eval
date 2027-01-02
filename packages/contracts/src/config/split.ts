@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import { chunkingRuleVersionsSchema } from "../chunk/chunking-result.ts";
-import { graphemeRuleVersionSchema, visibleCharRuleVersionSchema } from "./chunking.ts";
+import {
+  graphemeRuleVersionSchema,
+  SPLIT_ALGORITHM_VERSIONS,
+  splitAlgorithmVersionSchema,
+  visibleCharRuleVersionSchema,
+} from "./chunking.ts";
 
 /**
  * 批次切分配置契约（REQ-M4-001 §6.2、计划 v3.1 §3.3）。
@@ -19,7 +24,7 @@ import { graphemeRuleVersionSchema, visibleCharRuleVersionSchema } from "./chunk
  */
 
 /** 结构感知切分算法版本（沿用模块 2）。 */
-export const STRUCTURE_AWARE_SPLIT_VERSION = "split-v1" as const;
+export const STRUCTURE_AWARE_SPLIT_VERSION = SPLIT_ALGORITHM_VERSIONS[0];
 /** 固定长度切分基线算法版本（DD-09，归本模块）。 */
 export const FIXED_LENGTH_SPLIT_VERSION = "baseline-fixed-v1" as const;
 /** 固定长度基线三档 `chunkSize`（字）。 */
@@ -44,7 +49,7 @@ export const structureAwareSplitConfigSchema = z
     minChars: z.number().int().min(1),
     maxChars: z.number().int().min(1),
     overlapChars: z.literal(0),
-    algorithmVersion: z.literal(STRUCTURE_AWARE_SPLIT_VERSION),
+    algorithmVersion: splitAlgorithmVersionSchema,
     ruleVersions: chunkingRuleVersionsSchema,
   })
   .strict()

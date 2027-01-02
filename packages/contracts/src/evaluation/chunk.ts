@@ -1,16 +1,18 @@
 import { z } from "zod";
 
-import { WHITESPACE_CODE_POINTS } from "../config/chunking.ts";
 import {
   FIXED_LENGTH_SPLIT_VERSION,
   STRUCTURE_AWARE_SPLIT_VERSION,
   splitModeSchema,
 } from "../config/split.ts";
 import {
+  chunkBoundaryKindSchema,
   chunkIdSchema,
   chunkPageStatusSchema,
+  countVisibleCharsForContract,
   pageSpanSchema,
-  type PageSpan,
+  pageUnavailableReasonSchema,
+  refineChunkPageSpans,
 } from "../chunk/chunk.ts";
 import { fixedLengthChunkIdSchema } from "../chunk/fixed-length.ts";
 import {
@@ -29,68 +31,6 @@ import {
  *   `chunkMeta` 保留规则版本 / 页码 / `pageSpans` / 结构路径与节点 / 前后指针 /
  *   `normalizedBodyDigest` / 结构修订等元数据（jsonb，strict 对象，写入前校验）。
  */
-
-const WHITESPACE_CODE_POINT_SET: ReadonlySet<number> = new Set(WHITESPACE_CODE_POINTS);
-
-function countVisibleCharsForContract(text: string): number {
-  let count = 0;
-  for (let index = 0; index < text.length;) {
-    const codePoint = text.codePointAt(index);
-    if (codePoint === undefined) break;
-    index += codePoint > 0xffff ? 2 : 1;
-    if (!WHITESPACE_CODE_POINT_SET.has(codePoint)) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-function addPageSpanIssues(
-  spans: readonly PageSpan[],
-  expected: { charEnd: number | null; pageStart: number; pageEnd: number },
-  report: (path: (string | number)[], message: string) => void,
-): void {
-  if (expected.pageStart > expected.pageEnd) {
-    report(["pageEnd"], "pageEnd must be >= pageStart");
-  }
-  const first = spans[0];
-  if (first === undefined) {
-    report(["pageSpans"], "pageSpans must be non-empty");
-    return;
-  }
-  if (first.charStart !== 0) {
-    report(["pageSpans", 0, "charStart"], "first pageSpan charStart must be 0");
-  }
-  if (first.page !== expected.pageStart) {
-    report(["pageStart"], "pageStart must equal the first pageSpan page");
-  }
-  for (let index = 1; index < spans.length; index += 1) {
-    const prev = spans[index - 1];
-    const cur = spans[index];
-    if (prev === undefined || cur === undefined) continue;
-    if (cur.charStart !== prev.charEnd) {
-      report(
-        ["pageSpans", index, "charStart"],
-        "pageSpans must be contiguous (charStart === previous charEnd)",
-      );
-    }
-    if (cur.page < prev.page) {
-      report(["pageSpans", index, "page"], "pageSpans pages must be non-decreasing");
-    }
-  }
-  const last = spans[spans.length - 1];
-  if (last !== undefined) {
-    if (expected.charEnd !== null && last.charEnd !== expected.charEnd) {
-      report(
-        ["pageSpans", spans.length - 1, "charEnd"],
-        "last pageSpan charEnd must equal the code point length of chunk text",
-      );
-    }
-    if (last.page !== expected.pageEnd) {
-      report(["pageEnd"], "pageEnd must equal the last pageSpan page");
-    }
-  }
-}
 
 const optionalNullableId = z.string().min(1).nullable().optional();
 
@@ -112,12 +52,12 @@ export const evaluationBatchChunkMetaSchema = z
     pageStart: z.number().int().min(1).nullable(),
     pageEnd: z.number().int().min(1).nullable(),
     pageSpans: z.array(pageSpanSchema).nullable(),
-    pageUnavailableReason: z.string().min(1).nullable(),
+    pageUnavailableReason: pageUnavailableReasonSchema.nullable(),
     startNodeId: optionalNullableId,
     endNodeId: optionalNullableId,
     startParagraphId: optionalNullableId,
     endParagraphId: optionalNullableId,
-    chapterBoundaryKind: z.enum(["node", "unattached"]).nullable().optional(),
+    chapterBoundaryKind: chunkBoundaryKindSchema.nullable().optional(),
     chapterBoundaryNodeId: optionalNullableId,
     chapterId: optionalNullableId,
     sectionId: optionalNullableId,
@@ -158,7 +98,7 @@ export const evaluationBatchChunkMetaSchema = z
       );
       return;
     }
-    addPageSpanIssues(
+    refineChunkPageSpans(
       meta.pageSpans,
       { charEnd: null, pageStart: meta.pageStart, pageEnd: meta.pageEnd },
       addIssue,
