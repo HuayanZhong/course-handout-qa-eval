@@ -37,8 +37,8 @@ import { CHAT_PROVIDER } from "../../model/model.module";
 import { ModelCallError } from "../../model/model-error";
 import type { ChatProvider, ModelChatMessage } from "../../model/provider.types";
 import {
-  renderQaPrompt,
-  renderRegenerateFeedbackMessage,
+  renderQaPromptForVersion,
+  renderRegenerateFeedbackMessageForVersion,
   resolvePromptBundle,
   resolveQueryRewritePrompt,
 } from "../../model/prompts/registry";
@@ -432,7 +432,7 @@ export class QaService {
         text: chunk.text,
         pageSpans: chunk.pageSpans,
       }));
-      const baseMessages = renderQaPrompt({
+      const baseMessages = renderQaPromptForVersion(qa.promptVersion, {
         question,
         chunks: topChunks.map((chunk) => ({
           chunkId: chunk.chunkId,
@@ -442,6 +442,9 @@ export class QaService {
           pageEnd: chunk.pageEnd,
         })),
       });
+      if (baseMessages === null) {
+        throw new ApiError("VALIDATION_ERROR", "配置快照中的提示词版本未注册");
+      }
       const v1Raw = await this.callChat({
         stage: "generation",
         messages: baseMessages,
@@ -462,7 +465,10 @@ export class QaService {
       if (decision.needsRegeneration) {
         // 带失败反馈重生成一次（片段集合 / 提示约束 / 配置快照不变）。
         stage = "regenerate";
-        const feedbackMessage = renderRegenerateFeedbackMessage(v1);
+        const feedbackMessage = renderRegenerateFeedbackMessageForVersion(qa.promptVersion, v1);
+        if (feedbackMessage === null) {
+          throw new ApiError("VALIDATION_ERROR", "配置快照中的提示词版本未注册");
+        }
         const regenerateMessages: ModelChatMessage[] = [...baseMessages, feedbackMessage];
         const v2Raw = await this.callChat({
           stage: "regenerate",
