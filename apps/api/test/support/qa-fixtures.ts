@@ -8,7 +8,9 @@ import {
   validationRecordCreateSchema,
   validationRecordSchema,
   type BizTrace,
+  type QaRecord,
   type QaRecordRow,
+  type QaRecordsQuery,
   type ValidationRecord,
 } from "@handout/contracts";
 import {
@@ -18,6 +20,7 @@ import {
 } from "@handout/deterministic";
 
 import type { RequestContext } from "../../src/access/request-context";
+import { projectQaRecord } from "../../src/database/qa-record.repository";
 import type {
   FailureTraceInput,
   QaOutcomeQaRecordInput,
@@ -227,6 +230,26 @@ export class InMemoryQaPersistence implements QaPersistencePort {
   }[] = [];
   readonly failureTraces: BizTrace[] = [];
   readonly failureTracePayloads: Record<string, unknown>[] = [];
+  readonly listCalls: { ctx: QaPersistenceContext; query: QaRecordsQuery }[] = [];
+
+  async listOnlineRecords(ctx: QaPersistenceContext, query: QaRecordsQuery): Promise<QaRecord[]> {
+    this.listCalls.push({ ctx, query });
+    const rows = this.outcomes
+      .map((outcome) => outcome.qaRecord)
+      .filter(
+        (record) =>
+          record.workspaceId === ctx.workspaceId &&
+          record.handoutVersionId === query.handoutVersionId &&
+          record.source === "online" &&
+          record.batchId === null,
+      )
+      .toSorted(
+        (a, b) =>
+          Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+          (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      );
+    return rows.slice(query.offset, query.offset + query.limit).map(projectQaRecord);
+  }
 
   async saveOutcome(
     ctx: QaPersistenceContext,

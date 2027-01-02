@@ -6,9 +6,12 @@ import {
   qaAskResponseSchema,
   qaConfigSnapshotSchema,
   qaModelOutputSchema,
+  qaRecordsQuerySchema,
   type QaAskResponse,
   type QaCitation,
   type QaConfig,
+  type QaRecordsQuery,
+  type QaRecordsResponse,
   type RetrievalConfig,
   type ValidationCitationCheck,
   type ValidationSchemaCheck,
@@ -78,9 +81,25 @@ function elapsedMs(startedAt: number): number {
   return Math.max(0, Date.now() - startedAt);
 }
 
-/** 入参 / 配置校验失败错误：与 `ZodValidationPipe` 同口径，只回显首个出错字段路径（不含入参值 / Zod 措辞）。 */
-function invalidInputError(issues: readonly { path: readonly PropertyKey[] }[]): ApiError {
-  const field = issues[0]?.path.map(String).join(".");
+interface InputValidationIssue {
+  path: readonly PropertyKey[];
+  code?: string;
+  keys?: readonly string[];
+}
+
+/**
+ * 入参 / 配置校验失败错误：与 `ZodValidationPipe` 同口径，只回显首个出错字段路径
+ * （不含入参值 / Zod 措辞）；`.strict()` 未知键取首个未知键名作为字段路径。
+ */
+function invalidInputError(issues: readonly InputValidationIssue[]): ApiError {
+  const first = issues[0];
+  const pathField = first?.path.map(String).join(".");
+  const field =
+    pathField !== undefined && pathField.length > 0
+      ? pathField
+      : first?.code === "unrecognized_keys" && first.keys !== undefined && first.keys.length > 0
+        ? first.keys[0]
+        : undefined;
   return new ApiError(
     "VALIDATION_ERROR",
     field !== undefined && field.length > 0 ? { detail: { field } } : undefined,
@@ -89,6 +108,46 @@ function invalidInputError(issues: readonly { path: readonly PropertyKey[] }[]):
 
 function parseAskRequest(rawRequest: unknown) {
   const parsed = qaAskRequestSchema.safeParse(rawRequest);
+  if (!parsed.success) {
+    throw invalidInputError(parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+const recordsQueryIntegerKeys = ["limit", "offset"] as const;
+
+function parseDecimalIntegerQueryValue(value: string): number | null {
+  if (value.length === 0 || /[^0-9]/.test(value)) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/**
+ * HTTP 查询串（`@Query()` 值为字符串）→ `QaRecordsQuery` 契约校验：
+ * 仅把 `limit` / `offset` 的纯十进制数字串转为 number（超出安全整数范围保留原值交由契约拒绝），
+ * 其余字段与未知键一律交由 `qaRecordsQuerySchema`（strict）校验，错误只回显字段路径。
+ */
+function parseRecordsQuery(rawQuery: unknown): QaRecordsQuery {
+  let candidate: unknown = rawQuery;
+  if (typeof rawQuery === "object" && rawQuery !== null && !Array.isArray(rawQuery)) {
+    const record: Record<string, unknown> = { ...(rawQuery as Record<string, unknown>) };
+    for (const key of recordsQueryIntegerKeys) {
+      if (!Object.prototype.hasOwnProperty.call(record, key)) {
+        continue;
+      }
+      const value = record[key];
+      if (typeof value === "string") {
+        const parsed = parseDecimalIntegerQueryValue(value);
+        if (parsed !== null) {
+          record[key] = parsed;
+        }
+      }
+    }
+    candidate = record;
+  }
+  const parsed = qaRecordsQuerySchema.safeParse(candidate);
   if (!parsed.success) {
     throw invalidInputError(parsed.error.issues);
   }
@@ -203,6 +262,16 @@ export class QaService {
     @Inject(QA_PERSISTENCE) private readonly persistence: QaPersistencePort,
     @Inject(CHAT_PROVIDER) private readonly chatProvider: ChatProvider,
   ) {}
+
+  /**
+   * `GET /qa/records`：按 `handoutVersionId` 分页列出当前 workspace 的在线问答记录安全投影
+   * （默认仅 `source = online`、按 `createdAt` 降序；`limit` 默认 20 / 上限 100、`offset` 默认 0）。
+   */
+  async listRecords(ctx: RequestContext, rawQuery: unknown): Promise<QaRecordsResponse> {
+    const query = parseRecordsQuery(rawQuery);
+    const records = await this.persistence.listOnlineRecords(ctx, query);
+    return { records };
+  }
 
   async runQa(input: RunQaInput): Promise<QaAskResponse> {
     const { ctx, mode } = input;

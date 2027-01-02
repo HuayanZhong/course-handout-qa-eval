@@ -5,7 +5,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { errorEnvelopeSchema } from "@handout/contracts";
+import { errorEnvelopeSchema, qaRecordsResponseSchema } from "@handout/contracts";
 import { DEFAULT_EMBEDDING_MODEL_VERSION, DEFAULT_TOKENIZER_VERSION } from "@handout/deterministic";
 
 import { AppModule } from "../src/app.module";
@@ -44,6 +44,7 @@ import {
   FixtureHandoutStatusProvider,
   FixtureRetrievalDataSource,
   GOOD_CITATION_A,
+  HANDOUT_ID,
   InMemoryQaPersistence,
   USER_ID,
   WORKSPACE_A,
@@ -124,6 +125,7 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
     persistence.outcomes.length = 0;
     persistence.failureTraces.length = 0;
     persistence.failureTracePayloads.length = 0;
+    persistence.listCalls.length = 0;
     embedding.calls.length = 0;
     rerank.calls.length = 0;
     rewrite.calls.length = 0;
@@ -294,5 +296,97 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
       .expect(409);
     expect(parseErrorEnvelope(response.body).code).toBe("HANDOUT_NOT_SYNCED");
     expect(persistence.outcomes).toHaveLength(0);
+  });
+
+  it("rejects unauthenticated GET /qa/records with UNAUTHENTICATED and no persistence call", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/qa/records")
+      .query({ handoutVersionId: HANDOUT_ID })
+      .expect(401);
+    expect(parseErrorEnvelope(response.body).code).toBe("UNAUTHENTICATED");
+    expect(persistence.listCalls).toHaveLength(0);
+  });
+
+  it.each([
+    ["missing handoutVersionId", {}, "handoutVersionId"],
+    ["limit above range", { handoutVersionId: HANDOUT_ID, limit: "101" }, "limit"],
+    ["negative offset", { handoutVersionId: HANDOUT_ID, offset: "-1" }, "offset"],
+  ])(
+    "validates GET /qa/records query (%s) with field paths and no persistence call (AC-03)",
+    async (_label, query, field) => {
+      const response = await request(app.getHttpServer())
+        .get("/qa/records")
+        .set("authorization", "Bearer token-a")
+        .query(query)
+        .expect(400);
+      expect(parseErrorEnvelope(response.body)).toMatchObject({
+        code: "VALIDATION_ERROR",
+        detail: { field },
+      });
+      expect(persistence.listCalls).toHaveLength(0);
+    },
+  );
+
+  it("rejects unknown GET /qa/records query keys with VALIDATION_ERROR", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/qa/records")
+      .set("authorization", "Bearer token-a")
+      .query({ handoutVersionId: HANDOUT_ID, source: "replay" })
+      .expect(400);
+    expect(parseErrorEnvelope(response.body)).toMatchObject({
+      code: "VALIDATION_ERROR",
+      detail: { field: "source" },
+    });
+    expect(persistence.listCalls).toHaveLength(0);
+  });
+
+  it("lists safe record projections for the request workspace with default paging (GET /qa/records)", async () => {
+    const asked = await request(app.getHttpServer())
+      .post("/qa/ask")
+      .set("authorization", "Bearer token-a")
+      .send(validBody)
+      .expect(200);
+
+    const response = await request(app.getHttpServer())
+      .get("/qa/records")
+      .set("authorization", "Bearer token-a")
+      .query({ handoutVersionId: HANDOUT_ID })
+      .expect(200);
+    const body = qaRecordsResponseSchema.parse(response.body);
+    expect(body.records).toHaveLength(1);
+    expect(body.records[0]).toEqual({
+      qaRecordId: asked.body.qaRecordId,
+      createdAt: asked.body.createdAt,
+      handoutVersionId: HANDOUT_ID,
+      question: validBody.question,
+      outcome: "answered",
+      answer: asked.body.answer,
+      citations: asked.body.citations,
+      regeneratedCount: 0,
+    });
+    expect(persistence.listCalls.at(-1)).toMatchObject({
+      ctx: { workspaceId: WORKSPACE_A },
+      query: { handoutVersionId: HANDOUT_ID, limit: 20, offset: 0 },
+    });
+
+    const paged = await request(app.getHttpServer())
+      .get("/qa/records")
+      .set("authorization", "Bearer token-a")
+      .query({ handoutVersionId: HANDOUT_ID, limit: "1", offset: "0" })
+      .expect(200);
+    expect(paged.body.records).toHaveLength(1);
+    expect(persistence.listCalls.at(-1)?.query).toEqual({
+      handoutVersionId: HANDOUT_ID,
+      limit: 1,
+      offset: 0,
+    });
+
+    const otherWorkspace = await request(app.getHttpServer())
+      .get("/qa/records")
+      .set("authorization", "Bearer token-b")
+      .query({ handoutVersionId: HANDOUT_ID })
+      .expect(200);
+    expect(otherWorkspace.body).toEqual({ records: [] });
+    expect(persistence.listCalls.at(-1)?.ctx.workspaceId).toBe(WORKSPACE_B);
   });
 });

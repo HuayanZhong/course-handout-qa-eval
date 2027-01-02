@@ -65,6 +65,20 @@ function qaRow(): RowData {
   };
 }
 
+function qaProjectionRow(): RowData {
+  const row = qaRow();
+  return {
+    id: row.id,
+    created_at: row.created_at,
+    handout_version_id: row.handout_version_id,
+    question: row.question,
+    outcome: row.outcome,
+    answer: row.answer,
+    citations: row.citations,
+    regenerated_count: row.regenerated_count,
+  };
+}
+
 describe("QaRecordRepository", () => {
   const repository = new QaRecordRepository();
 
@@ -148,6 +162,65 @@ describe("QaRecordRepository", () => {
         generationCallCount: 0,
       }),
     ).rejects.toThrow("qa_record insert returned no row");
+  });
+
+  it("lists online record projections scoped to workspace / handout version with stable pagination", async () => {
+    const { tx, calls } = createFakeTx([qaProjectionRow()]);
+    const records = await repository.listOnlineRecords(tx, IDS.workspaceId, {
+      handoutVersionId: IDS.handoutVersionId,
+      limit: 20,
+      offset: 40,
+    });
+
+    expect(records).toEqual([
+      {
+        qaRecordId: IDS.id,
+        createdAt: "2027-01-02T00:00:00.000Z",
+        handoutVersionId: IDS.handoutVersionId,
+        question: "合成问题",
+        outcome: "answered",
+        answer: "合成回答",
+        citations: [citation],
+        regeneratedCount: 0,
+      },
+    ]);
+    const sql = calls[0]?.text ?? "";
+    expect(sql).toContain("from public.qa_record");
+    expect(sql).toContain("where workspace_id = $1");
+    expect(sql).toContain("handout_version_id = $2");
+    expect(sql).toContain("source = 'online'");
+    expect(sql).toContain("batch_id is null");
+    expect(sql).toContain("order by created_at desc, id desc");
+    expect(sql).toContain("limit $3 offset $4");
+    expect(sql).not.toContain("retrieval_result");
+    expect(sql).not.toContain("config_snapshot_id");
+    expect(sql).not.toContain("user_id");
+    expect(calls[0]?.values).toEqual([IDS.workspaceId, IDS.handoutVersionId, 20, 40]);
+  });
+
+  it("parses stringified citations and rejects malformed projection rows", async () => {
+    const query = { handoutVersionId: IDS.handoutVersionId, limit: 20, offset: 0 };
+    const list = (tx: RlsTransaction) => repository.listOnlineRecords(tx, IDS.workspaceId, query);
+
+    const { tx } = createFakeTx([
+      {
+        ...qaProjectionRow(),
+        citations: JSON.stringify([citation]),
+        created_at: new Date("2027-01-02T00:00:00.000Z"),
+      },
+    ]);
+    expect((await list(tx))[0]?.citations[0]?.citationId).toBe("chunk-001");
+
+    const { tx: inconsistentTx } = createFakeTx([
+      { ...qaProjectionRow(), outcome: "answered", answer: null },
+    ]);
+    await expect(list(inconsistentTx)).rejects.toThrow("outcome=answered 时 answer 必须非空");
+
+    const { tx: badTypeTx } = createFakeTx([{ ...qaProjectionRow(), regenerated_count: "0" }]);
+    await expect(list(badTypeTx)).rejects.toThrow("Unexpected database column type");
+
+    const { tx: emptyTx } = createFakeTx([]);
+    expect(await list(emptyTx)).toEqual([]);
   });
 });
 
