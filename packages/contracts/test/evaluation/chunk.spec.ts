@@ -164,6 +164,8 @@ describe("evaluationBatchChunkSchema（回归确认）", () => {
             },
             startNodeId: uuid(70),
             endNodeId: uuid(70),
+            startParagraphId: uuid(70),
+            endParagraphId: uuid(70),
             chapterBoundaryKind: "node",
             chapterBoundaryNodeId: uuid(70),
             chapterId: uuid(71),

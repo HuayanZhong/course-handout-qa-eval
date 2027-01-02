@@ -49,6 +49,13 @@ export const evaluationTraceSummarySchema = z
           message: "failed evaluation trace must not carry errorTypes",
         });
       }
+      if (summary.refusalCorrect) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["refusalCorrect"],
+          message: "failed evaluation trace must have refusalCorrect=false",
+        });
+      }
       return;
     }
     const pairOrAssertionCount = summary.components.pairCount + summary.components.assertionCount;

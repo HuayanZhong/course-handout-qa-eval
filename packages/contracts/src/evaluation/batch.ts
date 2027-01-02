@@ -282,6 +282,61 @@ export function addEvaluationBatchInvariantIssues(
   }
 }
 
+function jsonValuesEqual(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => jsonValuesEqual(item, right[index]))
+    );
+  }
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftRecord);
+  return (
+    leftKeys.length === Object.keys(rightRecord).length &&
+    leftKeys.every(
+      (key) =>
+        Object.hasOwn(rightRecord, key) && jsonValuesEqual(leftRecord[key], rightRecord[key]),
+    )
+  );
+}
+
+/** 批次绑定列与 `versions` 一致（datasetVersionId / configContentHash / split）。 */
+export function addEvaluationVersionsBindingIssues(
+  versions: EvaluationVersions,
+  binding: { datasetVersionId: string; configSnapshotHash: string; splitSummary: unknown },
+  ctx: z.RefinementCtx,
+  basePath: readonly (string | number)[] = ["versions"],
+): void {
+  if (versions.datasetVersionId !== binding.datasetVersionId) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "datasetVersionId"],
+      message: "versions.datasetVersionId must equal datasetVersionId",
+    });
+  }
+  if (versions.configContentHash !== binding.configSnapshotHash) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "configContentHash"],
+      message: "versions.configContentHash must equal configSnapshotHash",
+    });
+  }
+  if (!jsonValuesEqual(versions.split, binding.splitSummary)) {
+    ctx.addIssue({
+      code: "custom",
+      path: [...basePath, "split"],
+      message: "versions.split must equal splitSummary",
+    });
+  }
+}
+
 /** `evaluation_batch` 行 / DTO 契约（camelCase 映射 DB snake_case）。 */
 export const evaluationBatchSchema = z
   .object({
@@ -312,6 +367,7 @@ export const evaluationBatchSchema = z
   .strict()
   .superRefine((batch, ctx) => {
     addEvaluationBatchInvariantIssues(batch, ctx);
+    addEvaluationVersionsBindingIssues(batch.versions, batch, ctx);
   });
 export type EvaluationBatch = z.infer<typeof evaluationBatchSchema>;
 
@@ -411,8 +467,11 @@ export const evaluationBatchItemSchema = z
       }
     }
     if (item.status === "succeeded") {
-      if (item.requestId === null || item.completedAt === null) {
-        addIssue(["requestId"], "succeeded item must have requestId and completedAt");
+      if (item.requestId === null || item.startedAt === null || item.completedAt === null) {
+        addIssue(["requestId"], "succeeded item must have requestId, startedAt and completedAt");
+      }
+      if (item.attemptCount < 1) {
+        addIssue(["attemptCount"], "succeeded item must have attemptCount >= 1");
       }
       if (
         item.qaRecordId === null ||
@@ -431,6 +490,16 @@ export const evaluationBatchItemSchema = z
       }
       if (item.attemptCount < 1) {
         addIssue(["attemptCount"], "failed item must have attemptCount >= 1");
+      }
+      if (
+        item.qaRecordId !== null ||
+        item.validationRecordId !== null ||
+        item.evaluationResultId !== null
+      ) {
+        addIssue(
+          ["evaluationResultId"],
+          "failed item must not reference qaRecordId / validationRecordId / evaluationResultId",
+        );
       }
     }
   });

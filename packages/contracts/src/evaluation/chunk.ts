@@ -147,6 +147,27 @@ export const evaluationBatchChunkSchema = z
       if (!chunkIdSchema.safeParse(chunk.chunkId).success) {
         addIssue(["chunkId"], "structure_aware chunkId must use chk_ domain");
       }
+      if (
+        chunk.chunkMeta.structureVersion === null ||
+        chunk.chunkMeta.structureContentHash === null ||
+        chunk.chunkMeta.startNodeId === null ||
+        chunk.chunkMeta.startNodeId === undefined ||
+        chunk.chunkMeta.endNodeId === null ||
+        chunk.chunkMeta.endNodeId === undefined ||
+        chunk.chunkMeta.startParagraphId === null ||
+        chunk.chunkMeta.startParagraphId === undefined ||
+        chunk.chunkMeta.endParagraphId === null ||
+        chunk.chunkMeta.endParagraphId === undefined ||
+        chunk.chunkMeta.chapterBoundaryKind === null ||
+        chunk.chunkMeta.chapterBoundaryKind === undefined ||
+        chunk.chunkMeta.chapterBoundaryNodeId === null ||
+        chunk.chunkMeta.chapterBoundaryNodeId === undefined
+      ) {
+        addIssue(
+          ["chunkMeta"],
+          "structure_aware chunkMeta requires structureVersion / structureContentHash / node path fields",
+        );
+      }
     } else {
       if (chunk.algorithmVersion !== FIXED_LENGTH_SPLIT_VERSION) {
         addIssue(
@@ -156,6 +177,22 @@ export const evaluationBatchChunkSchema = z
       }
       if (!fixedLengthChunkIdSchema.safeParse(chunk.chunkId).success) {
         addIssue(["chunkId"], "fixed_length chunkId must use fchk_ domain");
+      }
+      const structureMetaValues = [
+        chunk.chunkMeta.structureVersion,
+        chunk.chunkMeta.structureContentHash,
+        chunk.chunkMeta.startNodeId,
+        chunk.chunkMeta.endNodeId,
+        chunk.chunkMeta.startParagraphId,
+        chunk.chunkMeta.endParagraphId,
+        chunk.chunkMeta.chapterBoundaryKind,
+        chunk.chunkMeta.chapterBoundaryNodeId,
+        chunk.chunkMeta.chapterId,
+        chunk.chunkMeta.sectionId,
+        chunk.chunkMeta.subsectionId,
+      ];
+      if (structureMetaValues.some((value) => value !== null && value !== undefined)) {
+        addIssue(["chunkMeta"], "fixed_length chunkMeta must not carry structure path fields");
       }
     }
 

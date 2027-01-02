@@ -148,6 +148,59 @@ export const evaluationMetricsSchema = z
         });
       }
     }
+    const trio = [
+      metrics.support_rate,
+      metrics.unsupported_citation_rate,
+      metrics.partially_supported_rate,
+    ];
+    const nullCount = trio.filter((metric) => metric.value === null).length;
+    if (nullCount !== 0 && nullCount !== 3) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["partially_supported_rate", "value"],
+        message:
+          "support_rate / unsupported_citation_rate / partially_supported_rate must be null together",
+      });
+    } else if (nullCount === 0) {
+      const sum = trio.reduce((total, metric) => total + (metric.value ?? 0), 0);
+      if (Math.abs(sum - 1) > RATE_TOLERANCE) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["partially_supported_rate", "value"],
+          message:
+            "support_rate + unsupported_citation_rate + partially_supported_rate must equal 1",
+        });
+      }
+    }
+    const precision = metrics.citation_precision.value;
+    const recall = metrics.citation_recall.value;
+    const f1 = metrics.citation_f1.value;
+    if (precision === null || recall === null) {
+      if (f1 !== null) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["citation_f1", "value"],
+          message: "citation_f1 must be null when citation_precision or citation_recall is null",
+        });
+      }
+    } else if (precision + recall === 0) {
+      if (f1 !== 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["citation_f1", "value"],
+          message: "citation_f1 must be 0 when precision + recall = 0",
+        });
+      }
+    } else {
+      const expectedF1 = (2 * precision * recall) / (precision + recall);
+      if (f1 === null || Math.abs(f1 - expectedF1) > RATE_TOLERANCE) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["citation_f1", "value"],
+          message: "citation_f1 must equal 2PR/(P+R)",
+        });
+      }
+    }
   });
 export type EvaluationMetrics = z.infer<typeof evaluationMetricsSchema>;
 

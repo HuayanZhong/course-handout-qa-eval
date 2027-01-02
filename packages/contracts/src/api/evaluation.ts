@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   addEvaluationBatchInvariantIssues,
   addEvaluationItemFailureIssues,
+  addEvaluationVersionsBindingIssues,
   evaluationHandoutBindingsSchema,
   evaluationVersionsSchema,
 } from "../evaluation/batch.ts";
@@ -226,6 +227,7 @@ export const evaluationBatchDetailSchema = z
       ctx.addIssue({ code: "custom", path, message });
     };
     addEvaluationBatchInvariantIssues(detail, ctx);
+    addEvaluationVersionsBindingIssues(detail.versions, detail, ctx);
     if (detail.estimatedRemaining !== detail.totalItems - detail.processedItems) {
       addIssue(["estimatedRemaining"], "estimatedRemaining must equal totalItems - processedItems");
     }
@@ -320,6 +322,16 @@ export const evaluationBatchSucceededResultItemSchema = z
         message: "result must match itemId / itemOrder / evalItemId / outcome",
       });
     }
+    if (
+      (item.questionType === "not_covered_by_handout") !==
+      item.result.metricComponents.notCoveredQuestion
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["result", "metricComponents", "notCoveredQuestion"],
+        message: "notCoveredQuestion must equal (questionType === not_covered_by_handout)",
+      });
+    }
   });
 export type EvaluationBatchSucceededResultItem = z.infer<
   typeof evaluationBatchSucceededResultItemSchema
@@ -410,8 +422,20 @@ export const evaluationBatchProgressPayloadSchema = z
     ) {
       addIssue(["succeededItems"], "completed payload requires succeededItems = totalItems");
     }
-    if (payload.state === "failed" && payload.succeededItems !== 0) {
-      addIssue(["succeededItems"], "failed payload requires succeededItems = 0");
+    if (payload.state === "failed") {
+      if (payload.succeededItems !== 0) {
+        addIssue(["succeededItems"], "failed payload requires succeededItems = 0");
+      }
+      if (
+        payload.processedItems !== 0 &&
+        (payload.failedItems !== payload.totalItems ||
+          payload.processedItems !== payload.totalItems)
+      ) {
+        addIssue(
+          ["processedItems"],
+          "failed payload requires processedItems = 0 or all items failed",
+        );
+      }
     }
     if (
       payload.state === "partially_failed" &&

@@ -283,6 +283,12 @@ export const evaluationCitationPairResultSchema = z
         }
       }
     } else {
+      if (summary.adjudicated || summary.adjudicationLevel !== null) {
+        addIssue(
+          ["annotationSummary", "adjudicated"],
+          "adjudication requires at least 2 annotators",
+        );
+      }
       if (pair.unresolvedArbitration) {
         addIssue(
           ["unresolvedArbitration"],
@@ -636,6 +642,26 @@ export const evaluationBatchValidationRecordSchema = z
       ["citationPairResults"],
       ctx,
     );
+
+    // 最终尝试保留的引用必须与 citationPairResults 一一对应（同序 citationId）
+    const finalKeptChecks = record.citationChecks.filter(
+      (check) => check.attempt === record.generationCallCount && check.kept,
+    );
+    if (record.citationPairResults.length !== finalKeptChecks.length) {
+      addIssue(
+        ["citationPairResults"],
+        "citationPairResults must match the kept citationChecks of the final attempt",
+      );
+    } else {
+      finalKeptChecks.forEach((check, index) => {
+        if (record.citationPairResults[index]?.citationId !== check.citationId) {
+          addIssue(
+            ["citationPairResults", index, "citationId"],
+            "citationPairResults must match the kept citationChecks of the final attempt",
+          );
+        }
+      });
+    }
 
     record.faithfulnessResults.forEach((assertion, index) => {
       if (assertion.assertionIndex !== index) {
