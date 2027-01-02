@@ -85,7 +85,10 @@ describe("appErrorSchema（统一 AppError 信封中的切分错误）", () => {
 
   it("accepts correction reason codes in detail.reasonCode (string detail field)", () => {
     for (const reasonCode of CORRECTION_REJECT_REASONS) {
-      expectValid(appErrorSchema, validError({ code: "CORRECTION_REJECTED", detail: { reasonCode } }));
+      expectValid(
+        appErrorSchema,
+        validError({ code: "CORRECTION_REJECTED", detail: { reasonCode } }),
+      );
     }
   });
 
