@@ -672,7 +672,7 @@ select set_config('app.index_workspace_id', '', true);
 
 -- ST-15：重切替换 partial unique（旧行 is_active=false，新行复用同 chunk_id 允许；活跃集唯一）
 reset role;
-do $
+do $$
 begin
   -- owner: 旧 chunk 置 is_active=false（模拟重切替换）
   update public.chunk
@@ -722,10 +722,10 @@ begin
   exception when unique_violation then null;
   end;
 end
-$;
+$$;
 
 -- ST-16：版面坐标类键被 CHECK 拒绝（structure_node.payload / normalized_paragraph.page_segments）
-do $
+do $$
 begin
   begin
     insert into public.structure_node (
@@ -755,7 +755,7 @@ begin
   exception when check_violation then null;
   end;
 end
-$;
+$$;
 
 -- ST-17：authenticated 停用已 ready 的旧片段（重切标准操作：仅 is_active=false）必须允许；内容变更须置 pendingIndex
 select set_config(
@@ -765,7 +765,7 @@ select set_config(
 );
 set local role authenticated;
 
-do $
+do $$
 declare
   v_count integer;
 begin
@@ -791,7 +791,7 @@ begin
     raise exception 'ST-17 failed: authenticated deactivate ready chunk expected 1 row, got %', v_count;
   end if;
 end
-$;
+$$;
 
 reset role;
 
