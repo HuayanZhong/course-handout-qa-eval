@@ -204,3 +204,67 @@ describe("appErrorSchema / errorEnvelopeSchema / IpcResult", () => {
     expect(schema.safeParse({ ok: false }).success).toBe(false);
   });
 });
+
+describe("FOMA-36 module 6 domain codes and detail.issues[]", () => {
+  const NEW_CODES = [
+    "DATASET_VERSION_NOT_FOUND",
+    "DATASET_ITEM_NOT_FOUND",
+    "CONFIG_SNAPSHOT_NOT_FOUND",
+    "EXPERIMENT_NOT_FOUND",
+    "ANNOTATION_RULE_VIOLATION",
+    "DATASET_PUBLISH_REJECTED",
+    "EXPERIMENT_VARIABLE_VIOLATION",
+  ] as const;
+
+  it("adds the seven domain codes with exhaustive mappings and no EVAL_BATCH_NOT_FOUND", () => {
+    for (const code of NEW_CODES) {
+      expect(ERROR_CODES).toContain(code);
+      expect(errorCodeSchema.parse(code)).toBe(code);
+      expect(ERROR_CODE_RETRYABLE[code]).toBe(false);
+      expect(ERROR_CODE_DEFAULT_MESSAGES[code].length).toBeGreaterThan(0);
+    }
+    expect(ERROR_CODE_HTTP_STATUS.DATASET_VERSION_NOT_FOUND).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS.DATASET_ITEM_NOT_FOUND).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS.CONFIG_SNAPSHOT_NOT_FOUND).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS.EXPERIMENT_NOT_FOUND).toBe(404);
+    expect(ERROR_CODE_HTTP_STATUS.ANNOTATION_RULE_VIOLATION).toBe(409);
+    expect(ERROR_CODE_HTTP_STATUS.DATASET_PUBLISH_REJECTED).toBe(409);
+    expect(ERROR_CODE_HTTP_STATUS.EXPERIMENT_VARIABLE_VIOLATION).toBe(400);
+    // 旧 M6 批次码不引入；EVALUATION_BATCH_NOT_FOUND 由 M4 PR 加入共享枚举
+    expect(ERROR_CODES).not.toContain("EVAL_BATCH_NOT_FOUND");
+  });
+
+  it("accepts strict detail.issues[] entries and rejects values / extra fields", () => {
+    const withIssues = {
+      code: "IMPORT_REJECTED",
+      message: "导入文件被拒绝",
+      retryable: false,
+      requestId: REQUEST_ID,
+      detail: {
+        issues: [
+          { row: 2, itemId: "q-001", ordinal: 1, path: "goldEvidence", reasonCode: "INVALID" },
+          { row: 3, reasonCode: "MISSING_FIELD" },
+        ],
+      },
+    };
+    expect(appErrorSchema.parse(withIssues)).toEqual(withIssues);
+    expect(
+      appErrorSchema.safeParse({
+        ...withIssues,
+        detail: { issues: [{ row: 2, reasonCode: "X", value: "echoed" }] },
+      }).success,
+    ).toBe(false);
+    expect(
+      appErrorSchema.safeParse({
+        ...withIssues,
+        detail: { issues: [{ row: 0, reasonCode: "X" }] },
+      }).success,
+    ).toBe(false);
+    expect(
+      appErrorSchema.safeParse({
+        ...withIssues,
+        detail: { issues: [{ itemId: "q-001" }] },
+      }).success,
+    ).toBe(false);
+  });
+});
