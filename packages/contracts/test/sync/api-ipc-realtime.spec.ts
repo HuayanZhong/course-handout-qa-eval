@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   REALTIME_TOPIC_REGEX,
+  authSessionSchema,
   SYNC_API_ROUTES,
   batchProgressEventSchema,
   buildRealtimeTopic,
@@ -24,6 +25,36 @@ import * as ipcContracts from "../../src/ipc/index";
 
 const WORKSPACE_ID = "aaaaaaaa-0000-4000-8000-000000000001";
 const HANDOUT_VERSION_ID = "33333333-3333-4333-8333-333333333333";
+
+describe("auth session strictness (FOMA-33 shape + FOMA-37 strict / no credentials)", () => {
+  it("rejects token / credential fields and accepts optional expiresAt only when authenticated", () => {
+    const authenticated = {
+      status: "authenticated",
+      user: { id: "11111111-1111-4111-8111-111111111111", displayName: "教师甲" },
+      workspace: { id: "aaaaaaaa-0000-4000-8000-000000000001", name: "合成工作区" },
+      expiresAt: "2027-01-02T01:00:00.000Z",
+    };
+    expect(authSessionSchema.parse(authenticated)).toEqual(authenticated);
+    expect(authSessionSchema.parse({ status: "anonymous", user: null, workspace: null })).toEqual({
+      status: "anonymous",
+      user: null,
+      workspace: null,
+    });
+    for (const field of ["token", "accessToken", "refreshToken", "cookie"]) {
+      expect(authSessionSchema.safeParse({ ...authenticated, [field]: "secret" }).success).toBe(
+        false,
+      );
+    }
+    expect(
+      authSessionSchema.safeParse({
+        status: "anonymous",
+        user: null,
+        workspace: null,
+        expiresAt: "2027-01-02T01:00:00.000Z",
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe("realtime contracts (counts/status only)", () => {
   it("builds and validates strict workspace topics", () => {
