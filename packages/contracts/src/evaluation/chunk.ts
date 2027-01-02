@@ -2,9 +2,11 @@ import { z } from "zod";
 
 import {
   FIXED_LENGTH_SPLIT_VERSION,
+  fixedLengthRuleVersionsSchema,
   STRUCTURE_AWARE_SPLIT_VERSION,
   splitModeSchema,
 } from "../config/split.ts";
+import { chunkingRuleVersionsSchema } from "../chunk/chunking-result.ts";
 import {
   chunkBoundaryKindSchema,
   chunkIdSchema,
@@ -13,6 +15,7 @@ import {
   pageSpanSchema,
   pageUnavailableReasonSchema,
   refineChunkPageSpans,
+  structurePathEntrySchema,
 } from "../chunk/chunk.ts";
 import { fixedLengthChunkIdSchema } from "../chunk/fixed-length.ts";
 import {
@@ -43,11 +46,8 @@ export const evaluationBatchChunkMetaSchema = z
     normalizedBodyDigest: sha256HexSchema,
     structureVersion: z.number().int().min(1).nullable(),
     structureContentHash: sha256HexSchema.nullable(),
-    ruleVersions: z
-      .record(z.string(), z.string().trim().min(1))
-      .refine((value) => Object.keys(value).length > 0, {
-        message: "ruleVersions must contain at least one rule version",
-      }),
+    // 规则版本按 splitMode 收窄（与 config/split.ts 同源；具体分支一致性在 chunk 级 superRefine 校验）
+    ruleVersions: z.union([chunkingRuleVersionsSchema, fixedLengthRuleVersionsSchema]),
     pageStatus: chunkPageStatusSchema,
     pageStart: z.number().int().min(1).nullable(),
     pageEnd: z.number().int().min(1).nullable(),
@@ -62,6 +62,9 @@ export const evaluationBatchChunkMetaSchema = z
     chapterId: optionalNullableId,
     sectionId: optionalNullableId,
     subsectionId: optionalNullableId,
+    // 结构路径（与模块 2 Chunk.startPath/endPath 同形；findBatchChunks 由 startPath 生成 headingPath）
+    startPath: z.array(structurePathEntrySchema).nullable().optional(),
+    endPath: z.array(structurePathEntrySchema).nullable().optional(),
     prevChunkId: optionalNullableId,
     nextChunkId: optionalNullableId,
   })
@@ -147,6 +150,36 @@ export const evaluationBatchChunkSchema = z
       if (!chunkIdSchema.safeParse(chunk.chunkId).success) {
         addIssue(["chunkId"], "structure_aware chunkId must use chk_ domain");
       }
+      if (!chunkingRuleVersionsSchema.safeParse(chunk.chunkMeta.ruleVersions).success) {
+        addIssue(
+          ["chunkMeta", "ruleVersions"],
+          "structure_aware ruleVersions must match chunkingRuleVersionsSchema",
+        );
+      }
+      if (
+        chunk.chunkMeta.startPath === null ||
+        chunk.chunkMeta.startPath === undefined ||
+        chunk.chunkMeta.startPath.length === 0 ||
+        chunk.chunkMeta.endPath === null ||
+        chunk.chunkMeta.endPath === undefined ||
+        chunk.chunkMeta.endPath.length === 0
+      ) {
+        addIssue(
+          ["chunkMeta", "startPath"],
+          "structure_aware chunkMeta requires non-empty startPath and endPath",
+        );
+      } else if (
+        chunk.chunkMeta.chapterBoundaryKind === "node" &&
+        chunk.chunkMeta.chapterBoundaryNodeId !== null &&
+        chunk.chunkMeta.chapterBoundaryNodeId !== undefined &&
+        (chunk.chunkMeta.startPath[0]?.nodeId !== chunk.chunkMeta.chapterBoundaryNodeId ||
+          chunk.chunkMeta.endPath[0]?.nodeId !== chunk.chunkMeta.chapterBoundaryNodeId)
+      ) {
+        addIssue(
+          ["chunkMeta", "startPath"],
+          "node-boundary chunk startPath[0]/endPath[0] nodeId must equal chapterBoundaryNodeId",
+        );
+      }
       if (
         chunk.chunkMeta.structureVersion === null ||
         chunk.chunkMeta.structureContentHash === null ||
@@ -178,6 +211,12 @@ export const evaluationBatchChunkSchema = z
       if (!fixedLengthChunkIdSchema.safeParse(chunk.chunkId).success) {
         addIssue(["chunkId"], "fixed_length chunkId must use fchk_ domain");
       }
+      if (!fixedLengthRuleVersionsSchema.safeParse(chunk.chunkMeta.ruleVersions).success) {
+        addIssue(
+          ["chunkMeta", "ruleVersions"],
+          "fixed_length ruleVersions must match fixedLengthRuleVersionsSchema",
+        );
+      }
       const structureMetaValues = [
         chunk.chunkMeta.structureVersion,
         chunk.chunkMeta.structureContentHash,
@@ -190,6 +229,8 @@ export const evaluationBatchChunkSchema = z
         chunk.chunkMeta.chapterId,
         chunk.chunkMeta.sectionId,
         chunk.chunkMeta.subsectionId,
+        chunk.chunkMeta.startPath,
+        chunk.chunkMeta.endPath,
       ];
       if (structureMetaValues.some((value) => value !== null && value !== undefined)) {
         addIssue(["chunkMeta"], "fixed_length chunkMeta must not carry structure path fields");

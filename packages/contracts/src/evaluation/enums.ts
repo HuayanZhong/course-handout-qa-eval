@@ -54,6 +54,18 @@ export const EVALUATION_ITEM_ERROR_CODES = [
 export const evaluationItemErrorCodeSchema = z.enum(EVALUATION_ITEM_ERROR_CODES);
 export type EvaluationItemErrorCode = z.infer<typeof evaluationItemErrorCodeSchema>;
 
+/** 批次级 `error_code` 允许子集（prep 失败 / 批次级错误；与 PR-D DB CHECK / PR-E 单测同源）。 */
+export const EVALUATION_BATCH_ERROR_CODES = [
+  "MODEL_UNAVAILABLE",
+  "MODEL_TIMEOUT",
+  "RATE_LIMITED",
+  "INDEX_NOT_READY",
+  "VALIDATION_ERROR",
+  "INTERNAL_ERROR",
+] as const;
+export const evaluationBatchErrorCodeSchema = z.enum(EVALUATION_BATCH_ERROR_CODES);
+export type EvaluationBatchErrorCode = z.infer<typeof evaluationBatchErrorCodeSchema>;
+
 /** `failure_reason → error_code` 固定映射（REQ-M4-001 F-21）。 */
 export const EVALUATION_FAILURE_CODE_MAP = {
   model_output_invalid: "INVALID_RESPONSE",

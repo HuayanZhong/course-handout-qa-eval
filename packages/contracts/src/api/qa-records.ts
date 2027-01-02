@@ -65,7 +65,12 @@ const qaRecordRowFields = {
   question: nonBlankStringSchema,
   source: qaRecordSourceSchema,
   batchId: z.string().uuid().nullable(),
-  /** 评测题项 id（仅 source="replay" 且 batchId 非空时允许；在线记录恒为 null / 省略）。 */
+  /**
+   * 评测题项 id = **`evaluation_batch_item.id`（批次题项行主键 uuid）**——不是业务 `item_id` text，
+   * 也不是模块 6 `eval_item.id`。仅 source="replay" 且 batchId 非空时允许（单向 CHECK 同口径）；
+   * PR-E worker 用 claim 到的 `evaluation_batch_item.id` 写入，`findReplayByBatchItem` 按
+   * `(batch_id, evaluation_item_id)` 查；在线记录恒为 null / 省略。部分唯一索引归 PR-D 迁移。
+   */
   evaluationItemId: z.string().uuid().nullable().optional(),
   retrievalResult: z.array(qaRetrievalResultItemSchema),
   outcome: outcomeSchema,

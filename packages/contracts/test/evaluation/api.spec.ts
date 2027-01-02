@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  evalBatchSummarySchema,
   evaluationBatchCreateRequestSchema,
   evaluationBatchCreateResponseSchema,
   evaluationBatchDetailSchema,
@@ -230,7 +231,7 @@ describe("GET /evaluation/batches 列表 / 详情契约", () => {
           state: "failed",
           failedStage: "batch_prep",
           failureReason: "body_digest_mismatch",
-          errorCode: "CONFLICT",
+          errorCode: "INTERNAL_ERROR",
           totalItems: 2,
           processedItems: 0,
           succeededItems: 0,
@@ -362,5 +363,38 @@ describe("Realtime 进度事件 payload（strict 7 字段）", () => {
         }),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe("evalBatchSummarySchema（保留 main #56 的 label / experimentId 可选字段，B2 回归）", () => {
+  const batch = {
+    batchId: "batch-1",
+    evalDatasetVersionId: "ds-v1",
+    configSnapshotId: "cfg-1",
+    status: "running",
+    processed: 10,
+    total: 150,
+    createdAt: TS,
+    finishedAt: null,
+    error: null,
+  };
+
+  it("accepts optional label / experimentId and rejects invalid experimentId", () => {
+    const parsed = evalBatchSummarySchema.parse({
+      ...batch,
+      label: "基线批次",
+      experimentId: uuid(3),
+    });
+    expect(parsed.label).toBe("基线批次");
+    expect(parsed.experimentId).toBe(uuid(3));
+    expect(
+      evalBatchSummarySchema.safeParse({ ...batch, label: null, experimentId: null }).success,
+    ).toBe(true);
+    expect(evalBatchSummarySchema.safeParse({ ...batch, experimentId: "not-a-uuid" }).success).toBe(
+      false,
+    );
+    expect(
+      evalBatchSummarySchema.safeParse({ ...batch, label: "基线", experimentId: uuid(3) }).success,
+    ).toBe(true);
   });
 });

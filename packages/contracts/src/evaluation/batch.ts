@@ -8,9 +8,9 @@ import {
 } from "../config/snapshot.ts";
 import { splitConfigSchema } from "../config/split.ts";
 import { evaluationItemIdSchema } from "../dataset/annotation.ts";
-import { errorCodeSchema } from "../errors/codes.ts";
 import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
 import {
+  evaluationBatchErrorCodeSchema,
   evaluationBatchFailedStageSchema,
   evaluationBatchFailureReasonSchema,
   evaluationBatchStateSchema,
@@ -352,7 +352,7 @@ export const evaluationBatchSchema = z
     processedItems: z.number().int().min(0),
     succeededItems: z.number().int().min(0),
     failedItems: z.number().int().min(0),
-    errorCode: errorCodeSchema.nullable(),
+    errorCode: evaluationBatchErrorCodeSchema.nullable(),
     failureReason: evaluationBatchFailureReasonSchema.nullable(),
     failedStage: evaluationBatchFailedStageSchema.nullable(),
     splitSummary: splitConfigSchema,

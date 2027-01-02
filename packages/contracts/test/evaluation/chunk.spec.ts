@@ -143,18 +143,107 @@ describe("fixedLengthChunkIdSchema / fixedLengthChunkSchema", () => {
   });
 });
 
+const STRUCTURE_CHUNK_ID_LOCAL = STRUCTURE_CHUNK_ID;
+const structureAwareMeta = (overrides: Record<string, unknown> = {}) =>
+  validChunkMeta({
+    structureVersion: 2,
+    structureContentHash: HASH_E,
+    ruleVersions: {
+      sentenceBoundary: "sentence-v1",
+      visibleChar: "visible-v1",
+      grapheme: "grapheme-v1",
+      oversizeSplit: "oversize-v1",
+      chunkId: "chunkid-v1",
+    },
+    startNodeId: uuid(70),
+    endNodeId: uuid(70),
+    startParagraphId: uuid(70),
+    endParagraphId: uuid(70),
+    chapterBoundaryKind: "node",
+    chapterBoundaryNodeId: uuid(70),
+    chapterId: uuid(71),
+    sectionId: uuid(72),
+    subsectionId: uuid(73),
+    pageStatus: "available",
+    pageStart: 1,
+    pageEnd: 1,
+    pageSpans: [{ page: 1, charStart: 0, charEnd: 6 }],
+    pageUnavailableReason: null,
+    startPath: [
+      { nodeId: uuid(70), nodeType: "chapter", title: "第一章" },
+      { nodeId: uuid(70), nodeType: "paragraph", title: null },
+    ],
+    endPath: [
+      { nodeId: uuid(70), nodeType: "chapter", title: "第一章" },
+      { nodeId: uuid(70), nodeType: "paragraph", title: null },
+    ],
+    ...overrides,
+  });
+
+const structureAwareChunk = (metaOverrides: Record<string, unknown> = {}) =>
+  validChunk({
+    chunkId: STRUCTURE_CHUNK_ID_LOCAL,
+    splitMode: "structure_aware",
+    algorithmVersion: "split-v1",
+    chunkMeta: structureAwareMeta(metaOverrides),
+  });
+
 describe("evaluationBatchChunkSchema（回归确认）", () => {
   it("accepts fixed_length chunk with fchk_/baseline-fixed-v1 and structure_aware with chk_/split-v1", () => {
     expect(evaluationBatchChunkSchema.parse(validChunk()).splitMode).toBe("fixed_length");
+    expect(evaluationBatchChunkSchema.safeParse(structureAwareChunk()).success).toBe(true);
+  });
+
+  it("requires structure path on structure_aware and forbids it on fixed_length (blocking 2)", () => {
+    const withoutPaths = { ...(structureAwareMeta() as Record<string, unknown>) };
+    delete withoutPaths.startPath;
+    delete withoutPaths.endPath;
     expect(
       evaluationBatchChunkSchema.safeParse(
         validChunk({
-          chunkId: STRUCTURE_CHUNK_ID,
+          chunkId: STRUCTURE_CHUNK_ID_LOCAL,
           splitMode: "structure_aware",
           algorithmVersion: "split-v1",
+          chunkMeta: withoutPaths,
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchChunkSchema.safeParse(structureAwareChunk({ startPath: [] })).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchChunkSchema.safeParse(
+        structureAwareChunk({
+          startPath: [
+            { nodeId: uuid(74), nodeType: "chapter", title: "第一章" },
+            { nodeId: uuid(70), nodeType: "paragraph", title: null },
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchChunkSchema.safeParse(
+        validChunk({
           chunkMeta: validChunkMeta({
-            structureVersion: 2,
-            structureContentHash: HASH_E,
+            startPath: [{ nodeId: uuid(70), nodeType: "paragraph", title: null }],
+          }),
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("narrows ruleVersions by splitMode and rejects arbitrary keys (blocking 2)", () => {
+    expect(
+      evaluationBatchChunkSchema.safeParse(
+        structureAwareChunk({
+          ruleVersions: { visibleChar: "visible-v1", grapheme: "grapheme-v1" },
+        }),
+      ).success,
+    ).toBe(false);
+    expect(
+      evaluationBatchChunkSchema.safeParse(
+        validChunk({
+          chunkMeta: validChunkMeta({
             ruleVersions: {
               sentenceBoundary: "sentence-v1",
               visibleChar: "visible-v1",
@@ -162,24 +251,15 @@ describe("evaluationBatchChunkSchema（回归确认）", () => {
               oversizeSplit: "oversize-v1",
               chunkId: "chunkid-v1",
             },
-            startNodeId: uuid(70),
-            endNodeId: uuid(70),
-            startParagraphId: uuid(70),
-            endParagraphId: uuid(70),
-            chapterBoundaryKind: "node",
-            chapterBoundaryNodeId: uuid(70),
-            chapterId: uuid(71),
-            sectionId: uuid(72),
-            subsectionId: uuid(73),
-            pageStatus: "available",
-            pageStart: 1,
-            pageEnd: 1,
-            pageSpans: [{ page: 1, charStart: 0, charEnd: 6 }],
-            pageUnavailableReason: null,
           }),
         }),
       ).success,
-    ).toBe(true);
+    ).toBe(false);
+    expect(
+      evaluationBatchChunkMetaSchema.safeParse(
+        validChunkMeta({ ruleVersions: { arbitrary: "rule-v1" } }),
+      ).success,
+    ).toBe(false);
   });
 
   it("rejects mode / algorithmVersion / chunkId domain mismatches", () => {

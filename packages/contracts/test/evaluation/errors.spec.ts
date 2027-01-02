@@ -8,6 +8,7 @@ import {
   ERROR_CODES,
   errorCodeSchema,
   errorIssueSchema,
+  evaluationBatchErrorCodeSchema,
   EVALUATION_ERROR_CODES,
   EVALUATION_ERROR_CODE_DEFAULT_MESSAGES,
   EVALUATION_ERROR_CODE_HTTP_STATUS,
@@ -36,6 +37,29 @@ describe("评测领域错误码（3 个 404 领域码 + 映射）", () => {
       expect(ERROR_CODE_DEFAULT_MESSAGES[code].length).toBeGreaterThan(0);
     }
     expect(ERROR_CODE_HTTP_STATUS.FORBIDDEN).toBe(403);
+  });
+});
+
+describe("evaluationBatchErrorCodeSchema（批次 error_code 允许子集）", () => {
+  it("accepts only the documented subset and rejects other error codes", () => {
+    for (const code of [
+      "MODEL_UNAVAILABLE",
+      "MODEL_TIMEOUT",
+      "RATE_LIMITED",
+      "INDEX_NOT_READY",
+      "VALIDATION_ERROR",
+      "INTERNAL_ERROR",
+    ]) {
+      expect(evaluationBatchErrorCodeSchema.safeParse(code).success).toBe(true);
+    }
+    for (const code of [
+      "CONFLICT",
+      "FORBIDDEN",
+      "EVALUATION_BATCH_NOT_FOUND",
+      "INVALID_RESPONSE",
+    ]) {
+      expect(evaluationBatchErrorCodeSchema.safeParse(code).success).toBe(false);
+    }
   });
 });
 

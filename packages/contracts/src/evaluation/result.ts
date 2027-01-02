@@ -484,7 +484,11 @@ export function addOutcomePairAssertionIssues(
   }
 }
 
-/** `evaluation_item_result` 行契约（每个 `succeeded` 题项恰 1 份；与 `qa_record` / 校验记录 1—1）。 */
+/**
+ * `evaluation_item_result` 行契约（每个 `succeeded` 题项恰 1 份；与 `qa_record` / 校验记录 1—1）。
+ * 说明：本 schema 为结果视图（不含 `workspaceId`）；`evaluationBatchValidationRecordSchema` 含 `workspaceId`，
+ * PR-D 行映射按各自 schema 边界处理，不混用二者。
+ */
 export const evaluationItemResultSchema = z
   .object({
     evaluationResultId: z.string().uuid(),
@@ -643,21 +647,32 @@ export const evaluationBatchValidationRecordSchema = z
       ctx,
     );
 
-    // 最终尝试保留的引用必须与 citationPairResults 一一对应（同序 citationId）
+    // 最终尝试保留的引用与 citationPairResults 1:1（顺序 = qa_record.citations 顺序）：
+    // 模块 3 mergeKeptItemsByCitationId 会把同一 citationId 的多条保留结论合并为 1 条最终 citation
+    // （claimText 以 \n 拼接、claimId 仅生成 1 个），而 kept citationChecks 仍按 validation.items 逐条保留；
+    // 因此对最终尝试 kept=true 的 checks 按首次出现顺序对 citationId 去重后，其序列必须与
+    // citationPairResults[].citationId 逐位一致且等长。多结论同片段 → 合并为 1 个引用对
+    // （claimText 为合并值，支持度 / 指纹 citationPairFingerprint / 忠实度断言均以合并后的 claimText 计算）。
     const finalKeptChecks = record.citationChecks.filter(
       (check) => check.attempt === record.generationCallCount && check.kept,
     );
-    if (record.citationPairResults.length !== finalKeptChecks.length) {
+    const dedupedFinalKeptCitationIds: string[] = [];
+    for (const check of finalKeptChecks) {
+      if (check.citationId !== null && !dedupedFinalKeptCitationIds.includes(check.citationId)) {
+        dedupedFinalKeptCitationIds.push(check.citationId);
+      }
+    }
+    if (record.citationPairResults.length !== dedupedFinalKeptCitationIds.length) {
       addIssue(
         ["citationPairResults"],
-        "citationPairResults must match the kept citationChecks of the final attempt",
+        "citationPairResults must match the deduplicated kept citationChecks of the final attempt (by citationId, first occurrence order)",
       );
     } else {
-      finalKeptChecks.forEach((check, index) => {
-        if (record.citationPairResults[index]?.citationId !== check.citationId) {
+      dedupedFinalKeptCitationIds.forEach((citationId, index) => {
+        if (record.citationPairResults[index]?.citationId !== citationId) {
           addIssue(
             ["citationPairResults", index, "citationId"],
-            "citationPairResults must match the kept citationChecks of the final attempt",
+            "citationPairResults must match the deduplicated kept citationChecks of the final attempt (by citationId, first occurrence order)",
           );
         }
       });

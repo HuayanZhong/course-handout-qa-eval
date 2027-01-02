@@ -9,6 +9,7 @@ import {
   evaluationMetricResultSchema,
 } from "../../src/index";
 import {
+  FIXED_CHUNK_ID,
   HASH_F,
   TS,
   uuid,
@@ -258,6 +259,62 @@ describe("evaluationItemResultSchema / evaluationBatchValidationRecordSchema", (
         validValidationRecord({ citationPairFingerprint: undefined }),
       ).success,
     ).toBe(false);
+  });
+
+  it("dedupes kept citationChecks by citationId (multi-claim same chunk → 1 citation pair, blocking 1)", () => {
+    const keptCheck = (index: number, claimText: string, citationId = FIXED_CHUNK_ID) => ({
+      attempt: 1,
+      index,
+      citationId,
+      claimText,
+      citationIdInRetrieval: true,
+      quotedTextLocated: true,
+      citedPage: 1,
+      pageMatches: true,
+      failureReasons: [],
+      kept: true,
+    });
+    // ① 两条同 citationId 的 kept checks → 合并为 1 个 pair result
+    const merged = validValidationRecord({
+      citationChecks: [keptCheck(0, "结论一"), keptCheck(1, "结论二")],
+      citationPairResults: [validPairResult()],
+    });
+    expect(evaluationBatchValidationRecordSchema.safeParse(merged).success).toBe(true);
+    // ② 乱序重复 [X, Y, X] → 去重 [X, Y] 通过
+    const secondChunkId = "chk_1111111111111111";
+    const deduped = validValidationRecord({
+      citationChecks: [
+        keptCheck(0, "结论一", FIXED_CHUNK_ID),
+        keptCheck(1, "结论三", secondChunkId),
+        keptCheck(2, "结论一同片段追加", FIXED_CHUNK_ID),
+      ],
+      citationPairResults: [
+        validPairResult({ citationPairIndex: 0, citationId: FIXED_CHUNK_ID }),
+        validPairResult({
+          citationPairIndex: 1,
+          citationId: secondChunkId,
+          citationPairFingerprint: "2".repeat(64),
+        }),
+      ],
+    });
+    expect(evaluationBatchValidationRecordSchema.safeParse(deduped).success).toBe(true);
+    // 与去重序列不符（[Y, X]）仍拒绝
+    const wrongOrder = validValidationRecord({
+      citationChecks: [
+        keptCheck(0, "结论一", FIXED_CHUNK_ID),
+        keptCheck(1, "结论三", secondChunkId),
+        keptCheck(2, "结论一同片段追加", FIXED_CHUNK_ID),
+      ],
+      citationPairResults: [
+        validPairResult({ citationPairIndex: 0, citationId: secondChunkId }),
+        validPairResult({
+          citationPairIndex: 1,
+          citationId: FIXED_CHUNK_ID,
+          citationPairFingerprint: "2".repeat(64),
+        }),
+      ],
+    });
+    expect(evaluationBatchValidationRecordSchema.safeParse(wrongOrder).success).toBe(false);
   });
 
   it("enforces faithfulness grounded semantics and answered ↔ non-answered emptiness", () => {

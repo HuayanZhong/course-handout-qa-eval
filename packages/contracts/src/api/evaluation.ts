@@ -8,6 +8,7 @@ import {
   evaluationVersionsSchema,
 } from "../evaluation/batch.ts";
 import {
+  evaluationBatchErrorCodeSchema,
   evaluationBatchFailedStageSchema,
   evaluationBatchFailureReasonSchema,
   evaluationBatchStateSchema,
@@ -19,7 +20,6 @@ import { evaluationBatchSummarySchema } from "../evaluation/metrics.ts";
 import { evaluationItemResultSchema } from "../evaluation/result.ts";
 import { evaluationItemIdSchema } from "../dataset/annotation.ts";
 import { appErrorSchema } from "../errors/app.ts";
-import { errorCodeSchema } from "../errors/codes.ts";
 import { outcomeSchema } from "../errors/outcome.ts";
 import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
 import { splitConfigSchema } from "../config/split.ts";
@@ -170,7 +170,7 @@ const evaluationBatchViewFields = {
   succeededItems: countSchema,
   failedItems: countSchema,
   estimatedRemaining: countSchema,
-  errorCode: errorCodeSchema.nullable(),
+  errorCode: evaluationBatchErrorCodeSchema.nullable(),
   failureReason: evaluationBatchFailureReasonSchema.nullable(),
   failedStage: evaluationBatchFailedStageSchema.nullable(),
   createdAt: isoTimestampSchema,
