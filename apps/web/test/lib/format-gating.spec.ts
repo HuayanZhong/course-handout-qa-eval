@@ -119,6 +119,12 @@ describe("gating 门控规则（§3.6）", () => {
     expect(
       evaluateQaGate(ALLOWED_INPUT, { syncState: "synced", indexStatus: "absent" }),
     ).toMatchObject({ allowed: false, reason: "INDEX_NOT_READY" });
+    for (const syncState of ["syncing", "stale"] as const) {
+      expect(evaluateQaGate(ALLOWED_INPUT, { syncState, indexStatus: "ready" })).toMatchObject({
+        allowed: false,
+        reason: "HANDOUT_NOT_SYNCED",
+      });
+    }
     // 云端门控失败优先返回，不进入版本状态判断
     expect(
       evaluateQaGate(

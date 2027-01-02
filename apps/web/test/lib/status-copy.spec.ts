@@ -48,9 +48,11 @@ describe("status-copy 状态文案唯一映射（§3.5.4）", () => {
       syncing: { label: "同步中" },
       synced: { label: "已同步" },
       failed: { label: "同步失败" },
-      stale: { label: "同步已过期" },
+      stale: { label: "已过期" },
     });
     expect(Object.keys(SYNC_STATE_COPY)).toHaveLength(6);
+    // 旧值 / 未知输入不进映射，统一回退「未知状态」
+    expect(getSyncStateCopy("unknown").label).toBe("未知状态");
     expect(getSyncStateCopy("mystery").label).toBe("未知状态");
 
     expect(INDEX_STATUS_COPY).toMatchObject({
@@ -60,6 +62,8 @@ describe("status-copy 状态文案唯一映射（§3.5.4）", () => {
       failed: { label: "索引失败" },
     });
     expect(Object.keys(INDEX_STATUS_COPY)).toHaveLength(4);
+    expect(getIndexStatusCopy("not_indexed").label).toBe("未知状态");
+    expect(getIndexStatusCopy("unknown").label).toBe("未知状态");
     expect(getIndexStatusCopy("bogus").label).toBe("未知状态");
 
     expect(getSyncToggleCopy("on").label).toBe("同步已开启");
