@@ -11,3 +11,6 @@ export * from "./citation/decide.ts";
 export * from "./config/retrieval.ts";
 export * from "./config/qa.ts";
 export * from "./config/snapshot.ts";
+export * from "./text/code-point.ts";
+export * from "./structure/canonicalize.ts";
+export * from "./config/structure.ts";
