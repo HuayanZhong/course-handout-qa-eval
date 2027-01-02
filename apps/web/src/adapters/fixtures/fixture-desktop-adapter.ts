@@ -767,8 +767,8 @@ export function createFixtureDesktopAdapter(
         );
         resolveVersion(parsed.handoutVersionId);
         const status = FIXTURE_VERSION_SYNC_INDEX[parsed.handoutVersionId] ?? {
-          syncState: "unknown" as const,
-          indexStatus: "unknown" as const,
+          syncState: "not_synced" as const,
+          indexStatus: "absent" as const,
         };
         return unwrapIpcResult({
           ok: true,

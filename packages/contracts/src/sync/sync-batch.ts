@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { errorCodeSchema } from "../errors/codes.ts";
 import { isoTimestampSchema, validationCodePointLength } from "../structure/primitives.ts";
-import { canonicalSyncJson, syncSha256Hex, utf8ByteLength } from "./canonical-hash.ts";
+import { utf8ByteLength } from "./canonical-hash.ts";
 import { SYNC_REASON_CODES } from "./reason-codes.ts";
 import {
   SYNC_OBJECT_TYPES,
@@ -181,30 +181,121 @@ function auditRawSyncBatchRequest(value: unknown, ctx: z.RefinementCtx): void {
   }
 }
 
-/** 批次头 `handoutVersionId` 必须与讲义链路对象 payload 内的版本标识一致。 */
-function checkBatchVersionConsistency(
+type TreeObject = Extract<SyncObject, { objectType: "structure_tree" }>["payload"];
+type SequenceObject = Extract<SyncObject, { objectType: "normalized_paragraphs" }>["payload"];
+type ChunksPayload = Extract<SyncObject, { objectType: "chunks" }>["payload"];
+
+/**
+ * 批次内跨对象一致性（FOMA-37 架构师裁决 B-3，无需重算哈希的确定性校验）：
+ * - `handoutVersionId`：批次头 / `structureTree` / `normalizedParagraphSequence` / 每个 `chunk` / `chunkingBinding` 全等；
+ * - `structureVersion`：`structure_tree` / `normalizedParagraphSequence` / `chunkingBinding` 全等；
+ * - `structure_tree.structureContentHash === chunkingBinding.structureContentHash`（同时出现时）；
+ * - `normalized_paragraphs` 与 `structure_tree` 同时出现时，段落 `nodeId` / `pathNodeIds` 均须存在于树节点且末项为 `nodeId`；
+ * - `chunks` 批内校验（唯一 / 顺序 / 前后指针 / 预算）见 `chunksSyncPayloadSchema`（复用 `refineChunkSequence`）。
+ * 需重算哈希的两项（`computeContentHash` / `sha256Hex(normalizedBodyText)`）归 T7 `SyncModule`（写库前校验）。
+ */
+function checkBatchConsistency(
   batch: { handoutVersionId: string; objects: SyncObject[] },
   ctx: z.RefinementCtx,
 ): void {
+  const addIssue = (path: (string | number)[], message: string) => {
+    ctx.addIssue({ code: "custom", path, message });
+  };
+  let tree: { index: number; payload: TreeObject } | undefined;
+  let sequence: { index: number; payload: SequenceObject } | undefined;
+  const chunkBindings: { index: number; payload: ChunksPayload }[] = [];
+  const structureVersions: { index: number; value: number }[] = [];
+
   batch.objects.forEach((object, index) => {
-    let payloadVersion: string | undefined;
     if (object.objectType === "structure_tree") {
-      payloadVersion = object.payload.structureTree.handoutVersionId;
+      const payload = object.payload;
+      if (payload.structureTree.handoutVersionId !== batch.handoutVersionId) {
+        addIssue(
+          ["objects", index, "payload", "structureTree", "handoutVersionId"],
+          "handoutVersionId must equal batch.handoutVersionId",
+        );
+      }
+      tree ??= { index, payload };
+      structureVersions.push({ index, value: payload.structureVersion });
     } else if (object.objectType === "normalized_paragraphs") {
-      payloadVersion = object.payload.normalizedParagraphSequence.handoutVersionId;
+      const payload = object.payload;
+      const seq = payload.normalizedParagraphSequence;
+      if (seq.handoutVersionId !== batch.handoutVersionId) {
+        addIssue(
+          ["objects", index, "payload", "normalizedParagraphSequence", "handoutVersionId"],
+          "handoutVersionId must equal batch.handoutVersionId",
+        );
+      }
+      sequence ??= { index, payload };
+      structureVersions.push({ index, value: seq.structureVersion });
     } else if (object.objectType === "chunks") {
-      payloadVersion = object.payload.chunkingBinding.handoutVersionId;
-    } else if (object.objectType === "qa_record") {
-      payloadVersion = object.payload.handoutVersionId;
-    }
-    if (payloadVersion !== undefined && payloadVersion !== batch.handoutVersionId) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["objects", index, "payload"],
-        message: "handoutVersionId must equal batch.handoutVersionId",
-      });
+      const payload = object.payload;
+      const binding = payload.chunkingBinding;
+      if (binding.handoutVersionId !== batch.handoutVersionId) {
+        addIssue(
+          ["objects", index, "payload", "chunkingBinding", "handoutVersionId"],
+          "handoutVersionId must equal batch.handoutVersionId",
+        );
+      }
+      chunkBindings.push({ index, payload });
+      structureVersions.push({ index, value: binding.structureVersion });
     }
   });
+
+  const firstStructureVersion = structureVersions[0];
+  if (firstStructureVersion !== undefined) {
+    for (const entry of structureVersions.slice(1)) {
+      if (entry.value !== firstStructureVersion.value) {
+        addIssue(
+          ["objects", entry.index, "payload", "structureVersion"],
+          "structureVersion must be consistent across batch objects",
+        );
+      }
+    }
+  }
+
+  if (tree !== undefined) {
+    for (const entry of chunkBindings) {
+      if (
+        entry.payload.chunkingBinding.structureContentHash !== tree.payload.structureContentHash
+      ) {
+        addIssue(
+          ["objects", entry.index, "payload", "chunkingBinding", "structureContentHash"],
+          "structureContentHash must equal structure_tree.structureContentHash",
+        );
+      }
+    }
+  }
+
+  if (tree !== undefined && sequence !== undefined) {
+    const treeIds = new Set(tree.payload.structureTree.nodes.map((node) => node.nodeId));
+    const sequenceIndex = sequence.index;
+    const sequenceParagraphs = sequence.payload.normalizedParagraphSequence.paragraphs;
+    sequenceParagraphs.forEach((paragraph, paragraphIndex) => {
+      const basePath = [
+        "objects",
+        sequenceIndex,
+        "payload",
+        "normalizedParagraphSequence",
+        "paragraphs",
+        paragraphIndex,
+      ];
+      if (!treeIds.has(paragraph.nodeId)) {
+        addIssue([...basePath, "nodeId"], "paragraph nodeId must exist in structureTree");
+      }
+      paragraph.pathNodeIds.forEach((nodeId, pathIndex) => {
+        if (!treeIds.has(nodeId)) {
+          addIssue(
+            [...basePath, "pathNodeIds", pathIndex],
+            "pathNodeIds entries must exist in structureTree",
+          );
+        }
+      });
+      if (paragraph.pathNodeIds[paragraph.pathNodeIds.length - 1] !== paragraph.nodeId) {
+        addIssue([...basePath, "pathNodeIds"], "pathNodeIds must end with paragraph nodeId");
+      }
+    });
+  }
 }
 
 /**
@@ -212,7 +303,7 @@ function checkBatchVersionConsistency(
  *
  * - `reasonHint` 仅提示，不作为索引任务参数（任务由服务端按实际写入派生）；
  * - 原始入参审计（见 `auditRawSyncBatchRequest`）：数量 / 文本 / payload 体积 / 整批体积 / 禁止字段；
- * - 类型校验：顶层与对象信封 `.strict()`；讲义链路对象 payload 内 `handoutVersionId` 必须等于批次头。
+ * - 类型校验：顶层与对象信封 `.strict()`；批内跨对象一致性见 `checkBatchConsistency`。
  */
 const syncBatchObjectSchema = z
   .object({
@@ -225,7 +316,7 @@ const syncBatchObjectSchema = z
   })
   .strict()
   .superRefine((batch, ctx) => {
-    checkBatchVersionConsistency(batch, ctx);
+    checkBatchConsistency(batch, ctx);
   });
 
 export const syncBatchRequestSchema = z.preprocess((value, ctx) => {
@@ -233,29 +324,6 @@ export const syncBatchRequestSchema = z.preprocess((value, ctx) => {
   return value;
 }, syncBatchObjectSchema);
 export type SyncBatchRequest = z.infer<typeof syncBatchRequestSchema>;
-
-/**
- * 载荷哈希：`sha256(canonicalJson({ schemaVersion, handoutVersionId, reasonHint?, objects }))`。
- * 不含 `clientBatchKey` 与 `displayMeta`（同 key 重试同载荷才视为重放）。
- */
-export interface SyncPayloadHashInput {
-  schemaVersion: typeof SYNC_SCHEMA_VERSION;
-  handoutVersionId: string;
-  reasonHint?: SyncReasonHint;
-  objects: readonly SyncObject[];
-}
-
-export function computeSyncPayloadHash(input: SyncPayloadHashInput): string {
-  const preimage: Record<string, unknown> = {
-    schemaVersion: input.schemaVersion,
-    handoutVersionId: input.handoutVersionId,
-    objects: input.objects,
-  };
-  if (input.reasonHint !== undefined) {
-    preimage.reasonHint = input.reasonHint;
-  }
-  return syncSha256Hex(canonicalSyncJson(preimage));
-}
 
 // ---------------------------------------------------------------------------
 // 同步计数 / 回执 / 记录 / 查询
@@ -293,18 +361,21 @@ export type SyncBatchReceipt = z.infer<typeof syncBatchReceiptSchema>;
 export const syncRecordStatusSchema = z.enum(["succeeded", "failed"]);
 export type SyncRecordStatus = z.infer<typeof syncRecordStatusSchema>;
 
-/** 同步记录对外投影（`GET /sync/records` 返回项；不含 `workspaceId` / `payloadHash` 等内部字段）。 */
+/**
+ * 同步记录对外投影（`GET /sync/records` 返回项；不含 `workspaceId` / `payloadHash` 等内部字段）。
+ * 粒度：**一批一行**（`sync_record` 去掉 `object_type` / `object_id` / `action`，保留 `object_counts`，
+ * 并落库回执重放字段 `pending_index_count` / `index_task_enqueued`；A-7）。
+ */
 export const syncRecordSchema = z
   .object({
     id: z.string().uuid(),
     clientBatchKey: z.string().min(1),
     handoutVersionId: z.string().uuid().nullable(),
-    objectType: z.string().min(1).nullable(),
-    objectId: z.string().min(1).nullable(),
-    action: z.string().min(1),
     status: syncRecordStatusSchema,
     errorCode: errorCodeSchema.nullable(),
     objectCounts: syncObjectCountsSchema,
+    pendingIndexCount: z.number().int().nonnegative(),
+    indexTaskEnqueued: z.boolean(),
     durationMs: z.number().int().nonnegative().nullable(),
     createdAt: z.string().datetime(),
   })

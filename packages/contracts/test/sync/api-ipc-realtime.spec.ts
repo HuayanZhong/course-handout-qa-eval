@@ -52,7 +52,7 @@ describe("realtime contracts (counts/status only)", () => {
     const indexEvent = {
       type: "index_state",
       handoutVersionId: HANDOUT_VERSION_ID,
-      indexState: "pendingIndex",
+      indexStatus: "pendingIndex",
       pendingIndexCount: 1,
       updatedAt: "2027-01-02T00:00:00.000Z",
     };

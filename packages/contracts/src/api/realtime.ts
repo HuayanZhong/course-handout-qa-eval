@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isoTimestampSchema } from "../structure/primitives.ts";
-import { syncIndexStateSchema, syncLifecycleStateSchema } from "../sync/sync-state.ts";
+import { indexStatusSchema, syncStateSchema } from "../sync/sync-state.ts";
 
 /**
  * Realtime 契约（FOMA-37 计划 §3.5 E / v2 §B-3 迁移 4）。
@@ -34,7 +34,7 @@ export const syncStateEventSchema = z
   .object({
     type: z.literal("sync_state"),
     handoutVersionId: z.string().uuid(),
-    syncState: syncLifecycleStateSchema,
+    syncState: syncStateSchema,
     pendingObjectCount: z.number().int().nonnegative(),
     pendingIndexCount: z.number().int().nonnegative(),
     updatedAt: isoTimestampSchema,
@@ -46,7 +46,7 @@ export const indexStateEventSchema = z
   .object({
     type: z.literal("index_state"),
     handoutVersionId: z.string().uuid(),
-    indexState: syncIndexStateSchema,
+    indexStatus: indexStatusSchema,
     pendingIndexCount: z.number().int().nonnegative(),
     updatedAt: isoTimestampSchema,
   })

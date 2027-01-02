@@ -224,9 +224,38 @@ describe("kbCloudStatusSchema", () => {
     expect(
       kbCloudStatusSchema.safeParse({
         handoutVersionId: "hv-1",
-        syncState: "unknown",
-        indexStatus: "unknown",
+        syncState: "failed",
+        indexStatus: "absent",
       }).success,
     ).toBe(true);
+    // A-1：indexStatus 取值 absent | pendingIndex | ready | failed；unknown / not_indexed 非法
+    expect(
+      kbCloudStatusSchema.safeParse({
+        handoutVersionId: "hv-1",
+        syncState: "synced",
+        indexStatus: "unknown",
+      }).success,
+    ).toBe(false);
+    expect(
+      kbCloudStatusSchema.safeParse({
+        handoutVersionId: "hv-1",
+        syncState: "synced",
+        indexStatus: "not_indexed",
+      }).success,
+    ).toBe(false);
+    expect(
+      kbCloudStatusSchema.safeParse({
+        handoutVersionId: "hv-1",
+        syncState: "syncing",
+        indexStatus: "absent",
+      }).success,
+    ).toBe(true);
+    expect(
+      kbCloudStatusSchema.safeParse({
+        handoutVersionId: "hv-1",
+        syncState: "unknown",
+        indexStatus: "absent",
+      }).success,
+    ).toBe(false);
   });
 });

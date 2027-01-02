@@ -1369,12 +1369,12 @@ export function createFixtureKbCloudStatus(
 export const FIXTURE_VERSION_SYNC_INDEX: Readonly<
   Record<string, Pick<VersionSyncStatus, "syncState" | "indexStatus">>
 > = {
-  [FIXTURE_IDS.versionPdf]: { syncState: "not_synced", indexStatus: "not_indexed" },
+  [FIXTURE_IDS.versionPdf]: { syncState: "not_synced", indexStatus: "absent" },
   [FIXTURE_IDS.versionPptx]: { syncState: "synced", indexStatus: "ready" },
   [FIXTURE_IDS.versionDocx]: { syncState: "pending", indexStatus: "pendingIndex" },
   [FIXTURE_IDS.versionSourceMissing]: { syncState: "failed", indexStatus: "failed" },
-  [FIXTURE_IDS.versionFailed]: { syncState: "unknown", indexStatus: "unknown" },
-  [FIXTURE_IDS.versionPending]: { syncState: "not_synced", indexStatus: "not_indexed" },
+  [FIXTURE_IDS.versionFailed]: { syncState: "failed", indexStatus: "absent" },
+  [FIXTURE_IDS.versionPending]: { syncState: "not_synced", indexStatus: "absent" },
 };
 
 export function createFixtureVersionSyncStatus(

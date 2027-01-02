@@ -60,30 +60,7 @@ function utf16OffsetAtCodePointIndex(text: string, index: number): number {
 }
 
 /**
- * 按 Unicode 码点序比较两个字符串（字典序）：逐码点比较码点数值，前缀短者小。
- *
- * 与 JS 默认 `<`（按 UTF-16 code unit 比较）不同：例如 `"😀"`（U+1F600）按码点序大于 `"�"`，
- * 而按 UTF-16 比较会因高代理 `0xD83D < 0xFFFD` 得到相反结果。`canonicalJson` 的对象键排序依赖此函数。
+ * 按 Unicode 码点序比较两个字符串：单一实现已下沉至 `@handout/contracts`（FOMA-37 B-2），
+ * 本文件 re-export 保持既有导出路径不变。
  */
-export function compareCodePoints(a: string, b: string): number {
-  const left = a[Symbol.iterator]();
-  const right = b[Symbol.iterator]();
-  for (;;) {
-    const l = left.next();
-    const r = right.next();
-    if (l.done === true && r.done === true) {
-      return 0;
-    }
-    if (l.done === true) {
-      return -1;
-    }
-    if (r.done === true) {
-      return 1;
-    }
-    const lc = l.value.codePointAt(0) ?? 0;
-    const rc = r.value.codePointAt(0) ?? 0;
-    if (lc !== rc) {
-      return lc < rc ? -1 : 1;
-    }
-  }
-}
+export { compareCodePoints } from "@handout/contracts";

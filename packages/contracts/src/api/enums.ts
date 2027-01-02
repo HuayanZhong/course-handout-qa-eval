@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { indexStatusSchema, syncStateSchema } from "../sync/sync-state.ts";
+
 /**
  * BFF / 前端消费契约的公共枚举（沿用 glossary 稳定标识；中文文案唯一映射在 `apps/web/src/lib/status-copy.ts`，
  * 报告指标 / 错误类型中文主名例外：单一来源为本包的 `REPORT_METRIC_NAMES` / `REPORT_ERROR_TYPE_NAMES`）。
@@ -10,19 +12,9 @@ import { z } from "zod";
 export const syncToggleStateSchema = z.enum(["on", "off", "unknown"]);
 export type SyncToggleState = z.infer<typeof syncToggleStateSchema>;
 
-/** 讲义版本同步状态（冻结）。 */
-export const syncStateSchema = z.enum(["not_synced", "pending", "synced", "failed", "unknown"]);
-export type SyncState = z.infer<typeof syncStateSchema>;
-
-/** 讲义版本索引状态（`pendingIndex` / `ready` 沿用 glossary）。 */
-export const indexStatusSchema = z.enum([
-  "not_indexed",
-  "pendingIndex",
-  "ready",
-  "failed",
-  "unknown",
-]);
-export type IndexStatus = z.infer<typeof indexStatusSchema>;
+/** 同步状态 / 索引状态单一来源：`sync/sync-state.ts`（FOMA-37 A-1；`unknown` 由 availability 表达）。 */
+export { indexStatusSchema, syncStateSchema };
+export type { IndexStatus, SyncState } from "../sync/sync-state.ts";
 
 /**
  * 讲义版本同步 / 索引状态（HTTP `KbCloudStatus` 与 IPC `VersionSyncStatus` 共用的基础形状；

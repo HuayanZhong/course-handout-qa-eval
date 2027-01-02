@@ -67,7 +67,17 @@ describe("sync IPC contracts", () => {
       versionSyncStatusSchema.safeParse({ ...status, indexStatus: "pending_index" }).success,
     ).toBe(false);
     expect(
-      versionSyncStatusSchema.safeParse({ ...status, syncState: "unknown", indexStatus: "unknown" })
+      versionSyncStatusSchema.safeParse({ ...status, syncState: "unknown", indexStatus: "ready" })
+        .success,
+    ).toBe(false);
+    expect(versionSyncStatusSchema.safeParse({ ...status, indexStatus: "unknown" }).success).toBe(
+      false,
+    );
+    expect(
+      versionSyncStatusSchema.safeParse({ ...status, indexStatus: "not_indexed" }).success,
+    ).toBe(false);
+    expect(
+      versionSyncStatusSchema.safeParse({ ...status, syncState: "syncing", indexStatus: "absent" })
         .success,
     ).toBe(true);
   });

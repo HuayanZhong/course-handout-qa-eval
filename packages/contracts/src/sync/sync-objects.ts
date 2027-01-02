@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { qaRecordCreateSchema, validationRecordCreateSchema } from "../api/qa-records.ts";
 import { chunkSchema } from "../chunk/chunk.ts";
-import { chunkingBindingSchema } from "../chunk/chunking-result.ts";
+import { chunkingBindingSchema, refineChunkSequence } from "../chunk/chunking-result.ts";
 import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
 import { normalizedParagraphSequenceSchema } from "../structure/normalized-paragraph.ts";
 import { structureTreeSchema } from "../structure/structure-tree.ts";
@@ -134,23 +134,8 @@ export const chunksSyncPayloadSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    const seen = new Set<string>();
-    value.chunks.forEach((chunk, index) => {
-      if (chunk.handoutVersionId !== value.chunkingBinding.handoutVersionId) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["chunks", index, "handoutVersionId"],
-          message: "chunk.handoutVersionId must equal chunkingBinding.handoutVersionId",
-        });
-      }
-      if (seen.has(chunk.chunkId)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["chunks", index, "chunkId"],
-          message: "chunks must not contain duplicate chunkId",
-        });
-      }
-      seen.add(chunk.chunkId);
+    refineChunkSequence(value.chunks, value.chunkingBinding, ["chunks"], (path, message) => {
+      ctx.addIssue({ code: "custom", path, message });
     });
   });
 export type ChunksSyncPayload = z.infer<typeof chunksSyncPayloadSchema>;

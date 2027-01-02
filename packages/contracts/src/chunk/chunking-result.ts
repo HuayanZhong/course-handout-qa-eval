@@ -146,6 +146,63 @@ export function refineChunkBudget(
   }
 }
 
+/**
+ * 片段序列批内校验（chunkingResultSchema 与同步载荷 `chunks` 共用）：
+ * chunkId 唯一、handoutVersionId 与绑定一致、预算 / shortChunkReason / oversizedSplit（refineChunkBudget）、
+ * orderIndex 连续 1..N、prevChunkId / nextChunkId 双向链。
+ */
+export function refineChunkSequence(
+  chunks: readonly Chunk[],
+  binding: Pick<ChunkingBinding, "handoutVersionId" | "params">,
+  basePath: (string | number)[],
+  report: (path: (string | number)[], message: string) => void,
+): void {
+  const seenChunkIds = new Map<string, number>();
+  chunks.forEach((chunk, index) => {
+    const firstIndex = seenChunkIds.get(chunk.chunkId);
+    if (firstIndex !== undefined) {
+      report(
+        [...basePath, index, "chunkId"],
+        `chunkId must be unique within a result (duplicates chunks[${firstIndex}])`,
+      );
+    } else {
+      seenChunkIds.set(chunk.chunkId, index);
+    }
+
+    if (chunk.handoutVersionId !== binding.handoutVersionId) {
+      report(
+        [...basePath, index, "handoutVersionId"],
+        "chunk handoutVersionId must equal binding.handoutVersionId",
+      );
+    }
+    refineChunkBudget(chunk, binding.params, [...basePath, index], report);
+
+    if (chunk.orderIndex !== index + 1) {
+      report([...basePath, index, "orderIndex"], "orderIndex must be consecutive 1..N");
+    }
+    const prevChunk = chunks[index - 1];
+    const expectedPrevChunkId = prevChunk === undefined ? null : prevChunk.chunkId;
+    if (chunk.prevChunkId !== expectedPrevChunkId) {
+      report(
+        [...basePath, index, "prevChunkId"],
+        prevChunk === undefined
+          ? "first chunk prevChunkId must be null"
+          : "prevChunkId must equal the previous chunkId",
+      );
+    }
+    const nextChunk = chunks[index + 1];
+    const expectedNextChunkId = nextChunk === undefined ? null : nextChunk.chunkId;
+    if (chunk.nextChunkId !== expectedNextChunkId) {
+      report(
+        [...basePath, index, "nextChunkId"],
+        nextChunk === undefined
+          ? "last chunk nextChunkId must be null"
+          : "nextChunkId must equal the following chunkId",
+      );
+    }
+  });
+}
+
 export const chunkingResultSchema = z
   .object({
     schemaVersion: schemaVersionSchema,
@@ -163,7 +220,7 @@ export const chunkingResultSchema = z
     const { binding, chunks, stats, notice } = result;
     const { minChars, maxChars } = binding.params;
 
-    const seenChunkIds = new Map<string, number>();
+    refineChunkSequence(chunks, binding, ["chunks"], addIssue);
     let inBudgetCount = 0;
     let belowMinCount = 0;
     let oversizedSplitCount = 0;
@@ -172,53 +229,11 @@ export const chunkingResultSchema = z
       UNSPLITTABLE_SENTENCE: 0,
       OVERSIZED_SENTENCE_SPLIT: 0,
     };
-    chunks.forEach((chunk, index) => {
-      const firstIndex = seenChunkIds.get(chunk.chunkId);
-      if (firstIndex !== undefined) {
-        addIssue(
-          ["chunks", index, "chunkId"],
-          `chunkId must be unique within a result (duplicates chunks[${firstIndex}])`,
-        );
-      } else {
-        seenChunkIds.set(chunk.chunkId, index);
-      }
-
-      if (chunk.handoutVersionId !== binding.handoutVersionId) {
-        addIssue(
-          ["chunks", index, "handoutVersionId"],
-          "chunk handoutVersionId must equal binding.handoutVersionId",
-        );
-      }
-      refineChunkBudget(chunk, binding.params, ["chunks", index], addIssue);
-
+    chunks.forEach((chunk) => {
       if (chunk.charCount >= minChars && chunk.charCount <= maxChars) inBudgetCount += 1;
       if (chunk.charCount < minChars) belowMinCount += 1;
       if (chunk.oversizedSplit) oversizedSplitCount += 1;
       if (chunk.shortChunkReason !== null) belowMinByReason[chunk.shortChunkReason] += 1;
-
-      if (chunk.orderIndex !== index + 1) {
-        addIssue(["chunks", index, "orderIndex"], "orderIndex must be consecutive 1..N");
-      }
-      const prevChunk = chunks[index - 1];
-      const expectedPrevChunkId = prevChunk === undefined ? null : prevChunk.chunkId;
-      if (chunk.prevChunkId !== expectedPrevChunkId) {
-        addIssue(
-          ["chunks", index, "prevChunkId"],
-          prevChunk === undefined
-            ? "first chunk prevChunkId must be null"
-            : "prevChunkId must equal the previous chunkId",
-        );
-      }
-      const nextChunk = chunks[index + 1];
-      const expectedNextChunkId = nextChunk === undefined ? null : nextChunk.chunkId;
-      if (chunk.nextChunkId !== expectedNextChunkId) {
-        addIssue(
-          ["chunks", index, "nextChunkId"],
-          nextChunk === undefined
-            ? "last chunk nextChunkId must be null"
-            : "nextChunkId must equal the following chunkId",
-        );
-      }
     });
 
     // stats 与 chunks 计数一致（aboveMaxCount 与 belowMinByReason 之和由 chunkingStatsSchema 校验）

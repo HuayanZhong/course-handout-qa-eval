@@ -25,6 +25,8 @@ export const SYNC_REASON_CODES = Object.freeze({
   UNSUPPORTED_OBJECT_TYPE: "UNSUPPORTED_OBJECT_TYPE",
   /** 批次 / 对象 / 体积超限。 */
   SYNC_LIMIT_EXCEEDED: "SYNC_LIMIT_EXCEEDED",
+  /** 同步载荷跨对象内容哈希 / 正文摘要重算不一致（T7 SyncModule 写库前校验，B-3）。 */
+  SYNC_PAYLOAD_INCONSISTENT: "SYNC_PAYLOAD_INCONSISTENT",
   /** 标注 / 裁决职责分离违规（标注人 ≠ 裁决人、独立标注 ≥ 2）。 */
   ANNOTATION_SEPARATION_VIOLATION: "ANNOTATION_SEPARATION_VIOLATION",
   /** BFF 同源校验失败（Origin / Host 非本机回环 BFF）。 */
