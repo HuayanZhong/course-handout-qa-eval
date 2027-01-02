@@ -11,7 +11,7 @@
 - **前端**：Next.js + Shadcn UI + ECharts
 - **后端**：NestJS + Zod
 - **数据库与向量检索**：Supabase PostgreSQL + pgvector（HNSW 索引 + 全文检索）
-- **RAG**：LangChain.js；默认调用 DeepSeek 的 OpenAI 兼容接口；BGE-M3 向量（1024 维）；可选 bge-reranker-v2-m3 重排
+- **RAG**：LangChain.js；生成 `deepseek-v4.1-flash`（OpenCode Go 的 OpenAI 兼容接口，chat 请求须带 `x-opencode-session` 与自定义非通用 User-Agent）；向量 `Qwen3-Embedding-8B`（1024 维，`dimensions: 1024`，OpenCode Go 托管 API）；可选 `bge-reranker-v2-m3` 重排（默认关闭，Go 套餐未含该模型，真实来源待启用时确认）
 - **解析 / 打包**：pdfjs-dist、mammoth、officeparser；Electron Forge
 - **质量工具**：oxlint（Lint）+ oxfmt（格式化）
 
@@ -81,6 +81,7 @@ pnpm build
 
 - 仓库只提交 `.env.example`（变量名与占位值）；`.env`、`.env.*` 已被 `.gitignore` 忽略。
 - 真实密钥存放于本地系统凭据库或 Supabase Vault（CI 场景使用 GitHub Secrets），**不入库、不打印到日志**。
+- 模型 API Key（OpenCode Go）只在真实联调 / 真实评测阶段私密注入运行环境；开发、CI、单测与契约联调一律使用 mock / stub，不真实调用模型、不配置真实 Key。
 - 原始讲义与解析中间结果默认仅保存在本地工作区，按需同步 Supabase 且可关闭。
 
 ## 测试样例与数据
