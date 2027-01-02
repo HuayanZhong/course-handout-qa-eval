@@ -14,6 +14,10 @@ interface MockWindow {
   once: (event: string, listener: Listener) => void;
   on: (event: string, listener: Listener) => void;
   show: () => void;
+  focus: () => void;
+  restore: () => void;
+  isMinimized: () => boolean;
+  isDestroyed: () => boolean;
   loadURL: (url: string) => Promise<void>;
 }
 
@@ -29,6 +33,9 @@ const mocks = vi.hoisted(() => {
   const webContentsListeners = new Map<string, Listener>();
   const windowListeners = new Map<string, Listener>();
   const windowOpenHandler: { current?: (details: unknown) => unknown } = {};
+  const appListeners = new Map<string, Listener>();
+  const requestSingleInstanceLock = vi.fn<() => boolean>(() => true);
+  const quit = vi.fn<() => void>();
   let nextWebContentsId = 1;
   return {
     windowOptions,
@@ -40,6 +47,9 @@ const mocks = vi.hoisted(() => {
     webContentsListeners,
     windowListeners,
     windowOpenHandler,
+    appListeners,
+    requestSingleInstanceLock,
+    quit,
     nextWebContentsId: () => nextWebContentsId++,
   };
 });
@@ -55,6 +65,10 @@ vi.mock("electron", () => {
       mocks.windowListeners.set(event, listener);
     });
     show = vi.fn<() => void>();
+    focus = vi.fn<() => void>();
+    restore = vi.fn<() => void>();
+    isMinimized = vi.fn<() => boolean>(() => true);
+    isDestroyed = vi.fn<() => boolean>(() => false);
     loadURL = vi.fn<(url: string) => Promise<void>>(() => Promise.resolve());
 
     constructor(options: Record<string, unknown>) {
@@ -80,8 +94,11 @@ vi.mock("electron", () => {
       getName: vi.fn<() => string>(() => "course-handout-qa-eval"),
       getVersion: vi.fn<() => string>(() => "0.0.0"),
       whenReady: mocks.whenReady,
-      on: vi.fn<(event: string, listener: Listener) => void>(),
-      quit: vi.fn<() => void>(),
+      requestSingleInstanceLock: mocks.requestSingleInstanceLock,
+      on: vi.fn<(event: string, listener: Listener) => void>((event, listener) => {
+        mocks.appListeners.set(event, listener);
+      }),
+      quit: mocks.quit,
     },
     BrowserWindow: MockBrowserWindow,
     ipcMain: {
@@ -118,6 +135,7 @@ describe("desktop main process", () => {
       nodeIntegration: false,
     });
     expect(mainModule.PRODUCTION_CONTENT_SECURITY_POLICY).toBe(EXPECTED_PRODUCTION_CSP);
+    expect(mocks.requestSingleInstanceLock).toHaveBeenCalled();
     expect(mocks.onHeadersReceived).toHaveBeenCalledTimes(1);
 
     const mainWindow = mocks.windows[0];
@@ -294,4 +312,19 @@ describe("desktop main process", () => {
     expect(mainModule.parseDevServerPort(" 3100 ")).toBe(3100);
     expect(mainModule.parseDevServerPort(undefined)).toBeNull();
   }, 20_000);
+
+  it("acquires the single instance lock and focuses the existing window on second-instance", async () => {
+    await import("../src/main/index");
+    await vi.waitFor(() => {
+      expect(mocks.windows.length).toBe(1);
+    });
+    const listener = mocks.appListeners.get("second-instance");
+    expect(listener).toBeTypeOf("function");
+    const window = mocks.windows[0];
+    listener?.({}, [], process.cwd(), {});
+    expect(window?.isMinimized).toHaveBeenCalled();
+    expect(window?.restore).toHaveBeenCalledTimes(1);
+    expect(window?.show).toHaveBeenCalled();
+    expect(window?.focus).toHaveBeenCalledTimes(1);
+  });
 });

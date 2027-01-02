@@ -39,9 +39,12 @@ export class ExportService {
   }
 
   async exportJson(input: ExportJsonInput): Promise<ExportJsonResult> {
-    const meta = await this.structureService.requireSucceededMeta(input.handoutVersionId);
-    const tree = await this.store.readTree(input.handoutVersionId);
-    const sequence = await this.store.readSequence(input.handoutVersionId);
+    const { meta, tree, sequence } = await this.store.runExclusive(async () => {
+      const currentMeta = await this.structureService.requireSucceededMeta(input.handoutVersionId);
+      const currentTree = await this.store.readTree(input.handoutVersionId);
+      const currentSequence = await this.store.readSequence(input.handoutVersionId);
+      return { meta: currentMeta, tree: currentTree, sequence: currentSequence };
+    });
     const bundle = structureExportBundleSchema.parse({
       schemaVersion: SCHEMA_VERSION,
       exportKind: "structure_export",

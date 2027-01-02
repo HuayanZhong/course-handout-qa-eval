@@ -24,21 +24,40 @@ interface SlideBlock {
   sourceHint: "slide_title" | "none";
 }
 
+interface SlideSource {
+  page: number;
+  xml: string;
+}
+
+function extractParagraphText(paragraph: string): string {
+  let text = "";
+  const tokenPattern = /<a:t\b[^>]*>([\s\S]*?)<\/a:t>|<a:br\b[^>]*\/?>|<a:tab\b[^>]*\/?>/g;
+  for (const match of paragraph.matchAll(tokenPattern)) {
+    if (match[1] !== undefined) {
+      text += decodeXmlEntities(match[1]);
+    } else if (match[0].startsWith("<a:br")) {
+      text += "\n";
+    } else {
+      text += "\t";
+    }
+  }
+  return text.trim();
+}
+
 function extractSlideBlocks(slideXml: string): SlideBlock[] {
   const blocks: SlideBlock[] = [];
+  // `<mc:Fallback>` 与 `<mc:Choice>` 是同一内容的兼容副本，忽略 Fallback 避免重复提取文本。
+  const slideContent = slideXml.replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, "");
   // 遍历所有文本容器：形状（p:sp）与表格 / 图表（p:graphicFrame）。
   const containers =
-    slideXml.match(/<p:(?:sp|graphicFrame)\b[\s\S]*?<\/p:(?:sp|graphicFrame)>/g) ?? [];
+    slideContent.match(/<p:(?:sp|graphicFrame)\b[\s\S]*?<\/p:(?:sp|graphicFrame)>/g) ?? [];
   for (const shape of containers) {
     const placeholder = /<p:ph\b[^>]*\btype="([^"]+)"/.exec(shape);
     const isTitle = placeholder?.[1] === "title" || placeholder?.[1] === "ctrTitle";
     let titleUsed = false;
     const paragraphs = shape.match(/<a:p\b[\s\S]*?<\/a:p>/g) ?? [];
     for (const paragraph of paragraphs) {
-      const parts = [...paragraph.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g)].map((match) =>
-        decodeXmlEntities(match[1] ?? ""),
-      );
-      const text = parts.join("").trim();
+      const text = extractParagraphText(paragraph);
       if (text.length === 0) {
         continue;
       }
@@ -62,6 +81,91 @@ function mapOfficeParserError(error: unknown): ParseAdapterError {
     return new ParseAdapterError("ENCRYPTED_FILE", "pptx is encrypted");
   }
   return new ParseAdapterError("CORRUPTED_FILE", "pptx is corrupted");
+}
+
+function normalizeSlideTarget(target: string): string {
+  const cleaned = target.replaceAll("\\", "/");
+  if (cleaned.startsWith("/")) {
+    return cleaned.replace(/^\/+/, "");
+  }
+  const segments = ["ppt", ...cleaned.split("/")];
+  const resolved: string[] = [];
+  for (const segment of segments) {
+    if (segment === "" || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      resolved.pop();
+      continue;
+    }
+    resolved.push(segment);
+  }
+  return resolved.join("/");
+}
+
+/**
+ * 按 OOXML 演示顺序读取幻灯片部件名：`ppt/presentation.xml` 的 `p:sldIdLst` 经
+ * `ppt/_rels/presentation.xml.rels` 映射到 `slides/slideN.xml`；文件名编号不随重排变化。
+ */
+function presentationSlideTargets(entries: ReadonlyMap<string, Buffer>): string[] {
+  const presentation = entries.get("ppt/presentation.xml")?.toString("utf8");
+  const rels = entries.get("ppt/_rels/presentation.xml.rels")?.toString("utf8");
+  if (presentation === undefined || rels === undefined) {
+    return [];
+  }
+  const targetById = new Map<string, string>();
+  for (const match of rels.matchAll(/<Relationship\b[^>]*>/g)) {
+    const tag = match[0];
+    const id = /\bId="([^"]*)"/.exec(tag)?.[1];
+    const target = /\bTarget="([^"]*)"/.exec(tag)?.[1];
+    if (id !== undefined && target !== undefined) {
+      targetById.set(decodeXmlEntities(id), decodeXmlEntities(target));
+    }
+  }
+  const slideIdList = /<p:sldIdLst\b[^>]*>([\s\S]*?)<\/p:sldIdLst>/.exec(presentation)?.[1] ?? "";
+  const targets: string[] = [];
+  const seen = new Set<string>();
+  for (const match of slideIdList.matchAll(/<p:sldId\b[^>]*>/g)) {
+    const relId = /\b[a-zA-Z0-9_]+:id="([^"]*)"/.exec(match[0])?.[1];
+    if (relId === undefined) {
+      continue;
+    }
+    const target = targetById.get(decodeXmlEntities(relId));
+    if (target === undefined) {
+      continue;
+    }
+    const normalized = normalizeSlideTarget(target);
+    if (entries.has(normalized) && !seen.has(normalized)) {
+      seen.add(normalized);
+      targets.push(normalized);
+    }
+  }
+  return targets;
+}
+
+function slideEntriesFromZip(buffer: Buffer): SlideSource[] {
+  const entries = readZipEntries(
+    buffer,
+    (name) =>
+      /^ppt\/slides\/slide\d+\.xml$/.test(name) ||
+      name === "ppt/presentation.xml" ||
+      name === "ppt/_rels/presentation.xml.rels",
+  );
+  let names = presentationSlideTargets(entries);
+  if (names.length === 0) {
+    // 兼容缺少 presentation.xml / sldIdLst 的最小包：退回按文件名编号排序。
+    names = [...entries.keys()]
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .toSorted((left, right) => {
+        const leftNumber = Number(/slide(\d+)\.xml$/.exec(left)?.[1] ?? 0);
+        const rightNumber = Number(/slide(\d+)\.xml$/.exec(right)?.[1] ?? 0);
+        return leftNumber - rightNumber;
+      });
+  }
+  return names.flatMap((name, index) => {
+    const content = entries.get(name);
+    return content === undefined ? [] : [{ page: index + 1, xml: content.toString("utf8") }];
+  });
 }
 
 export async function parsePptxDocument(
@@ -90,31 +194,9 @@ export async function parsePptxDocument(
     throw new ParseAdapterError("CORRUPTED_FILE", "missing zip header");
   }
 
-  let officeText: string;
+  let slideEntries: SlideSource[];
   try {
-    officeText = await parseOfficeAsync(buffer, {
-      ignoreNotes: true,
-      newlineDelimiter: "\n",
-      outputErrorToConsole: false,
-    });
-  } catch (error) {
-    throw mapOfficeParserError(error);
-  }
-  if (isSignalAborted(options.signal)) {
-    throw new ParseCancelledError();
-  }
-
-  let slideEntries: { page: number; xml: string }[];
-  try {
-    const entries = readZipEntries(buffer, (name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
-    slideEntries = [...entries.entries()]
-      .flatMap(([name, content]) => {
-        const match = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
-        return match?.[1] === undefined
-          ? []
-          : [{ page: Number(match[1]), xml: content.toString("utf8") }];
-      })
-      .toSorted((left, right) => left.page - right.page);
+    slideEntries = slideEntriesFromZip(buffer);
   } catch {
     throw new ParseAdapterError("CORRUPTED_FILE", "pptx package is corrupted");
   }
@@ -122,8 +204,9 @@ export async function parsePptxDocument(
     throw new ParseAdapterError("CORRUPTED_FILE", "pptx has no slides");
   }
 
-  const totalPages = Math.max(...slideEntries.map((entry) => entry.page));
+  const totalPages = slideEntries.length;
   const blocks: ExtractedBlock[] = [];
+  const pagesWithoutText: number[] = [];
   for (let index = 0; index < slideEntries.length; index += 1) {
     if (isSignalAborted(options.signal)) {
       throw new ParseCancelledError();
@@ -132,7 +215,11 @@ export async function parsePptxDocument(
     if (slide === undefined) {
       continue;
     }
-    for (const block of extractSlideBlocks(slide.xml)) {
+    const slideBlocks = extractSlideBlocks(slide.xml);
+    if (slideBlocks.length === 0) {
+      pagesWithoutText.push(slide.page);
+    }
+    for (const block of slideBlocks) {
       blocks.push({
         order: blocks.length,
         kind: block.kind,
@@ -142,10 +229,22 @@ export async function parsePptxDocument(
         sourceHint: block.sourceHint,
       });
     }
-    options.onProgress?.({ processed: index + 1, total: slideEntries.length });
+    options.onProgress?.({ processed: index + 1, total: totalPages });
   }
 
   if (blocks.length === 0) {
+    // 主提取路径（演示顺序 slide XML）无文本块时才调用 officeparser 兜底；
+    // 兜底输出不含页码信息，文本统一归入第 1 页（pageIndexKind 仍为 pptx_slide）。
+    let officeText: string;
+    try {
+      officeText = await parseOfficeAsync(buffer, {
+        ignoreNotes: true,
+        newlineDelimiter: "\n",
+        outputErrorToConsole: false,
+      });
+    } catch (error) {
+      throw mapOfficeParserError(error);
+    }
     const fallbackLines = officeText
       .split("\n")
       .map((line) => line.trim())
@@ -162,6 +261,8 @@ export async function parsePptxDocument(
         sourceHint: "none",
       });
     }
+    // 兜底文本无法按幻灯片归属，页级缺失信息不再可靠。
+    pagesWithoutText.length = 0;
   }
 
   const document: ExtractedDocument = {
@@ -172,5 +273,9 @@ export async function parsePptxDocument(
     parserVersion: PPTX_PARSER_VERSION,
     blocks,
   };
-  return { schemaVersion: SCHEMA_VERSION, document, pagesWithoutText: [] };
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    document,
+    pagesWithoutText: pagesWithoutText.toSorted((left, right) => left - right),
+  };
 }

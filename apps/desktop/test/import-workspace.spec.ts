@@ -186,6 +186,22 @@ describe("import & workspace", () => {
       second.handoutVersionId,
     ]);
     expect(filtered.versions.every((version) => version.localSourceAvailable)).toBe(true);
+
+    // workspace-index 丢失 / 损坏后从版本登记副本重建，课程 / 讲义标题不丢失
+    fs.rmSync(runtime.store.paths.indexFile());
+    const rebuilt = await runtime.store.loadIndex();
+    expect(rebuilt.courses.find((course) => course.courseId === first.courseId)?.title).toBe(
+      "数据结构课程",
+    );
+    expect(rebuilt.courses.find((course) => course.courseId === otherCourse.courseId)?.title).toBe(
+      "计算机网络课程",
+    );
+    expect(rebuilt.handouts.find((handout) => handout.handoutId === first.handoutId)?.title).toBe(
+      "第一章讲义",
+    );
+    expect(rebuilt.handouts.find((handout) => handout.handoutId === third.handoutId)?.title).toBe(
+      "第二章讲义",
+    );
   });
 
   it("blocks path traversal candidate ids and workspace path escapes", async () => {

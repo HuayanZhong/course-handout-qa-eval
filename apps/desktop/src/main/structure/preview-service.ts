@@ -35,8 +35,11 @@ export class PreviewService {
   }
 
   async previewSource(input: PreviewSourceInput): Promise<PreviewSourceResult> {
-    const meta = await this.structureService.requireSucceededMeta(input.handoutVersionId);
-    const tree = await this.store.readTree(input.handoutVersionId);
+    const { meta, tree } = await this.store.runExclusive(async () => {
+      const currentMeta = await this.structureService.requireSucceededMeta(input.handoutVersionId);
+      const currentTree = await this.store.readTree(input.handoutVersionId);
+      return { meta: currentMeta, tree: currentTree };
+    });
     const node = tree.nodes.find((item) => item.nodeId === input.nodeId);
     if (node === undefined) {
       raiseAppError({ code: "NODE_NOT_FOUND", guidance: "请刷新结构树后重试" });

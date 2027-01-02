@@ -6,6 +6,7 @@ import { importAndParse } from "./helpers.ts";
 import type { TestRuntime } from "./helpers.ts";
 import { createTestRuntime } from "./helpers.ts";
 import {
+  buildCmapPdf,
   buildCorruptedPdf,
   buildCorruptedZip,
   buildDocx,
@@ -140,6 +141,83 @@ describe("parse pipeline: pdf / docx / pptx", () => {
       "幻灯片第二页正文。",
       "第二段补充说明。",
     ]);
+  });
+
+  it("parses a Chinese PDF that relies on predefined CMap resources", async () => {
+    harness = await createTestRuntime();
+    const pdf = buildCmapPdf(["中文预定义CMap测试段落。"]);
+    const file = harness.writeSource("cmap-cjk.pdf", pdf);
+    const { handoutVersionId } = await importAndParse(harness, file, "CMap 中文 PDF");
+    const meta = await harness.runtime.store.readMeta(handoutVersionId);
+    expect(meta.versionStatus).toBe("succeeded");
+    const tree = await harness.runtime.store.readTree(handoutVersionId);
+    const paragraphs = tree.nodes.filter((node) => node.nodeType === "paragraph");
+    expect(paragraphs.map((node) => node.text)).toEqual(["中文预定义CMap测试段落。"]);
+  });
+
+  it("orders PPTX slides by presentation sldIdLst and numbers pages 1..N even after reorder/delete", async () => {
+    harness = await createTestRuntime();
+    const reordered = buildPptx(
+      [
+        { fileNumber: 1, title: "物理文件一", paragraphs: ["原第一页正文。"] },
+        { fileNumber: 2, title: "物理文件二", paragraphs: ["原第二页正文。"] },
+        { fileNumber: 3, title: "物理文件三", paragraphs: ["原第三页正文。"] },
+      ],
+      { order: [3, 1, 2] },
+    );
+    const file = harness.writeSource("reordered.pptx", reordered);
+    const { handoutVersionId } = await importAndParse(harness, file, "PPTX 重排");
+    const tree = await harness.runtime.store.readTree(handoutVersionId);
+    expect(tree.totalPages).toBe(3);
+    expect(tree.nodes.map((node) => node.title ?? node.text)).toEqual([
+      "物理文件三",
+      "原第三页正文。",
+      "物理文件一",
+      "原第一页正文。",
+      "物理文件二",
+      "原第二页正文。",
+    ]);
+    const paragraphs = tree.nodes.filter((node) => node.nodeType === "paragraph");
+    expect(paragraphs.map((node) => node.pageStart)).toEqual([1, 2, 3]);
+
+    const deleted = buildPptx(
+      [
+        { fileNumber: 1, title: "保留一", paragraphs: ["保留页一正文。"] },
+        { fileNumber: 3, title: "保留三", paragraphs: ["保留页三正文。"] },
+      ],
+      { order: [3, 1] },
+    );
+    const deletedFile = harness.writeSource("deleted-slide.pptx", deleted);
+    const deletedVersion = (await importAndParse(harness, deletedFile, "PPTX 删页"))
+      .handoutVersionId;
+    const deletedTree = await harness.runtime.store.readTree(deletedVersion);
+    expect(deletedTree.totalPages).toBe(2);
+    const deletedParagraphs = deletedTree.nodes.filter((node) => node.nodeType === "paragraph");
+    expect(deletedParagraphs.map((node) => node.pageStart)).toEqual([1, 2]);
+    expect(deletedParagraphs.map((node) => node.text)).toEqual([
+      "保留页三正文。",
+      "保留页一正文。",
+    ]);
+  });
+
+  it("preserves PPTX line breaks and tabs inside paragraphs", async () => {
+    harness = await createTestRuntime();
+    const pptx = buildPptx([
+      {
+        title: "富文本",
+        paragraphs: [],
+        rawParagraphs: [
+          "<a:p><a:r><a:t>Alpha</a:t></a:r><a:br/><a:r><a:t>Beta</a:t></a:r><a:tab/><a:r><a:t>Gamma</a:t></a:r></a:p>",
+          "<a:p><a:r><a:t>第一行</a:t></a:r><a:br/><a:r><a:t>第二行</a:t></a:r></a:p>",
+        ],
+      },
+    ]);
+    const file = harness.writeSource("rich.pptx", pptx);
+    const { handoutVersionId } = await importAndParse(harness, file, "PPTX 富文本");
+    const tree = await harness.runtime.store.readTree(handoutVersionId);
+    expect(
+      tree.nodes.filter((node) => node.nodeType === "paragraph").map((node) => node.text),
+    ).toEqual(["Alpha Beta Gamma", "第一行第二行"]);
   });
 
   it("extracts PPTX table text from graphicFrame containers", async () => {

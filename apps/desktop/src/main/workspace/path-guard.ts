@@ -148,6 +148,11 @@ export class WorkspacePaths {
     return this.join("handouts", assertSafeWorkspaceId(handoutVersionId), "meta.json");
   }
 
+  /** 内部登记副本（`courseTitle` / `handoutTitle`），供 workspace-index 重建时恢复标题。 */
+  registrationFile(handoutVersionId: string): string {
+    return this.join("handouts", assertSafeWorkspaceId(handoutVersionId), "registration.json");
+  }
+
   sourceFile(handoutVersionId: string, format: DocumentFormat): string {
     const id = assertSafeWorkspaceId(handoutVersionId, "handoutVersionId");
     return this.join("handouts", id, sourceFileName(format));

@@ -46,7 +46,7 @@ const STAGED_SOURCE_NAMES: ReadonlyMap<string, DocumentFormat> = new Map(
   documentFormatSchema.options.map((format) => [sourceFileName(format), format]),
 );
 
-async function readHeadBytes(filePath: string, length = 16): Promise<Uint8Array> {
+async function readHeadBytes(filePath: string, length = 1024): Promise<Uint8Array> {
   const handle = await fs.promises.open(filePath, "r");
   try {
     const buffer = Buffer.alloc(length);
@@ -259,6 +259,10 @@ export class ImportService {
         stagedPath,
         this.store.paths.sourceFile(handoutVersionId, format),
       );
+      await this.store.writeRegistration(handoutVersionId, {
+        courseTitle: resolved.courseTitle,
+        handoutTitle: resolved.handoutTitle,
+      });
       const now = this.now();
       const meta = parseMetadataSchema.parse({
         schemaVersion: SCHEMA_VERSION,
@@ -284,7 +288,12 @@ export class ImportService {
         lastParseAttempt: null,
       });
       await this.store.writeMeta(meta);
-      await this.store.removeStaging(input.candidateId);
+      await this.store.removeStaging(input.candidateId).catch(() => {
+        this.logger.warn("import.staging_cleanup_failed", {
+          handoutVersionId,
+          status: "warn",
+        });
+      });
       this.logger.info("import.version_created", {
         handoutVersionId,
         status: "pending",
@@ -319,7 +328,13 @@ export class ImportService {
   private resolveRegistration(
     index: WorkspaceIndex,
     input: ImportInput,
-  ): { index: WorkspaceIndex; courseId: string; handoutId: string } {
+  ): {
+    index: WorkspaceIndex;
+    courseId: string;
+    handoutId: string;
+    courseTitle: string;
+    handoutTitle: string;
+  } {
     const now = this.now();
     const courses = [...index.courses];
     const handouts = [...index.handouts];
@@ -369,6 +384,8 @@ export class ImportService {
       },
       courseId: course.courseId,
       handoutId: handout.handoutId,
+      courseTitle: course.title,
+      handoutTitle: handout.title,
     };
   }
 

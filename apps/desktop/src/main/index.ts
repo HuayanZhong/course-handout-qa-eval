@@ -207,22 +207,37 @@ function createRuntime(): DesktopRuntime {
 }
 
 function bootstrap(): void {
-  void app.whenReady().then(() => {
-    applyContentSecurityPolicy();
-    let runtime: DesktopRuntime | undefined;
-    if (typeof app.getPath === "function") {
-      runtime = createRuntime();
-      void runtime.ensureReady().catch(() => undefined);
-    }
-    registerIpcHandlers(() => mainWindow, runtime);
-    openMainWindow();
-
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        openMainWindow();
+  void app
+    .whenReady()
+    .then(() => {
+      applyContentSecurityPolicy();
+      let runtime: DesktopRuntime | undefined;
+      if (typeof app.getPath === "function") {
+        try {
+          runtime = createRuntime();
+        } catch {
+          dialog.showErrorBox("启动失败", "本地解析组件缺失或损坏，无法启动应用。");
+          app.quit();
+          return;
+        }
+        void runtime.ensureReady().catch(() => {
+          runtime?.logger.error("desktop.runtime_init_failed", {
+            errorCode: "IPC_INTERNAL_ERROR",
+          });
+        });
       }
+      registerIpcHandlers(() => mainWindow, runtime);
+      openMainWindow();
+
+      app.on("activate", () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          openMainWindow();
+        }
+      });
+    })
+    .catch(() => {
+      app.quit();
     });
-  });
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") {
@@ -231,4 +246,24 @@ function bootstrap(): void {
   });
 }
 
-bootstrap();
+function focusMainWindow(): void {
+  const window = mainWindow;
+  if (window === null || window.isDestroyed()) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.show();
+  window.focus();
+}
+
+// 单实例锁：避免第二个实例启动对账清理首个实例正在使用的 staging / 工作区数据。
+if (app.requestSingleInstanceLock()) {
+  app.on("second-instance", () => {
+    focusMainWindow();
+  });
+  bootstrap();
+} else {
+  app.quit();
+}

@@ -69,6 +69,9 @@ vi.mock("electron", () => {
     once = (_event: string, _listener: Listener) => undefined;
     on = (_event: string, _listener: Listener) => undefined;
     show = () => undefined;
+    focus = () => undefined;
+    restore = () => undefined;
+    isMinimized = () => false;
     loadURL = async (_url: string) => undefined;
     isDestroyed = () => this.destroyed;
 
@@ -90,6 +93,7 @@ vi.mock("electron", () => {
       getName: () => "course-handout-qa-eval",
       getVersion: () => "0.0.0",
       getPath: () => mocks.getUserData(),
+      requestSingleInstanceLock: () => true,
       whenReady: () => Promise.resolve(),
       on: (event: string, listener: Listener) => {
         mocks.appListeners.set(event, listener);

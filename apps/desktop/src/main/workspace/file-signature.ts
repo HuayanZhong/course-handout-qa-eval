@@ -27,7 +27,14 @@ export function isZipHeader(bytes: Uint8Array): boolean {
 }
 
 export function isPdfHeader(bytes: Uint8Array): boolean {
-  return startsWith(bytes, PDF_MAGIC);
+  // ISO 32000 允许 `%PDF-` 出现在文件前 1024 字节内（如带 BOM / 前导空白）。
+  const maxOffset = Math.min(bytes.length - PDF_MAGIC.length, 1024 - PDF_MAGIC.length);
+  for (let offset = 0; offset <= maxOffset; offset += 1) {
+    if (PDF_MAGIC.every((value, index) => bytes[offset + index] === value)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function detectFileSignature(bytes: Uint8Array): FileSignatureKind {

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { WorkerMessageHandler } from "pdfjs-dist/legacy/build/pdf.worker.mjs";
@@ -56,6 +57,41 @@ const globalWithPdfjsWorker = globalThis as { pdfjsWorker?: { WorkerMessageHandl
 if (globalWithPdfjsWorker.pdfjsWorker === undefined) {
   globalWithPdfjsWorker.pdfjsWorker = { WorkerMessageHandler };
 }
+
+/**
+ * pdfjs 预定义 CMap / 标准字体资源目录定位：
+ * - 打包后 worker（dist/main/parse/worker-entry.mjs）：同目录 `cmaps/`、`standard_fonts/`（build.mjs 复制）；
+ * - 主进程 CJS bundle（dist/main/index.js）：`parse/cmaps/`、`parse/standard_fonts/`；
+ * - 源码 / vitest（src/main/parse）：apps/desktop/node_modules/pdfjs-dist/{cmaps,standard_fonts}。
+ * Node 下 pdfjs 使用 `fs.readFile(url)` 读取，cMapUrl 必须是绝对文件系统路径、以 "/" 结尾（Windows 也转 "/"）。
+ */
+function resolvePdfResourceDir(name: "cmaps" | "standard_fonts"): string | null {
+  const candidates = [
+    path.resolve(__dirname, "parse", name),
+    path.resolve(__dirname, name),
+    path.resolve(__dirname, "../../../node_modules/pdfjs-dist", name),
+    path.resolve(__dirname, "../../node_modules/pdfjs-dist", name),
+    path.resolve(__dirname, "../node_modules/pdfjs-dist", name),
+    path.resolve(process.cwd(), "node_modules/pdfjs-dist", name),
+    path.resolve(process.cwd(), "apps/desktop/node_modules/pdfjs-dist", name),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function toPdfResourceUrl(directory: string | null): string | undefined {
+  if (directory === null) {
+    return undefined;
+  }
+  return `${directory.replaceAll("\\", "/").replace(/\/+$/, "")}/`;
+}
+
+const PDF_CMAP_URL = toPdfResourceUrl(resolvePdfResourceDir("cmaps"));
+const PDF_STANDARD_FONTS_URL = toPdfResourceUrl(resolvePdfResourceDir("standard_fonts"));
 
 const SENTENCE_END = /[。！？!?.；;]$/;
 const LINE_HEIGHT_BOLD_PATTERN = /bold|black|heavy/i;
@@ -281,6 +317,10 @@ export async function parsePdfDocument(
     useSystemFonts: false,
     disableFontFace: true,
     verbosity: 0,
+    ...(PDF_CMAP_URL !== undefined ? { cMapUrl: PDF_CMAP_URL, cMapPacked: true } : {}),
+    ...(PDF_STANDARD_FONTS_URL !== undefined
+      ? { standardFontDataUrl: PDF_STANDARD_FONTS_URL }
+      : {}),
   });
 
   try {
@@ -300,10 +340,16 @@ export async function parsePdfDocument(
       if (isSignalAborted(options.signal)) {
         throw new ParseCancelledError();
       }
-      const page = await pdfDocument.getPage(pageNumber);
-      const textContent = await page.getTextContent();
-      const items = toPositionedItems(textContent.items as readonly PdfTextItemLike[]);
-      const lines = groupLines(pageNumber, items);
+      let lines: RawLine[];
+      try {
+        const page = await pdfDocument.getPage(pageNumber);
+        const textContent = await page.getTextContent();
+        const items = toPositionedItems(textContent.items as readonly PdfTextItemLike[]);
+        lines = groupLines(pageNumber, items);
+      } catch (error) {
+        // 逐页提取异常（FormatError / InvalidPDFException 等）与文件级分类保持一致。
+        throw classifyPdfError(error);
+      }
       pagesLines.push(lines);
       if (lines.length === 0) {
         pagesWithoutText.push(pageNumber);

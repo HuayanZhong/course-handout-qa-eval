@@ -56,7 +56,10 @@ export function readZipEntries(
     }
     const name = buffer.subarray(nameStart, nameEnd).toString("utf8");
     cursor = nameEnd + extraLength + commentLength;
-
+    // 仅对需要读取的条目做本地头 / 解压上限校验：媒体等大条目不影响幻灯片 XML 提取。
+    if (include !== undefined && !include(name)) {
+      continue;
+    }
     if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== LOCAL_SIGNATURE) {
       throw new Error("zip local header corrupted");
     }
@@ -69,9 +72,6 @@ export function readZipEntries(
     const dataEnd = dataStart + compressedSize;
     if (dataEnd > buffer.length) {
       throw new Error("zip entry data out of range");
-    }
-    if (include !== undefined && !include(name)) {
-      continue;
     }
     const compressed = buffer.subarray(dataStart, dataEnd);
     let content: Buffer;

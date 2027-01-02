@@ -52,6 +52,11 @@ export function buildPdf(pages: PdfLine[][], options: PdfBuildOptions = {}): Buf
     .map((id) => `${String(id)} 0 R`)
     .join(" ")}] /Count ${String(pageIds.length)} >>`;
 
+  const encryptEntry = encryptId === null ? "" : ` /Encrypt ${String(encryptId)} 0 R`;
+  return assemblePdf(objects, catalogId, encryptEntry);
+}
+
+function assemblePdf(objects: readonly string[], rootId: number, trailerExtra = ""): Buffer {
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];
   for (let index = 0; index < objects.length; index += 1) {
@@ -63,9 +68,49 @@ export function buildPdf(pages: PdfLine[][], options: PdfBuildOptions = {}): Buf
   for (const offset of offsets) {
     pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
   }
-  const encryptEntry = encryptId === null ? "" : ` /Encrypt ${String(encryptId)} 0 R`;
-  pdf += `trailer\n<< /Size ${String(objects.length + 1)} /Root ${String(catalogId)} 0 R${encryptEntry} >>\nstartxref\n${String(xrefOffset)}\n%%EOF\n`;
+  pdf += `trailer\n<< /Size ${String(objects.length + 1)} /Root ${String(rootId)} 0 R${trailerExtra} >>\nstartxref\n${String(xrefOffset)}\n%%EOF\n`;
   return Buffer.from(pdf, "latin1");
+}
+
+/**
+ * 引用预定义 CMap（`UniGB-UCS2-H` / Adobe-GB1）且不嵌入字体的中文 PDF 样本：
+ * 文本为 UTF-16BE hex 字符串，解析需要 pdfjs 的 `cMapUrl` + `cmaps/*.bcmap`（GBK-EUC-H / UniGB-UCS2-H 等）。
+ */
+export function buildCmapPdf(lines: readonly string[]): Buffer {
+  const content =
+    lines.length === 0
+      ? ""
+      : lines
+          .map((line, index) => {
+            const hex = Buffer.from(line, "utf16le").swap16().toString("hex").toUpperCase();
+            return `BT /F1 12 Tf 72 ${String(720 - index * 24)} Td <${hex}> Tj ET`;
+          })
+          .join("\n") + "\n";
+  const objects: string[] = [];
+  const add = (body: string): number => {
+    objects.push(body);
+    return objects.length;
+  };
+  const catalogId = add("");
+  const pagesId = add("");
+  const descriptorId = add(
+    "<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 80 >>",
+  );
+  const cidFontId = add(
+    `<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /FontDescriptor ${String(descriptorId)} 0 R /DW 1000 >>`,
+  );
+  const type0FontId = add(
+    `<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [${String(cidFontId)} 0 R] >>`,
+  );
+  const contentId = add(
+    `<< /Length ${String(Buffer.byteLength(content, "latin1"))} >>\nstream\n${content}endstream`,
+  );
+  const pageId = add(
+    `<< /Type /Page /Parent ${String(pagesId)} 0 R /MediaBox [0 0 612 792] /Contents ${String(contentId)} 0 R /Resources << /Font << /F1 ${String(type0FontId)} 0 R >> >> >>`,
+  );
+  objects[catalogId - 1] = `<< /Type /Catalog /Pages ${String(pagesId)} 0 R >>`;
+  objects[pagesId - 1] = `<< /Type /Pages /Kids [${String(pageId)} 0 R] /Count 1 >>`;
+  return assemblePdf(objects, catalogId);
 }
 
 const CRC_TABLE = (() => {
@@ -190,22 +235,39 @@ export interface PptxSlideSpec {
   paragraphs: string[];
   /** 表格行（`p:graphicFrame` / `a:tbl`），用于验证非形状文本容器提取。 */
   tables?: string[][];
+  /** 原始 `<a:p>` XML（用于验证 `<a:br>` / `<a:tab>` 等富文本段落）。 */
+  rawParagraphs?: string[];
+  /** 物理文件名编号（`ppt/slides/slide<fileNumber>.xml`）；缺省按数组下标 +1。 */
+  fileNumber?: number;
+}
+
+export interface PptxBuildOptions {
+  /** 演示顺序（`p:sldIdLst`）：按 `fileNumber` 列出；缺省按数组顺序。 */
+  order?: readonly number[];
 }
 
 function pptxRunParagraph(text: string): string {
   return `<a:p><a:r><a:t>${xmlEscape(text)}</a:t></a:r></a:p>`;
 }
 
-export function buildPptx(slides: readonly PptxSlideSpec[]): Buffer {
+export function buildPptx(
+  slides: readonly PptxSlideSpec[],
+  options: PptxBuildOptions = {},
+): Buffer {
+  const fileNumbers = slides.map((slide, index) => slide.fileNumber ?? index + 1);
   const slideXml = slides.map((slide, index) => {
     const titleShape =
       slide.title === undefined
         ? ""
         : `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody>${pptxRunParagraph(slide.title)}</p:txBody></p:sp>`;
+    const bodyParagraphs = [
+      ...slide.paragraphs.map(pptxRunParagraph),
+      ...(slide.rawParagraphs ?? []),
+    ];
     const bodyShape =
-      slide.paragraphs.length === 0
+      bodyParagraphs.length === 0
         ? ""
-        : `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody>${slide.paragraphs.map(pptxRunParagraph).join("")}</p:txBody></p:sp>`;
+        : `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody>${bodyParagraphs.join("")}</p:txBody></p:sp>`;
     const tableShape =
       slide.tables === undefined || slide.tables.length === 0
         ? ""
@@ -221,24 +283,32 @@ export function buildPptx(slides: readonly PptxSlideSpec[]): Buffer {
             )
             .join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
     return {
-      name: `ppt/slides/slide${String(index + 1)}.xml`,
+      name: `ppt/slides/slide${String(fileNumbers[index] ?? index + 1)}.xml`,
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${titleShape}${bodyShape}${tableShape}</p:spTree></p:cSld></p:sld>`,
     };
   });
 
-  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>${slides
+  const order = options.order ?? fileNumbers;
+  const relIdByFileNumber = new Map<number, string>();
+  fileNumbers.forEach((fileNumber, index) => {
+    relIdByFileNumber.set(fileNumber, `rId${String(index + 1)}`);
+  });
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>${fileNumbers
     .map(
-      (_, index) =>
-        `<Override PartName="/ppt/slides/slide${String(index + 1)}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`,
+      (fileNumber) =>
+        `<Override PartName="/ppt/slides/slide${String(fileNumber)}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`,
     )
     .join("")}</Types>`;
-  const presentation = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst>${slides
-    .map((_, index) => `<p:sldId id="${String(256 + index)}" r:id="rId${String(index + 1)}"/>`)
-    .join("")}</p:sldIdLst></p:presentation>`;
-  const presentationRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${slides
+  const presentation = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst>${order
     .map(
-      (_, index) =>
-        `<Relationship Id="rId${String(index + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${String(index + 1)}.xml"/>`,
+      (fileNumber, index) =>
+        `<p:sldId id="${String(256 + index)}" r:id="${relIdByFileNumber.get(fileNumber) ?? ""}"/>`,
+    )
+    .join("")}</p:sldIdLst></p:presentation>`;
+  const presentationRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${fileNumbers
+    .map(
+      (fileNumber, index) =>
+        `<Relationship Id="rId${String(index + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${String(fileNumber)}.xml"/>`,
     )
     .join("")}</Relationships>`;
 

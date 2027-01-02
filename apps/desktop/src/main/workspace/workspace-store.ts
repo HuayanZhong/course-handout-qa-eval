@@ -55,6 +55,11 @@ export interface WorkspaceStoreOptions {
   hooks?: WorkspaceHooks;
 }
 
+export interface WorkspaceRegistration {
+  courseTitle: string;
+  handoutTitle: string;
+}
+
 export interface CommitInitialStructureInput {
   meta: ParseMetadata;
   tree: StructureTree;
@@ -141,7 +146,12 @@ export class WorkspaceStore {
       if (!isSafeWorkspaceId(entry.name)) {
         continue;
       }
-      await removeDirectoryRecursive(path.join(this.paths.stagingRoot(), entry.name));
+      try {
+        await removeDirectoryRecursive(path.join(this.paths.stagingRoot(), entry.name));
+      } catch {
+        // 启动清理 best-effort：单个被占用候选目录不得阻断工作区初始化。
+        this.logger.warn("workspace.staging_cleanup_failed", { status: "warn" });
+      }
     }
   }
 
@@ -297,9 +307,66 @@ export class WorkspaceStore {
   // 登记索引
   // -------------------------------------------------------------------------
 
+  private async readRegistration(handoutVersionId: string): Promise<WorkspaceRegistration | null> {
+    const file = this.paths.registrationFile(handoutVersionId);
+    if (!(await pathExists(file))) {
+      return null;
+    }
+    try {
+      const raw: unknown = JSON.parse(await fs.promises.readFile(file, "utf8"));
+      if (typeof raw !== "object" || raw === null) {
+        return null;
+      }
+      const record = raw as { courseTitle?: unknown; handoutTitle?: unknown };
+      if (
+        typeof record.courseTitle !== "string" ||
+        record.courseTitle.length === 0 ||
+        typeof record.handoutTitle !== "string" ||
+        record.handoutTitle.length === 0
+      ) {
+        return null;
+      }
+      return { courseTitle: record.courseTitle, handoutTitle: record.handoutTitle };
+    } catch {
+      return null;
+    }
+  }
+
+  private async readRegistrations(
+    metas: readonly ParseMetadata[],
+  ): Promise<Map<string, WorkspaceRegistration>> {
+    const registrations = new Map<string, WorkspaceRegistration>();
+    for (const meta of metas) {
+      const registration = await this.readRegistration(meta.handoutVersionId);
+      if (registration !== null) {
+        registrations.set(meta.handoutVersionId, registration);
+      }
+    }
+    return registrations;
+  }
+
+  async writeRegistration(
+    handoutVersionId: string,
+    registration: WorkspaceRegistration,
+  ): Promise<void> {
+    if (
+      registration.courseTitle.length === 0 ||
+      registration.handoutTitle.length === 0 ||
+      handoutVersionId.length === 0
+    ) {
+      raiseAppError({ code: "INTERNAL_ERROR", message: "工作区登记信息校验失败" });
+    }
+    await writeJsonAtomic(this.paths.registrationFile(handoutVersionId), {
+      schemaVersion: SCHEMA_VERSION,
+      courseTitle: registration.courseTitle,
+      handoutTitle: registration.handoutTitle,
+    });
+  }
+
   private buildIndexFromMetas(
     base: WorkspaceIndex | null,
     metas: readonly ParseMetadata[],
+    registrations: ReadonlyMap<string, WorkspaceRegistration> = new Map(),
   ): WorkspaceIndex {
     const courses = new Map<string, WorkspaceIndex["courses"][number]>();
     const handouts = new Map<string, WorkspaceIndex["handouts"][number]>();
@@ -311,11 +378,18 @@ export class WorkspaceStore {
         handouts.set(handout.handoutId, handout);
       }
     }
-    for (const meta of metas) {
+    const orderedMetas = [...metas].toSorted((left, right) => {
+      const byCreated = left.createdAt.localeCompare(right.createdAt);
+      return byCreated !== 0
+        ? byCreated
+        : left.handoutVersionId.localeCompare(right.handoutVersionId);
+    });
+    for (const meta of orderedMetas) {
+      const registration = registrations.get(meta.handoutVersionId);
       if (!courses.has(meta.courseId)) {
         courses.set(meta.courseId, {
           courseId: meta.courseId,
-          title: meta.title,
+          title: registration?.courseTitle ?? meta.title,
           createdAt: meta.createdAt,
         });
       }
@@ -324,7 +398,7 @@ export class WorkspaceStore {
         handouts.set(meta.handoutId, {
           handoutId: meta.handoutId,
           courseId: meta.courseId,
-          title: existing?.title ?? meta.title,
+          title: existing?.title ?? registration?.handoutTitle ?? meta.title,
           createdAt: existing?.createdAt ?? meta.createdAt,
         });
       }
@@ -356,7 +430,8 @@ export class WorkspaceStore {
     if (existing !== null) {
       return existing;
     }
-    return this.buildIndexFromMetas(null, await this.readAllMetas());
+    const metas = await this.readAllMetas();
+    return this.buildIndexFromMetas(null, metas, await this.readRegistrations(metas));
   }
 
   async saveIndex(index: WorkspaceIndex): Promise<WorkspaceIndex> {
@@ -370,7 +445,7 @@ export class WorkspaceStore {
 
   private async reconcileIndex(metas: readonly ParseMetadata[]): Promise<void> {
     const existing = await this.readIndexFile();
-    const rebuilt = this.buildIndexFromMetas(existing, metas);
+    const rebuilt = this.buildIndexFromMetas(existing, metas, await this.readRegistrations(metas));
     if (existing === null || JSON.stringify(existing) !== JSON.stringify(rebuilt)) {
       await writeJsonAtomic(this.paths.indexFile(), rebuilt);
     }
@@ -389,21 +464,32 @@ export class WorkspaceStore {
         continue;
       }
       const versionId = entry.name;
-      const metaFile = this.paths.metaFile(versionId);
-      if (!(await pathExists(metaFile))) {
-        await removeDirectoryRecursive(path.join(handoutsRoot, versionId));
-        this.logger.warn("workspace.version_orphan_removed", { handoutVersionId: versionId });
-        continue;
-      }
-      let meta: ParseMetadata;
       try {
-        meta = await this.readMeta(versionId);
+        const metaFile = this.paths.metaFile(versionId);
+        if (!(await pathExists(metaFile))) {
+          try {
+            await removeDirectoryRecursive(path.join(handoutsRoot, versionId));
+            this.logger.warn("workspace.version_orphan_removed", { handoutVersionId: versionId });
+          } catch {
+            this.logger.warn("workspace.version_orphan_cleanup_failed", {
+              handoutVersionId: versionId,
+            });
+          }
+          continue;
+        }
+        let meta: ParseMetadata;
+        try {
+          meta = await this.readMeta(versionId);
+        } catch {
+          this.logger.warn("workspace.meta_invalid", { handoutVersionId: versionId });
+          continue;
+        }
+        const reconciled = await this.reconcileVersion(meta);
+        metas.push(reconciled);
       } catch {
-        this.logger.warn("workspace.meta_invalid", { handoutVersionId: versionId });
-        continue;
+        // 单个版本对账失败不得阻断整个工作区启动。
+        this.logger.warn("workspace.version_reconcile_failed", { handoutVersionId: versionId });
       }
-      const reconciled = await this.reconcileVersion(meta);
-      metas.push(reconciled);
     }
     return metas;
   }
@@ -579,11 +665,14 @@ export class WorkspaceStore {
     }
     if (!treeValid || !sequenceValid) {
       const snapshot = await this.tryReadSnapshot(versionId, current);
-      if (snapshot !== null) {
+      try {
+        if (snapshot === null) {
+          throw new Error("snapshot missing");
+        }
         const restored = restoreStructureFromSnapshot(snapshot, { structureVersion: current });
         await writeJsonAtomic(this.paths.treeFile(versionId), restored.tree);
         await writeJsonAtomic(this.paths.paragraphsFile(versionId), restored.sequence);
-      } else {
+      } catch {
         this.logger.warn("workspace.payload_unrecoverable", { handoutVersionId: versionId });
       }
     }
@@ -616,6 +705,11 @@ export class WorkspaceStore {
       if (snapshotV1 !== null) {
         try {
           const restored = restoreStructureFromSnapshot(snapshotV1, { structureVersion: 1 });
+          const attempt = meta.lastParseAttempt;
+          const occurredAtMs =
+            attempt !== null && attempt.durationMs !== null
+              ? Date.parse(attempt.startedAt) + attempt.durationMs
+              : Number.NaN;
           events.push(
             structureChangeEventSchema.parse({
               schemaVersion: SCHEMA_VERSION,
@@ -624,7 +718,9 @@ export class WorkspaceStore {
               structureVersion: 1,
               previousStructureVersion: 0,
               contentHash: computeContentHash(restored.tree, restored.sequence),
-              occurredAt: meta.createdAt,
+              occurredAt: Number.isFinite(occurredAtMs)
+                ? new Date(occurredAtMs).toISOString()
+                : meta.createdAt,
             }),
           );
         } catch {
