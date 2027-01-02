@@ -12,13 +12,16 @@
  * 每次建树 / 校正 / 恢复后全量调用；失败即抛 `Error`（调用方视为内部不变量破坏）。
  */
 
-import { normalizedParagraphSequenceSchema, structureTreeSchema } from "@handout/contracts";
+import {
+  NODE_LEVEL_BY_TYPE,
+  normalizedParagraphSequenceSchema,
+  SCHEMA_VERSION,
+  structureTreeSchema,
+} from "@handout/contracts";
 
 import { codePointLength } from "../text/code-point.ts";
 import { canonicalJson } from "./canonicalize.ts";
 import type {
-  NodeLevel,
-  NodeType,
   NormalizedParagraph,
   NormalizedParagraphSequence,
   PageIndexKind,
@@ -29,13 +32,6 @@ import type {
   StructureSnapshot,
   StructureTree,
 } from "./types.ts";
-
-export const LEVEL_BY_NODE_TYPE: Readonly<Record<NodeType, NodeLevel>> = {
-  chapter: 1,
-  section: 2,
-  subsection: 3,
-  paragraph: 4,
-};
 
 export interface RecomputeInput {
   handoutVersionId: string;
@@ -68,6 +64,40 @@ function assertIntAtLeast(value: number, minimum: number, name: string): void {
   }
 }
 
+/**
+ * 按 DFS 阅读顺序把段落相对页区间（相对段落文本）平移为绝对码点区间（相对 normalizedBodyText）。
+ * 供建树与校正共用；`ordered` 必须已是 DFS 前序。
+ */
+export function absoluteParagraphPageRuns(
+  ordered: readonly SnapshotNode[],
+  relativeRuns: Readonly<Record<string, readonly PageRun[]>>,
+): Record<string, PageRun[]> {
+  const result: Record<string, PageRun[]> = {};
+  let cursor = 0;
+  for (const node of ordered) {
+    if (node.nodeType !== "paragraph") {
+      continue;
+    }
+    const text = must(node.text, `paragraph ${node.nodeId} missing text`);
+    const runs = relativeRuns[node.nodeId];
+    if (runs === undefined) {
+      throw new Error(`missing pageRuns for paragraph ${node.nodeId}`);
+    }
+    const charStart = cursor;
+    result[node.nodeId] = runs.map((run) => ({
+      page: run.page,
+      start: charStart + run.start,
+      end: charStart + run.end,
+    }));
+    cursor = charStart + codePointLength(text) + 1;
+  }
+  return result;
+}
+
+function sameStringArray(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
 function assertNodeContentShape(node: SnapshotNode, handoutVersionId: string): void {
   if (node.nodeId.length === 0 || node.parentId.length === 0) {
     throw new Error("nodeId / parentId must not be empty");
@@ -75,7 +105,7 @@ function assertNodeContentShape(node: SnapshotNode, handoutVersionId: string): v
   if (node.nodeId === handoutVersionId) {
     throw new Error(`nodeId must not equal handoutVersionId: ${node.nodeId}`);
   }
-  if (LEVEL_BY_NODE_TYPE[node.nodeType] !== node.level) {
+  if (NODE_LEVEL_BY_TYPE[node.nodeType] !== node.level) {
     throw new Error(`nodeType/level mismatch on ${node.nodeId}`);
   }
   if (node.nodeType === "paragraph") {
@@ -382,7 +412,7 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
   });
 
   const tree: StructureTree = {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     handoutVersionId,
     structureVersion,
     rootId,
@@ -391,7 +421,7 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     nodes: outNodes,
   };
   const sequence: NormalizedParagraphSequence = {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     handoutVersionId,
     structureVersion,
     totalPages,
@@ -400,7 +430,7 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     paragraphs,
   };
   const snapshot: StructureSnapshot = {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     handoutVersionId,
     structureVersion,
     totalPages,
@@ -428,8 +458,6 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
     ),
   };
 
-  structureTreeSchema.parse(tree);
-  normalizedParagraphSequenceSchema.parse(sequence);
   return { tree, sequence, snapshot };
 }
 
@@ -542,7 +570,7 @@ export function assertStructureInvariants(
       nodeMap,
       rootId,
     );
-    if (canonicalJson(paragraph.pathNodeIds) !== canonicalJson(expectedPath)) {
+    if (!sameStringArray(paragraph.pathNodeIds, expectedPath)) {
       throw new Error(`structure invariant failed: pathNodeIds mismatch on ${paragraph.nodeId}`);
     }
     if (paragraph.pageSegments === null) {

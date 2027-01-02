@@ -4,13 +4,11 @@
  * 不拆分代理对。
  */
 
-import { codePointLength } from "../text/code-point.ts";
-
 export function truncatePreview(text: string, maxChars: number): string {
   if (!Number.isInteger(maxChars) || maxChars < 1) {
     throw new RangeError(`maxChars must be an integer >= 1; got ${String(maxChars)}`);
   }
-  if (text.length <= maxChars && codePointLength(text) <= maxChars) {
+  if (text.length <= maxChars) {
     return text;
   }
   let result = "";

@@ -70,7 +70,10 @@ function isCjkCodePoint(codePoint: number): boolean {
 
 /** 校验 `pageRuns` 以码点为单位连续覆盖 `text` 的 `[0, codePointLength(text))` 且页号非降。 */
 export function assertPageRunsCoverText(text: string, pageRuns: readonly PageRun[]): void {
-  const length = codePoints(text).length;
+  assertPageRunsCoverLength(codePoints(text).length, pageRuns);
+}
+
+function assertPageRunsCoverLength(length: number, pageRuns: readonly PageRun[]): void {
   if (length === 0) {
     if (pageRuns.length !== 0) {
       throw new RangeError("pageRuns must be empty for empty text");
@@ -111,7 +114,7 @@ export function tagCodePointsWithPages(
   pageRuns: readonly PageRun[],
 ): TaggedCodePoint[] {
   const points = codePoints(text);
-  assertPageRunsCoverText(text, pageRuns);
+  assertPageRunsCoverLength(points.length, pageRuns);
   const tagged: TaggedCodePoint[] = [];
   for (const run of pageRuns) {
     for (let offset = run.start; offset < run.end; offset += 1) {
@@ -159,6 +162,9 @@ function applyNfcWithPages(input: readonly TaggedCodePoint[]): TaggedCodePoint[]
   }
   const raw = input.map((item) => item.ch).join("");
   const nfc = raw.normalize("NFC");
+  if (nfc === raw) {
+    return input.slice();
+  }
   const nfcPoints = codePoints(nfc);
 
   const nfdOfInput: TaggedCodePoint[] = [];

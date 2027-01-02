@@ -13,11 +13,14 @@
  *   （模块 1 解析运行时须由上层以 `NO_EXTRACTABLE_TEXT` 拒绝写出，不落空产物）。
  */
 
-import { codePointLength } from "../text/code-point.ts";
 import { computeContentHash } from "./content-hash.ts";
-import { createInitialNodeId } from "./node-id.ts";
+import { assertNodeIdAvailable, createInitialNodeId } from "./node-id.ts";
 import { normalizeTextWithPages } from "./normalize-text.ts";
-import { recomputeStructure, type RecomputeResult } from "./recompute-ranges.ts";
+import {
+  absoluteParagraphPageRuns,
+  recomputeStructure,
+  type RecomputeResult,
+} from "./recompute-ranges.ts";
 import type { ExtractedBlock, NodeLevel, NodeType, PageIndexKind, PageRun } from "./types.ts";
 
 export interface BuildStructureInput {
@@ -49,7 +52,7 @@ export function resolveHeadingLevel(headingLevelHint: number | null | undefined)
       `headingLevelHint must be a positive integer; got ${String(headingLevelHint)}`,
     );
   }
-  if (headingLevelHint <= 1) {
+  if (headingLevelHint === 1) {
     return 1;
   }
   if (headingLevelHint === 2) {
@@ -67,8 +70,6 @@ interface InitialNodeRecord {
   parentId: string;
   childIds: string[];
   anchorPage: number;
-  /** 段落规范化后的相对页区间（相对段落文本）；标题无此字段。 */
-  relativePageRuns?: PageRun[];
 }
 
 /**
@@ -108,8 +109,8 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
   }
 
   const rootId = handoutVersionId;
-  const records: InitialNodeRecord[] = [];
   const recordById = new Map<string, InitialNodeRecord>();
+  const relativeRunsByNodeId: Record<string, PageRun[]> = {};
   const rootChildIds: string[] = [];
   const counters: Record<NodeType, number> = {
     chapter: 0,
@@ -119,15 +120,12 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
   };
   const stack: { nodeId: string; level: NodeLevel }[] = [];
 
+  const reservedNodeIds = new Set<string>([handoutVersionId]);
   const nextNodeId = (nodeType: NodeType): string => {
     counters[nodeType] += 1;
     const nodeId = createInitialNodeId(nodeType, counters[nodeType]);
-    if (nodeId === handoutVersionId || nodeId === rootId) {
-      throw new Error(`nodeId collides with handoutVersionId / rootId: ${nodeId}`);
-    }
-    if (recordById.has(nodeId)) {
-      throw new Error(`nodeId collision: ${nodeId}`);
-    }
+    assertNodeIdAvailable(nodeId, reservedNodeIds);
+    reservedNodeIds.add(nodeId);
     return nodeId;
   };
 
@@ -182,7 +180,6 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
         childIds: [],
         anchorPage,
       };
-      records.push(record);
       recordById.set(nodeId, record);
       appendToParent(parentId, nodeId);
       stack.push({ nodeId, level });
@@ -198,35 +195,16 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
         parentId,
         childIds: [],
         anchorPage,
-        relativePageRuns: normalized.pageRuns,
       };
-      records.push(record);
+      relativeRunsByNodeId[nodeId] = normalized.pageRuns;
       recordById.set(nodeId, record);
       appendToParent(parentId, nodeId);
     }
   }
 
-  // Assign absolute paragraph page runs in DFS reading order (records are already DFS preorder).
-  const paragraphPageRuns: Record<string, PageRun[]> = {};
-  let cursor = 0;
-  for (const record of records) {
-    if (record.nodeType !== "paragraph") {
-      continue;
-    }
-    const text = record.text ?? "";
-    const charStart = cursor;
-    const charEnd = charStart + codePointLength(text);
-    const relativeRuns = record.relativePageRuns ?? [];
-    paragraphPageRuns[record.nodeId] = relativeRuns.map((run) => ({
-      page: run.page,
-      start: charStart + run.start,
-      end: charStart + run.end,
-    }));
-    cursor = charEnd + 1;
-  }
-
+  // Records are stored in creation order == DFS preorder; shift relative page runs to absolute offsets.
   const nodePageAnchors: Record<string, number> = {};
-  const snapshotNodes = records.map((record) => {
+  const snapshotNodes = [...recordById.values()].map((record) => {
     nodePageAnchors[record.nodeId] = record.anchorPage;
     return {
       nodeId: record.nodeId,
@@ -247,7 +225,7 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
     rootChildIds,
     nodes: snapshotNodes,
     nodePageAnchors,
-    paragraphPageRuns,
+    paragraphPageRuns: absoluteParagraphPageRuns(snapshotNodes, relativeRunsByNodeId),
   });
 
   return {

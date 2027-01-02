@@ -12,27 +12,29 @@
  * 拒绝返回 `{ ok: false, code, reasonCode, message }`（不修改任何输入；主进程映射为 `HandoutError`）。
  */
 
-import { correctionRecordSchema } from "@handout/contracts";
+import { correctionRecordSchema, NODE_LEVEL_BY_TYPE, SCHEMA_VERSION } from "@handout/contracts";
 
 import { HEADER_FOOTER_RULE_VERSION } from "../config/structure.ts";
-import { codePointLength } from "../text/code-point.ts";
 import { canonicalJson } from "./canonicalize.ts";
 import { computeContentHash } from "./content-hash.ts";
 import { resolveHeaderFooterCandidates } from "./header-footer-candidates.ts";
 import { createMergedNodeId } from "./node-id.ts";
 import { normalizePartsWithPages, normalizeText } from "./normalize-text.ts";
-import { recomputeStructure, restoreStructureFromSnapshot } from "./recompute-ranges.ts";
+import {
+  absoluteParagraphPageRuns,
+  recomputeStructure,
+  restoreStructureFromSnapshot,
+} from "./recompute-ranges.ts";
 import type {
   CorrectedBy,
   CorrectionRecord,
   CorrectionRejectReason,
   CorrectionType,
-  NodeLevel,
-  NodeType,
   NormalizedParagraphSequence,
   PageIndexKind,
   PageRun,
   SnapshotNode,
+  StructureNode,
   StructureSnapshot,
   StructureTree,
 } from "./types.ts";
@@ -118,13 +120,6 @@ function must<T>(value: T | undefined | null, message: string): T {
   }
   return value;
 }
-
-const LEVEL_BY_TYPE: Readonly<Record<NodeType, NodeLevel>> = {
-  chapter: 1,
-  section: 2,
-  subsection: 3,
-  paragraph: 4,
-};
 
 function buildWorking(
   currentTree: StructureTree,
@@ -227,7 +222,7 @@ function buildCorrectionRecord(input: {
   predecessorNodeIds: string[];
 }): CorrectionRecord {
   return correctionRecordSchema.parse({
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     correctionId: `c-${input.handoutVersionId}-v${String(input.afterVersion)}`,
     handoutVersionId: input.handoutVersionId,
     correctionType: input.correctionType,
@@ -249,25 +244,6 @@ function finalizeFromWorking(
   > & { beforeVersion: number },
 ): CorrectionApplied {
   const ordered = orderedWorkingNodes(working);
-  const paragraphPageRuns: Record<string, PageRun[]> = {};
-  let cursor = 0;
-  for (const node of ordered) {
-    if (node.nodeType !== "paragraph") {
-      continue;
-    }
-    const text = must(node.text, `paragraph ${node.nodeId} missing text`);
-    const charStart = cursor;
-    const relativeRuns = working.relativeRuns[node.nodeId];
-    if (relativeRuns === undefined) {
-      throw new Error(`missing relative pageRuns for paragraph ${node.nodeId}`);
-    }
-    paragraphPageRuns[node.nodeId] = relativeRuns.map((run) => ({
-      page: run.page,
-      start: charStart + run.start,
-      end: charStart + run.end,
-    }));
-    cursor = charStart + codePointLength(text) + 1;
-  }
   const recomputed = recomputeStructure({
     handoutVersionId: working.handoutVersionId,
     structureVersion: working.afterVersion,
@@ -276,7 +252,7 @@ function finalizeFromWorking(
     rootChildIds: working.rootChildIds,
     nodes: ordered,
     nodePageAnchors: working.anchors,
-    paragraphPageRuns,
+    paragraphPageRuns: absoluteParagraphPageRuns(ordered, working.relativeRuns),
   });
   const correction = buildCorrectionRecord({
     handoutVersionId: working.handoutVersionId,
@@ -497,20 +473,15 @@ function applyMergeNodes(
   let newTitle: string | null = null;
   let newText: string | null = null;
   if (nodeType === "paragraph") {
-    const parts = mergedNodes.map((node) =>
-      must(node.text, `paragraph ${node.nodeId} missing text`),
+    const merged = normalizePartsWithPages(
+      mergedNodes.map((node) => ({
+        text: must(node.text, `paragraph ${node.nodeId} missing text`),
+        pageRuns: must(
+          working.relativeRuns[node.nodeId],
+          `paragraph ${node.nodeId} missing pageRuns`,
+        ),
+      })),
     );
-    const partsWithRuns = mergedNodes.map((node) => ({
-      text: must(node.text, `paragraph ${node.nodeId} missing text`),
-      pageRuns: must(
-        working.relativeRuns[node.nodeId],
-        `paragraph ${node.nodeId} missing pageRuns`,
-      ),
-    }));
-    const merged = normalizePartsWithPages(partsWithRuns);
-    if (merged.text !== normalizeText(parts.join("\n"))) {
-      throw new Error(`merged text mismatch for ${newMergedId}`);
-    }
     if (merged.text.length === 0) {
       return reject("MERGE_TYPE_MISMATCH", "合并后文本为空");
     }
@@ -538,7 +509,7 @@ function applyMergeNodes(
   const newNode: SnapshotNode = {
     nodeId: newMergedId,
     nodeType,
-    level: LEVEL_BY_TYPE[nodeType],
+    level: NODE_LEVEL_BY_TYPE[nodeType],
     title: newTitle,
     text: newText,
     parentId,
@@ -584,27 +555,23 @@ function applyDeleteHeaderFooter(
   const candidateSet = new Set(resolved.paragraphIds);
   const inputNodeIds = correction.nodeIds;
 
-  let requestedIds: string[];
-  if (correction.mode === "selected") {
-    if (inputNodeIds === undefined || inputNodeIds.length === 0) {
-      return reject("SELECTION_REQUIRED", "未选择要删除的页眉页脚段落");
-    }
-    requestedIds = [...inputNodeIds];
-  } else if (inputNodeIds !== undefined) {
+  let requestedIds: readonly string[];
+  if (inputNodeIds !== undefined) {
     if (inputNodeIds.length === 0) {
       return reject("SELECTION_REQUIRED", "nodeIds 不能为空数组");
     }
-    requestedIds = [...inputNodeIds];
+    requestedIds = inputNodeIds;
+  } else if (correction.mode === "selected") {
+    return reject("SELECTION_REQUIRED", "未选择要删除的页眉页脚段落");
   } else {
     if (resolved.paragraphIds.length === 0) {
       return reject("NO_DELETE_CANDIDATES", "当前未发现页眉页脚候选段落");
     }
-    requestedIds = [...resolved.paragraphIds];
+    requestedIds = resolved.paragraphIds;
   }
 
-  const fallbackOrder = currentSequence.paragraphs.length;
-  const paragraphByNodeId = new Map(
-    currentSequence.paragraphs.map((paragraph) => [paragraph.nodeId, paragraph]),
+  const orderByNodeId = new Map(
+    currentSequence.paragraphs.map((paragraph) => [paragraph.nodeId, paragraph.order]),
   );
   for (const nodeId of requestedIds) {
     const node = working.nodeById.get(nodeId);
@@ -615,28 +582,28 @@ function applyDeleteHeaderFooter(
       return reject("DELETE_ONLY_HEADER_FOOTER_ALLOWED", "仅允许删除当前页眉页脚候选段落");
     }
   }
-  const uniqueIds = [...new Set(requestedIds)];
-  if (uniqueIds.length === 0) {
-    return reject("SELECTION_REQUIRED", "未选择要删除的页眉页脚段落");
-  }
-  const orderByNodeId = new Map(
-    currentSequence.paragraphs.map((paragraph) => [paragraph.nodeId, paragraph.order]),
-  );
-  const orderedIds = uniqueIds.toSorted(
+  const orderedIds = [...new Set(requestedIds)].toSorted(
     (left, right) =>
-      (orderByNodeId.get(left) ?? fallbackOrder) - (orderByNodeId.get(right) ?? fallbackOrder),
+      (orderByNodeId.get(left) ?? Number.MAX_SAFE_INTEGER) -
+      (orderByNodeId.get(right) ?? Number.MAX_SAFE_INTEGER),
   );
+  const deletedSet = new Set(orderedIds);
+  const affectedParentIds = new Set<string>();
   for (const nodeId of orderedIds) {
-    if (!paragraphByNodeId.has(nodeId)) {
-      return rejectNodeNotFound(nodeId);
-    }
     const node = must(working.nodeById.get(nodeId), `paragraph ${nodeId} missing`);
-    removeFromParent(working, nodeId, node.parentId);
+    affectedParentIds.add(node.parentId);
     working.nodeById.delete(nodeId);
     delete working.anchors[nodeId];
     delete working.relativeRuns[nodeId];
   }
-  const deletedSet = new Set(orderedIds);
+  for (const parentId of affectedParentIds) {
+    if (parentId === working.handoutVersionId) {
+      working.rootChildIds = working.rootChildIds.filter((childId) => !deletedSet.has(childId));
+    } else {
+      const parent = must(working.nodeById.get(parentId), `parent ${parentId} missing`);
+      parent.childIds = parent.childIds.filter((childId) => !deletedSet.has(childId));
+    }
+  }
   working.nodes = working.nodes.filter((node) => !deletedSet.has(node.nodeId));
 
   return finalizeFromWorking(working, {
@@ -654,13 +621,30 @@ function applyDeleteHeaderFooter(
   });
 }
 
+function nodesEqual(left: StructureNode, right: StructureNode): boolean {
+  return (
+    left.nodeId === right.nodeId &&
+    left.nodeType === right.nodeType &&
+    left.level === right.level &&
+    left.title === right.title &&
+    left.text === right.text &&
+    left.parentId === right.parentId &&
+    left.pageStart === right.pageStart &&
+    left.pageEnd === right.pageEnd &&
+    left.charStart === right.charStart &&
+    left.charEnd === right.charEnd &&
+    left.childIds.length === right.childIds.length &&
+    left.childIds.every((childId, index) => childId === right.childIds[index])
+  );
+}
+
 function diffAffectedNodeIds(before: StructureTree, after: StructureTree): string[] {
   const beforeById = new Map(before.nodes.map((node) => [node.nodeId, node]));
   const afterById = new Map(after.nodes.map((node) => [node.nodeId, node]));
   const affected: string[] = [];
   for (const node of before.nodes) {
     const afterNode = afterById.get(node.nodeId);
-    if (afterNode === undefined || canonicalJson(node) !== canonicalJson(afterNode)) {
+    if (afterNode === undefined || !nodesEqual(node, afterNode)) {
       affected.push(node.nodeId);
     }
   }
@@ -697,15 +681,8 @@ function applyRevertToVersion(
   }
   let recomputed: ReturnType<typeof recomputeStructure>;
   try {
-    recomputed = recomputeStructure({
-      handoutVersionId: targetSnapshot.handoutVersionId,
+    recomputed = restoreStructureFromSnapshot(targetSnapshot, {
       structureVersion: working.afterVersion,
-      totalPages: targetSnapshot.totalPages,
-      pageIndexKind: targetSnapshot.pageIndexKind,
-      rootChildIds: targetSnapshot.rootChildIds,
-      nodes: targetSnapshot.nodes,
-      nodePageAnchors: targetSnapshot.nodePageAnchors,
-      paragraphPageRuns: targetSnapshot.paragraphPageRuns,
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "invalid target snapshot";

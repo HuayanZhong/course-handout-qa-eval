@@ -13,6 +13,8 @@
  * `repeated_across_pages` 分组；待解析层与契约补齐来源标记后再启用另两种 reason（需升版并复核）。
  */
 
+import { SCHEMA_VERSION } from "@handout/contracts";
+
 import { HEADER_FOOTER_RULE_V1, HEADER_FOOTER_RULE_VERSION } from "../config/structure.ts";
 import { sha256Hex } from "./content-hash.ts";
 import { truncatePreview } from "./preview-text.ts";
@@ -63,35 +65,32 @@ export function resolveHeaderFooterCandidates(
   sequence: NormalizedParagraphSequence,
 ): ResolvedHeaderFooterCandidates {
   const edgeIds = computeEdgeParagraphIds(sequence);
-  const groupsByText = new Map<string, NormalizedParagraph[]>();
-  const textOrder: string[] = [];
+  const groupsByText = new Map<string, { paragraph: NormalizedParagraph; page: number }[]>();
   for (const paragraph of sequence.paragraphs) {
     if (!edgeIds.has(paragraph.nodeId) || paragraph.pageStart === null) {
       continue;
     }
+    const page = paragraph.pageStart;
     const existing = groupsByText.get(paragraph.text);
     if (existing === undefined) {
-      groupsByText.set(paragraph.text, [paragraph]);
-      textOrder.push(paragraph.text);
+      groupsByText.set(paragraph.text, [{ paragraph, page }]);
     } else {
-      existing.push(paragraph);
+      existing.push({ paragraph, page });
     }
   }
 
   const groups: HeaderFooterCandidateGroup[] = [];
   const paragraphIds: string[] = [];
   const groupByParagraphId = new Map<string, string>();
-  for (const text of textOrder) {
-    const occurrences = groupsByText.get(text) ?? [];
-    const distinctPages = [...new Set(occurrences.map((paragraph) => paragraph.pageStart))].filter(
-      (page): page is number => page !== null,
+  for (const [text, occurrences] of groupsByText) {
+    const distinctPages = [...new Set(occurrences.map((item) => item.page))].toSorted(
+      (left, right) => left - right,
     );
     if (distinctPages.length < HEADER_FOOTER_RULE_V1.minDistinctPages) {
       continue;
     }
-    distinctPages.sort((left, right) => left - right);
     const groupKey = `hf-${HEADER_FOOTER_RULE_VERSION}-repeated-${sha256Hex(text).slice(0, 12)}`;
-    const groupParagraphIds = occurrences.map((paragraph) => paragraph.nodeId);
+    const groupParagraphIds = occurrences.map((item) => item.paragraph.nodeId);
     groups.push({
       groupKey,
       normalizedTextPreview: truncatePreview(text, HEADER_FOOTER_RULE_V1.previewMaxCodePoints),
@@ -119,7 +118,7 @@ export function listHeaderFooterCandidates(input: {
 }): HeaderFooterCandidatesResult {
   const resolved = resolveHeaderFooterCandidates(input.sequence);
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     ruleVersion: resolved.ruleVersion,
     groups: resolved.groups,
   };
@@ -157,7 +156,7 @@ export function previewDeleteStructure(input: PreviewDeleteInput): DeletePreview
     });
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     handoutVersionId: input.sequence.handoutVersionId,
     ruleVersion: resolved.ruleVersion,
     hits,
