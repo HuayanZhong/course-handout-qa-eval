@@ -49,7 +49,13 @@ export class SupabaseJwtVerifier implements AuthTokenVerifier {
   }
 
   async verify(token: string): Promise<VerifiedAuthClaims | null> {
-    const client = this.getClient();
+    let client: SupabaseClient;
+    try {
+      client = this.getClient();
+    } catch {
+      // fail-closed：未注入配置时按无效凭证拒绝（UNAUTHENTICATED），不把配置缺失升级为 500。
+      return null;
+    }
     try {
       const { data, error } = await client.auth.getClaims(token);
       if (error || !data) {

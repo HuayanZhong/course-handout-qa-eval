@@ -140,11 +140,18 @@ export const chunksSyncPayloadSchema = z
   });
 export type ChunksSyncPayload = z.infer<typeof chunksSyncPayloadSchema>;
 
-/** `qa_record` 负载：复用既有 `qaRecordCreateSchema`。 */
+/**
+ * `qa_record` 负载：复用既有 `qaRecordCreateSchema`。
+ * 注意（T7 SyncModule 约定）：payload 内的 `workspaceId` 必须等于请求上下文 workspace，`userId` 等身份字段
+ * 不得信任 body 自报（B-9：身份只取自请求上下文 / 数据库记录）。
+ */
 export const qaRecordSyncPayloadSchema = qaRecordCreateSchema;
 export type QaRecordSyncPayload = z.infer<typeof qaRecordSyncPayloadSchema>;
 
-/** `validation_record` 负载：复用既有 `validationRecordCreateSchema`。 */
+/**
+ * `validation_record` 负载：复用既有 `validationRecordCreateSchema`。
+ * 注意（T7）：`workspaceId` 必须等于请求上下文 workspace，身份字段不从 body 自报（B-9）。
+ */
 export const validationRecordSyncPayloadSchema = validationRecordCreateSchema;
 export type ValidationRecordSyncPayload = z.infer<typeof validationRecordSyncPayloadSchema>;
 

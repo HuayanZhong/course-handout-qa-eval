@@ -49,7 +49,10 @@ export const INDEX_STATUSES = ["absent", "pendingIndex", "ready", "failed"] as c
 export const indexStatusSchema = z.enum(INDEX_STATUSES);
 export type IndexStatus = z.infer<typeof indexStatusSchema>;
 
-/** 本地同步状态视图（`sync:getState` FOMA-37 视图投影；FOMA-33 `SYNC_IPC_CHANNELS` 开关快照保持并存）。 */
+/**
+ * FOMA-37 同步状态视图（供主进程内部状态 / T9/T10 后续增量组合返回使用；
+ * FOMA-33 既有 `sync:getState` 当前仍返回 `syncSwitchSnapshotSchema`，两者字段不同名不冲突）。
+ */
 export const syncStateViewSchema = z
   .object({
     enabled: z.boolean(),

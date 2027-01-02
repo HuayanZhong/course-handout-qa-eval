@@ -202,11 +202,9 @@ describe("AppModule / ConfigModule (no env required in module factories)", () =>
 });
 
 describe("config-injected verifier and pg pool (lazy creation)", () => {
-  it("SupabaseJwtVerifier does not read process.env and throws lazily when unconfigured", async () => {
+  it("SupabaseJwtVerifier does not read process.env and fails closed (null) when unconfigured", async () => {
     const verifier = new SupabaseJwtVerifier(null);
-    await expect(verifier.verify("any-token")).rejects.toThrow(
-      "Supabase auth verification configuration is missing",
-    );
+    await expect(verifier.verify("any-token")).resolves.toBeNull();
     expect(() => new SupabaseJwtVerifier()).not.toThrow();
   });
 

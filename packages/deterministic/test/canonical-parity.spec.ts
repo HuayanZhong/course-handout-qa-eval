@@ -18,6 +18,13 @@ describe("canonicalJson / compareCodePoints single source parity (B-2)", () => {
     expect(canonicalJson).toBe(contractCanonicalJson);
     expect(compareCodePoints).toBe(contractCompareCodePoints);
     expect(compareCodePoints("😀", "�")).toBeGreaterThan(0);
+    const sample = { b: 1, a: [3, 1, 2], skipped: undefined, "😀": "字", "�": "✓" };
+    expect(canonicalJson(sample)).toBe(contractCanonicalJson(sample));
+    expect(canonicalJson(sample)).toBe('{"a":[3,1,2],"b":1,"�":"✓","😀":"字"}');
+    // sha256Hex 保留在 deterministic（纯 TS），用于校验规范 JSON 字节一致性
+    expect(sha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
   });
 
   it("computes the frozen payload_hash vector for the sync preimage", () => {
