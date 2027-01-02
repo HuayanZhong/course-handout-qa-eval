@@ -149,6 +149,14 @@ begin
   ) then
     raise exception 'RP-01 failed: PUBLIC must NOT execute match_chunks_fts';
   end if;
+  if exists (
+    select 1
+    from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    where p.oid = 'public.match_chunks_vector(uuid,uuid,extensions.vector,integer,double precision)'::regprocedure
+      and a.grantee = 0
+  ) then
+    raise exception 'RP-01 failed: PUBLIC must NOT execute match_chunks_vector';
+  end if;
 end
 $$;
 

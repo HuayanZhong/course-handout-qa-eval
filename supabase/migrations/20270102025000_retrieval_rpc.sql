@@ -18,6 +18,8 @@
 --     p_query_tsquery 为 null / 空串 / p_match_count <= 0 直接返回 0 行（纵深防御，不依赖 AND 求值顺序）；
 --   - 向量：dist = embedding <=> query_embedding，score = 1 - dist；过滤 embedding is not null 且
 --     score >= p_min_similarity；按 dist asc, chunk_id asc 排序与排名（便于 HNSW 走索引；tie-break 不依赖浮点相等）；
+--   - 当前实现为过滤后精确排序（row_number over dist/score, chunk_id）；planner 不走 HNSW ANN 排序
+--     （全量过滤 + Sort，结果确定可复现）；HNSW 索引留作后续 ANN 路径或 T15 EXPLAIN 留证；
 --   - 两 RPC 返回 table(chunk_id text, "rank" integer, score double precision)，1-based row_number，
 --     order by score desc, chunk_id asc（FTS）/ dist asc, chunk_id asc（向量），limit p_match_count；
 --   - SECURITY INVOKER + 固定 search_path=''（在调用方 authenticated RLS 上下文中执行）；
