@@ -80,7 +80,6 @@ export function resolveHeaderFooterCandidates(
   }
 
   const groups: HeaderFooterCandidateGroup[] = [];
-  const paragraphIds: string[] = [];
   const groupByParagraphId = new Map<string, string>();
   for (const [text, occurrences] of groupsByText) {
     const distinctPages = [...new Set(occurrences.map((item) => item.page))].toSorted(
@@ -100,10 +99,12 @@ export function resolveHeaderFooterCandidates(
       ruleVersion: HEADER_FOOTER_RULE_VERSION,
     });
     for (const nodeId of groupParagraphIds) {
-      paragraphIds.push(nodeId);
       groupByParagraphId.set(nodeId, groupKey);
     }
   }
+  const paragraphIds = sequence.paragraphs
+    .filter((paragraph) => groupByParagraphId.has(paragraph.nodeId))
+    .map((paragraph) => paragraph.nodeId);
   return {
     ruleVersion: HEADER_FOOTER_RULE_VERSION,
     paragraphIds,

@@ -155,7 +155,12 @@ function stripBomAndUnifyNewlines(input: readonly TaggedCodePoint[]): TaggedCode
   return out;
 }
 
-/** 对带页归属的码点序列做 NFC，输出码点按 NFD 展开的首个来源码点继承页归属。 */
+/**
+ * 对带页归属的码点序列做 NFC：输出码点继承其 NFD 展开中首个来源码点的页归属。
+ *
+ * 逐码点 NFD 拼接可能因组合记号规范重排与整串 NFD 顺序不同，因此按「分解字符 → 来源页队列」
+ * 消费（NFC 输出码点的 NFD 展开逐个取该字符最早的未消费来源页），既处理组合合成也处理规范重排。
+ */
 function applyNfcWithPages(input: readonly TaggedCodePoint[]): TaggedCodePoint[] {
   if (input.length === 0) {
     return [];
@@ -165,37 +170,43 @@ function applyNfcWithPages(input: readonly TaggedCodePoint[]): TaggedCodePoint[]
   if (nfc === raw) {
     return input.slice();
   }
-  const nfcPoints = codePoints(nfc);
 
-  const nfdOfInput: TaggedCodePoint[] = [];
+  const pagesByDecomposedChar = new Map<string, number[]>();
   for (const item of input) {
     for (const decomposed of codePoints(item.ch.normalize("NFD"))) {
-      nfdOfInput.push({ ch: decomposed, page: item.page });
+      const list = pagesByDecomposedChar.get(decomposed);
+      if (list === undefined) {
+        pagesByDecomposedChar.set(decomposed, [item.page]);
+      } else {
+        list.push(item.page);
+      }
     }
   }
-  const nfdOfOutput = codePoints(nfc.normalize("NFD"));
-  if (nfdOfOutput.length !== nfdOfInput.length) {
-    throw new Error("normalizeText: NFC/NFD code point alignment failed");
-  }
-  for (let index = 0; index < nfdOfOutput.length; index += 1) {
-    if (nfdOfOutput[index] !== nfdOfInput[index]?.ch) {
+  const consumedByChar = new Map<string, number>();
+  const result: TaggedCodePoint[] = [];
+  for (const output of codePoints(nfc)) {
+    const expansion = codePoints(output.normalize("NFD"));
+    let firstPage: number | null = null;
+    for (let index = 0; index < expansion.length; index += 1) {
+      const expandedChar = expansion[index];
+      if (expandedChar === undefined) {
+        continue;
+      }
+      const list = pagesByDecomposedChar.get(expandedChar);
+      const consumed = consumedByChar.get(expandedChar) ?? 0;
+      const page = list?.[consumed];
+      if (page === undefined) {
+        throw new Error("normalizeText: NFC/NFD code point alignment failed");
+      }
+      consumedByChar.set(expandedChar, consumed + 1);
+      if (index === 0) {
+        firstPage = page;
+      }
+    }
+    if (firstPage === null) {
       throw new Error("normalizeText: NFC/NFD code point alignment failed");
     }
-  }
-
-  const result: TaggedCodePoint[] = [];
-  let cursor = 0;
-  for (const codePoint of nfcPoints) {
-    const expansionLength = codePoints(codePoint.normalize("NFD")).length;
-    const source = nfdOfInput[cursor];
-    if (source === undefined) {
-      throw new Error("normalizeText: NFC composition consumed past input");
-    }
-    result.push({ ch: codePoint, page: source.page });
-    cursor += expansionLength;
-  }
-  if (cursor !== nfdOfInput.length) {
-    throw new Error("normalizeText: NFC composition did not consume all input");
+    result.push({ ch: output, page: firstPage });
   }
   return result;
 }

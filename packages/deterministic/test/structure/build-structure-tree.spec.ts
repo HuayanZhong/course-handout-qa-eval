@@ -334,6 +334,33 @@ describe("buildStructureTree (AC-09 ~ AC-14 pure functions)", () => {
     assertStructureInvariants(result.tree, result.sequence, result.snapshot);
   });
 
+  it("anchors nodes on the page of the first retained character after trimming", () => {
+    const result = buildStructureTree({
+      handoutVersionId: "hv-anchor",
+      totalPages: 2,
+      pageIndexKind: "pdf_physical",
+      blocks: [
+        makeBlock({
+          order: 0,
+          kind: "paragraph",
+          text: "\nHello",
+          pageRuns: [
+            { page: 1, start: 0, end: 1 },
+            { page: 2, start: 1, end: 6 },
+          ],
+        }),
+      ],
+    });
+    expect(result.sequence.paragraphs[0]).toMatchObject({
+      text: "Hello",
+      pageStart: 2,
+      pageEnd: 2,
+      pageSegments: [{ page: 2, charStart: 0, charEnd: 5 }],
+    });
+    expect(result.tree.nodes[0]).toMatchObject({ pageStart: 2, pageEnd: 2 });
+    assertStructureInvariants(result.tree, result.sequence, result.snapshot);
+  });
+
   it("produces a legal empty tree and empty sequence when no extractable blocks remain", () => {
     const result = buildStructureTree({
       handoutVersionId: "hv-empty",

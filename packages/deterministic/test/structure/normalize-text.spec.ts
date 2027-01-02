@@ -98,6 +98,20 @@ describe("normalizeTextWithPages (A3 page ownership)", () => {
     ]);
   });
 
+  it("handles canonical reordering of combining marks across source code points", () => {
+    const result = normalizeTextWithPages("a\u0315\u0300", [
+      { page: 1, start: 0, end: 1 },
+      { page: 2, start: 1, end: 2 },
+      { page: 3, start: 2, end: 3 },
+    ]);
+    expect(result.text).toBe("a\u0315\u0300".normalize("NFC"));
+    expect(result.text).toBe("\u00e0\u0315");
+    expect(result.pageRuns).toEqual([
+      { page: 1, start: 0, end: 1 },
+      { page: 2, start: 1, end: 2 },
+    ]);
+  });
+
   it("returns an empty normalized result for whitespace-only text", () => {
     expect(normalizeTextWithPages(" \n ", [{ page: 1, start: 0, end: 3 }])).toEqual({
       text: "",

@@ -482,6 +482,16 @@ function applyMergeNodes(
         ),
       })),
     );
+    for (let index = 1; index < merged.pageRuns.length; index += 1) {
+      const previous = merged.pageRuns[index - 1];
+      const current = merged.pageRuns[index];
+      if (previous !== undefined && current !== undefined && current.page < previous.page) {
+        return reject(
+          "ILLEGAL_PARENT_CHILD",
+          "合并后段落页序非单调，无法形成合法 pageSegments；请先恢复阅读顺序",
+        );
+      }
+    }
     if (merged.text.length === 0) {
       return reject("MERGE_TYPE_MISMATCH", "合并后文本为空");
     }

@@ -15,6 +15,7 @@
 import {
   NODE_LEVEL_BY_TYPE,
   normalizedParagraphSequenceSchema,
+  pageIndexKindSchema,
   SCHEMA_VERSION,
   structureTreeSchema,
 } from "@handout/contracts";
@@ -57,6 +58,8 @@ function must<T>(value: T | undefined | null, message: string): T {
   }
   return value;
 }
+
+const KNOWN_PAGE_INDEX_KINDS: ReadonlySet<string> = new Set(pageIndexKindSchema.options);
 
 function assertIntAtLeast(value: number, minimum: number, name: string): void {
   if (!Number.isInteger(value) || value < minimum) {
@@ -292,6 +295,9 @@ export function recomputeStructure(input: RecomputeInput): RecomputeResult {
   }
   assertIntAtLeast(structureVersion, 1, "structureVersion");
   assertIntAtLeast(totalPages, 1, "totalPages");
+  if (!KNOWN_PAGE_INDEX_KINDS.has(pageIndexKind)) {
+    throw new Error(`unknown pageIndexKind: ${String(pageIndexKind)}`);
+  }
 
   const { ordered, nodeMap } = dfsPreorder(handoutVersionId, rootChildIds, nodes);
   const rootId = handoutVersionId;
@@ -622,12 +628,21 @@ export function assertStructureInvariants(
     throw new Error("structure invariant failed: empty paragraph list requires empty body");
   }
 
-  // Paragraph node ranges must equal sequence ranges.
+  // Paragraph node ranges / pages must equal sequence ranges / pages.
   const treeNodeById = new Map(tree.nodes.map((node) => [node.nodeId, node]));
   for (const paragraph of sequence.paragraphs) {
     const node = must(treeNodeById.get(paragraph.nodeId), "paragraph node missing");
     if (node.charStart !== paragraph.charStart || node.charEnd !== paragraph.charEnd) {
       throw new Error(`structure invariant failed: node range mismatch on ${paragraph.nodeId}`);
+    }
+    if (
+      paragraph.pageStart !== null &&
+      paragraph.pageEnd !== null &&
+      (node.pageStart !== paragraph.pageStart || node.pageEnd !== paragraph.pageEnd)
+    ) {
+      throw new Error(
+        `structure invariant failed: node page range mismatch on ${paragraph.nodeId}`,
+      );
     }
   }
 
@@ -635,15 +650,28 @@ export function assertStructureInvariants(
   const paragraphByNodeId = new Map(
     sequence.paragraphs.map((paragraph) => [paragraph.nodeId, paragraph]),
   );
-  const headingSpan = new Map<string, { charStart: number | null; charEnd: number | null }>();
+  interface SpanAggregate {
+    charStart: number | null;
+    charEnd: number | null;
+    minPage: number | null;
+    maxPage: number | null;
+  }
+  const headingSpan = new Map<string, SpanAggregate>();
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
     const node = must(ordered[index], "node missing");
     if (node.nodeType === "paragraph") {
       const paragraph = must(paragraphByNodeId.get(node.nodeId), "paragraph missing");
-      headingSpan.set(node.nodeId, { charStart: paragraph.charStart, charEnd: paragraph.charEnd });
+      headingSpan.set(node.nodeId, {
+        charStart: paragraph.charStart,
+        charEnd: paragraph.charEnd,
+        minPage: paragraph.pageStart,
+        maxPage: paragraph.pageEnd,
+      });
     } else {
       let firstStart: number | null = null;
       let lastEnd: number | null = null;
+      let minPage: number | null = null;
+      let maxPage: number | null = null;
       for (const childId of node.childIds) {
         const childSpan = must(headingSpan.get(childId), `child span missing ${childId}`);
         if (childSpan.charStart !== null && childSpan.charEnd !== null) {
@@ -652,14 +680,32 @@ export function assertStructureInvariants(
           }
           lastEnd = childSpan.charEnd;
         }
+        if (childSpan.minPage !== null && childSpan.maxPage !== null) {
+          minPage = minPage === null ? childSpan.minPage : Math.min(minPage, childSpan.minPage);
+          maxPage = maxPage === null ? childSpan.maxPage : Math.max(maxPage, childSpan.maxPage);
+        }
       }
-      headingSpan.set(node.nodeId, { charStart: firstStart, charEnd: lastEnd });
+      headingSpan.set(node.nodeId, {
+        charStart: firstStart,
+        charEnd: lastEnd,
+        minPage,
+        maxPage,
+      });
     }
   }
   for (const node of tree.nodes) {
     const span = must(headingSpan.get(node.nodeId), `span missing ${node.nodeId}`);
     if (node.charStart !== span.charStart || node.charEnd !== span.charEnd) {
       throw new Error(`structure invariant failed: node ${node.nodeId} char span mismatch`);
+    }
+    if (
+      span.minPage !== null &&
+      span.maxPage !== null &&
+      (node.pageStart > span.minPage || node.pageEnd < span.maxPage)
+    ) {
+      throw new Error(
+        `structure invariant failed: node ${node.nodeId} page span does not cover descendants`,
+      );
     }
     if (node.pageStart > node.pageEnd || node.pageEnd > tree.totalPages || node.pageStart < 1) {
       throw new Error(`structure invariant failed: node ${node.nodeId} page range invalid`);

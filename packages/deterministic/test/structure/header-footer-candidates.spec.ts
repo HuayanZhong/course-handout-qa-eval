@@ -11,6 +11,7 @@ import { canonicalJson } from "../../src/structure/canonicalize.ts";
 import {
   listHeaderFooterCandidates,
   previewDeleteStructure,
+  resolveHeaderFooterCandidates,
 } from "../../src/structure/header-footer-candidates.ts";
 import { assertStructureInvariants } from "../../src/structure/recompute-ranges.ts";
 import { singlePageBlock } from "./helpers.ts";
@@ -110,6 +111,28 @@ describe("header-footer-candidates (headerFooterRuleVersion v1)", () => {
     });
     expect(group?.groupKey).toMatch(/^hf-v1-repeated-[0-9a-f]{12}$/);
     expect(() => listHeaderFooterCandidatesResultSchema.parse(result)).not.toThrow();
+  });
+
+  it("returns candidate paragraphIds in reading order across interleaved groups", () => {
+    const built = buildStructureTree({
+      handoutVersionId: "hv-interleaved",
+      totalPages: 2,
+      pageIndexKind: "pdf_physical",
+      blocks: [
+        singlePageBlock({ order: 0, kind: "paragraph", text: "页首", page: 1 }),
+        singlePageBlock({ order: 1, kind: "paragraph", text: "页尾", page: 1 }),
+        singlePageBlock({ order: 2, kind: "paragraph", text: "页首", page: 2 }),
+        singlePageBlock({ order: 3, kind: "paragraph", text: "页尾", page: 2 }),
+      ],
+    });
+    const resolved = resolveHeaderFooterCandidates(built.sequence);
+    expect(resolved.groups).toHaveLength(2);
+    expect(resolved.paragraphIds).toEqual([
+      "node-paragraph-0001",
+      "node-paragraph-0002",
+      "node-paragraph-0003",
+      "node-paragraph-0004",
+    ]);
   });
 
   it("does not treat repeated body text in the middle of pages as candidates", () => {

@@ -7,7 +7,7 @@
  *   按层级栈挂到最近的更高级标题下 / 虚拟根（允许缺级跳级）；
  * - 段落块：挂到当前层级栈顶标题下，无标题时挂虚拟根（AC-07，不伪造章节标题）；
  * - 节点 ID 按类型在本次解析内从 1 递增（`node-<typeToken>-0001`，最小 4 位不截断）；
- * - 标题节点自身页锚点 / 段落节点自身页锚点 = 提取块 `pageRuns[0].page`；
+ * - 节点自身页锚点 = 规范化后首个保留字符的来源页（标题 = 标题所在页；段落 = 首字符所在页）；
  * - 段落 `pageSegments` 由块内 `pageRuns` 经规范化页归属映射后平移为绝对码点区间；
  * - 每次建树后全量 `recomputeStructure` 并断言不变量；空提取结果产出合法空树 / 空序列
  *   （模块 1 解析运行时须由上层以 `NO_EXTRACTABLE_TEXT` 拒绝写出，不落空产物）。
@@ -142,20 +142,20 @@ export function buildStructureTree(input: BuildStructureInput): BuildStructureRe
   };
 
   for (const block of sortedBlocks) {
-    const firstRun = block.pageRuns[0];
-    if (firstRun === undefined) {
-      throw new Error(`block ${String(block.order)} has no pageRuns`);
-    }
-    if (!Number.isInteger(firstRun.page) || firstRun.page < 1 || firstRun.page > totalPages) {
-      throw new RangeError(
-        `block ${String(block.order)} pageRuns[0].page must be within 1..${String(totalPages)}; got ${String(firstRun.page)}`,
-      );
-    }
-    const anchorPage = firstRun.page;
     const normalized = normalizeTextWithPages(block.text, block.pageRuns);
     if (normalized.text.length === 0) {
       // 规范化后为空的标题 / 段落提取块确定性丢弃。
       continue;
+    }
+    const firstRetainedRun = normalized.pageRuns[0];
+    if (firstRetainedRun === undefined) {
+      throw new Error(`block ${String(block.order)} normalized to text without page runs`);
+    }
+    const anchorPage = firstRetainedRun.page;
+    if (!Number.isInteger(anchorPage) || anchorPage < 1 || anchorPage > totalPages) {
+      throw new RangeError(
+        `block ${String(block.order)} anchor page must be within 1..${String(totalPages)}; got ${String(anchorPage)}`,
+      );
     }
 
     if (block.kind === "heading") {

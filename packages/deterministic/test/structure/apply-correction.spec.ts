@@ -559,6 +559,40 @@ describe("applyCorrection: merge_nodes", () => {
     ]);
   });
 
+  it("rejects merging paragraphs whose page order would become non-monotonic", () => {
+    const built = buildStructureTree({
+      handoutVersionId: "hv-desc",
+      totalPages: 2,
+      pageIndexKind: "pdf_physical",
+      blocks: [
+        singlePageBlock({
+          order: 0,
+          kind: "heading",
+          text: "第一章",
+          page: 1,
+          headingLevelHint: 1,
+        }),
+        singlePageBlock({ order: 1, kind: "paragraph", text: "第一页段", page: 1 }),
+        singlePageBlock({ order: 2, kind: "paragraph", text: "第二页段", page: 2 }),
+      ],
+    });
+    const reordered = expectOk(
+      apply(built, {
+        type: "change_level",
+        nodeId: "node-paragraph-0002",
+        action: "reparent",
+        newParentId: "node-chapter-0001",
+        insertIndex: 0,
+      }),
+    );
+    const result = apply(reordered, {
+      type: "merge_nodes",
+      nodeIds: ["node-paragraph-0002", "node-paragraph-0001"],
+    });
+    expect(result.ok).toBe(false);
+    expectRejected(result, "CORRECTION_REJECTED", "ILLEGAL_PARENT_CHILD");
+  });
+
   it("rejects invalid merges with the pinned reason codes", () => {
     const merged = buildMerge();
     const base = buildBase();
