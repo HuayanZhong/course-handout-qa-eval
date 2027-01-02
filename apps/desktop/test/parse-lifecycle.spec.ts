@@ -76,6 +76,31 @@ class AbortableSlowExecutor implements ParseExecutor {
   }
 }
 
+class AbortCancelsSyncExecutor implements ParseExecutor {
+  run(
+    _request: Parameters<ParseExecutor["run"]>[0],
+    callbacks: Parameters<ParseExecutor["run"]>[1],
+  ): Promise<ParseExecutionOutcome> {
+    return new Promise<ParseExecutionOutcome>((resolve) => {
+      callbacks.signal.addEventListener("abort", () => resolve({ ok: false, kind: "cancelled" }), {
+        once: true,
+      });
+    });
+  }
+}
+
+class LateProgressExecutor implements ParseExecutor {
+  emit: ((progress: { processed: number; total: number }) => void) | null = null;
+
+  run(
+    _request: Parameters<ParseExecutor["run"]>[0],
+    callbacks: Parameters<ParseExecutor["run"]>[1],
+  ): Promise<ParseExecutionOutcome> {
+    this.emit = callbacks.onProgress;
+    return new Promise<ParseExecutionOutcome>(() => undefined);
+  }
+}
+
 class SwitchableExecutor implements ParseExecutor {
   constructor(public current: ParseExecutor) {}
 
@@ -139,6 +164,45 @@ describe("parse lifecycle: timeout / cancel / crash / state machine / progress",
     expect(meta.structureVersion).toBeNull();
     expect(events.at(-1)?.status).toBe("failed");
     expect(events.at(-1)?.error?.detail?.errorType).toBe("PARSE_TIMEOUT");
+  });
+
+  it("classifies timeout as PARSE_TIMEOUT even when executor resolves cancelled synchronously on abort", async () => {
+    harness = await createTestRuntime({
+      configOverrides: { parseTimeoutMs: 30 },
+      executor: new AbortCancelsSyncExecutor(),
+    });
+    const file = harness.writeSource(
+      "timeout-abort.pdf",
+      buildPdf([[{ size: 12, text: "Timeout abort race." }]]),
+    );
+    const versionId = await pickAndImport(harness, file);
+    await harness.runtime.parseService.startParse({ handoutVersionId: versionId });
+    await harness.runtime.parseService.waitForParseCompletion(versionId);
+    const meta = await harness.runtime.store.readMeta(versionId);
+    expect(meta.versionStatus).toBe("failed");
+    expect(meta.lastParseAttempt?.error?.detail?.errorType).toBe("PARSE_TIMEOUT");
+    expect(meta.lastParseAttempt?.error?.retryable).toBe(true);
+  });
+
+  it("drops late worker progress after a timeout terminal event", async () => {
+    const executor = new LateProgressExecutor();
+    harness = await createTestRuntime({
+      configOverrides: { parseTimeoutMs: 30 },
+      executor,
+    });
+    const events: ParseProgressEvent[] = [];
+    harness.runtime.parseService.setProgressEmitter((event) => events.push(event));
+    const file = harness.writeSource(
+      "late-progress.pdf",
+      buildPdf([[{ size: 12, text: "Late progress sample." }]]),
+    );
+    const versionId = await pickAndImport(harness, file);
+    await harness.runtime.parseService.startParse({ handoutVersionId: versionId });
+    await harness.runtime.parseService.waitForParseCompletion(versionId);
+    expect(events.at(-1)?.status).toBe("failed");
+    const countAfterTerminal = events.length;
+    executor.emit?.({ processed: 9, total: 9 });
+    expect(events).toHaveLength(countAfterTerminal);
   });
 
   it("cancels a running parse (not an error) and then allows retry", async () => {

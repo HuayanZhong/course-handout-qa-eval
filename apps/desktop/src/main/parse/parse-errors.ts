@@ -29,3 +29,19 @@ export class ParseCancelledError extends Error {
 export function isSignalAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
+
+export type ParsedFailureKind =
+  | { kind: "cancelled" }
+  | { kind: "error"; errorType: ParseErrorType }
+  | { kind: "crash" };
+
+/** 统一异常分类（worker 进程与进程内执行器共用同一规则）。 */
+export function classifyParseFailure(error: unknown, signalAborted: boolean): ParsedFailureKind {
+  if (error instanceof ParseCancelledError || signalAborted) {
+    return { kind: "cancelled" };
+  }
+  if (error instanceof ParseAdapterError) {
+    return { kind: "error", errorType: error.errorType };
+  }
+  return { kind: "crash" };
+}

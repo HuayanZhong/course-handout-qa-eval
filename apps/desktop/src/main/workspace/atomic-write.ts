@@ -25,7 +25,7 @@ export function sleep(ms: number): Promise<void> {
   });
 }
 
-function errorCodeOf(error: unknown): string | undefined {
+export function errorCodeOf(error: unknown): string | undefined {
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = (error as { code?: unknown }).code;
     return typeof code === "string" ? code : undefined;
@@ -49,23 +49,30 @@ export function isRetryableFsError(error: unknown): boolean {
   return code !== undefined && RETRYABLE_FS_CODES.has(code);
 }
 
-/** 带有限重试的 rename（Windows 文件占用 / 杀毒软件锁释放窗口）。 */
-export async function renameWithRetry(source: string, destination: string): Promise<void> {
+/** Windows 文件占用 / 杀毒软件锁竞争下的有限重试（同一策略供 rename / append 共用）。 */
+async function withFsRetry<T>(operation: () => Promise<T>): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= RENAME_RETRY_DELAYS_MS.length; attempt += 1) {
     try {
-      await fs.promises.rename(source, destination);
-      return;
+      return await operation();
     } catch (error) {
       lastError = error;
-      if (!isRetryableFsError(error) || attempt === RENAME_RETRY_DELAYS_MS.length) {
-        break;
+      if (
+        error instanceof AppErrorException ||
+        !isRetryableFsError(error) ||
+        attempt === RENAME_RETRY_DELAYS_MS.length
+      ) {
+        throw error;
       }
-      const delay = RENAME_RETRY_DELAYS_MS[attempt] ?? 200;
-      await sleep(delay);
+      await sleep(RENAME_RETRY_DELAYS_MS[attempt] ?? 200);
     }
   }
   throw lastError;
+}
+
+/** 带有限重试的 rename（Windows 文件占用 / 杀毒软件锁释放窗口）。 */
+export async function renameWithRetry(source: string, destination: string): Promise<void> {
+  await withFsRetry(() => fs.promises.rename(source, destination));
 }
 
 async function unlinkQuietly(filePath: string): Promise<void> {
@@ -134,47 +141,26 @@ export async function appendNdjsonLine(
   const errorCode = options.errorCode ?? "WORKSPACE_ACCESS_DENIED";
   const directory = path.dirname(filePath);
   const line = `${JSON.stringify(value)}\n`;
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= RENAME_RETRY_DELAYS_MS.length; attempt += 1) {
-    let handle: fs.promises.FileHandle | undefined;
-    try {
+  try {
+    await withFsRetry(async () => {
       await fs.promises.mkdir(directory, { recursive: true });
       if (options.hooks?.beforeRename !== undefined) {
         await options.hooks.beforeRename(filePath);
       }
-      handle = await fs.promises.open(filePath, "a");
-      await handle.writeFile(line, "utf8");
-      await handle.sync();
-      await handle.close();
-      handle = undefined;
-      return;
-    } catch (error) {
-      lastError = error;
-      if (handle !== undefined) {
-        try {
-          await handle.close();
-        } catch {
-          // ignore close failure
-        }
+      const handle = await fs.promises.open(filePath, "a");
+      try {
+        await handle.writeFile(line, "utf8");
+        await handle.sync();
+      } finally {
+        await handle.close();
       }
-      if (error instanceof AppErrorException) {
-        throw error;
-      }
-      if (!isRetryableFsError(error) || attempt === RENAME_RETRY_DELAYS_MS.length) {
-        break;
-      }
-      await sleep(RENAME_RETRY_DELAYS_MS[attempt] ?? 200);
+    });
+  } catch (error) {
+    if (error instanceof AppErrorException) {
+      throw error;
     }
+    throw writeError(errorCode);
   }
-  throw lastError instanceof AppErrorException ? lastError : writeError(errorCode);
-}
-
-export async function writeTextFileRewriting(
-  filePath: string,
-  content: string,
-  options: AtomicWriteOptions = {},
-): Promise<void> {
-  await writeFileAtomic(filePath, content, options);
 }
 
 export async function pathExists(filePath: string): Promise<boolean> {

@@ -26,8 +26,10 @@ interface SlideBlock {
 
 function extractSlideBlocks(slideXml: string): SlideBlock[] {
   const blocks: SlideBlock[] = [];
-  const shapes = slideXml.match(/<p:sp\b[\s\S]*?<\/p:sp>/g) ?? [];
-  for (const shape of shapes) {
+  // 遍历所有文本容器：形状（p:sp）与表格 / 图表（p:graphicFrame）。
+  const containers =
+    slideXml.match(/<p:(?:sp|graphicFrame)\b[\s\S]*?<\/p:(?:sp|graphicFrame)>/g) ?? [];
+  for (const shape of containers) {
     const placeholder = /<p:ph\b[^>]*\btype="([^"]+)"/.exec(shape);
     const isTitle = placeholder?.[1] === "title" || placeholder?.[1] === "ctrTitle";
     let titleUsed = false;
@@ -90,7 +92,7 @@ export async function parsePptxDocument(
 
   let officeText: string;
   try {
-    officeText = await parseOfficeAsync(filePath, {
+    officeText = await parseOfficeAsync(buffer, {
       ignoreNotes: true,
       newlineDelimiter: "\n",
       outputErrorToConsole: false,
@@ -104,15 +106,14 @@ export async function parsePptxDocument(
 
   let slideEntries: { page: number; xml: string }[];
   try {
-    const entries = readZipEntries(buffer);
+    const entries = readZipEntries(buffer, (name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
     slideEntries = [...entries.entries()]
-      .map(([name, content]) => {
+      .flatMap(([name, content]) => {
         const match = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
         return match?.[1] === undefined
-          ? null
-          : { page: Number(match[1]), xml: content.toString("utf8") };
+          ? []
+          : [{ page: Number(match[1]), xml: content.toString("utf8") }];
       })
-      .filter((item): item is { page: number; xml: string } => item !== null)
       .toSorted((left, right) => left.page - right.page);
   } catch {
     throw new ParseAdapterError("CORRUPTED_FILE", "pptx package is corrupted");

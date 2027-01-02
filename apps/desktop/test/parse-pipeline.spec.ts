@@ -142,6 +142,27 @@ describe("parse pipeline: pdf / docx / pptx", () => {
     ]);
   });
 
+  it("extracts PPTX table text from graphicFrame containers", async () => {
+    harness = await createTestRuntime();
+    const pptx = buildPptx([
+      {
+        title: "表格页",
+        paragraphs: ["表格前的说明。"],
+        tables: [
+          ["表头A", "表头B"],
+          ["单元一", "单元二"],
+        ],
+      },
+    ]);
+    const file = harness.writeSource("table.pptx", pptx);
+    const { handoutVersionId } = await importAndParse(harness, file, "表格 PPTX");
+    const tree = await harness.runtime.store.readTree(handoutVersionId);
+    const texts = tree.nodes
+      .filter((node) => node.nodeType === "paragraph")
+      .map((node) => node.text);
+    expect(texts).toEqual(["表格前的说明。", "表头A", "表头B", "单元一", "单元二"]);
+  });
+
   it("keeps a no-heading DOCX as root-level paragraphs without fabricating headings", async () => {
     harness = await createTestRuntime();
     const docx = buildDocx([

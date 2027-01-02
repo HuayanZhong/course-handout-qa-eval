@@ -8,6 +8,7 @@ import zlib from "node:zlib";
 const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
 const LOCAL_SIGNATURE = 0x04034b50;
+const MAX_ZIP_ENTRY_BYTES = 32 * 1024 * 1024;
 
 function findEocdOffset(buffer: Buffer): number {
   const minimum = Math.max(0, buffer.length - 65_557);
@@ -19,7 +20,10 @@ function findEocdOffset(buffer: Buffer): number {
   throw new Error("zip end-of-central-directory not found");
 }
 
-export function readZipEntries(buffer: Buffer): Map<string, Buffer> {
+export function readZipEntries(
+  buffer: Buffer,
+  include?: (name: string) => boolean,
+): Map<string, Buffer> {
   if (buffer.length < 22) {
     throw new Error("zip buffer too small");
   }
@@ -56,6 +60,9 @@ export function readZipEntries(buffer: Buffer): Map<string, Buffer> {
     if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== LOCAL_SIGNATURE) {
       throw new Error("zip local header corrupted");
     }
+    if (uncompressedSize > MAX_ZIP_ENTRY_BYTES) {
+      throw new Error("zip entry exceeds size limit");
+    }
     const localNameLength = buffer.readUInt16LE(localOffset + 26);
     const localExtraLength = buffer.readUInt16LE(localOffset + 28);
     const dataStart = localOffset + 30 + localNameLength + localExtraLength;
@@ -63,12 +70,15 @@ export function readZipEntries(buffer: Buffer): Map<string, Buffer> {
     if (dataEnd > buffer.length) {
       throw new Error("zip entry data out of range");
     }
+    if (include !== undefined && !include(name)) {
+      continue;
+    }
     const compressed = buffer.subarray(dataStart, dataEnd);
     let content: Buffer;
     if (method === 0) {
       content = Buffer.from(compressed);
     } else if (method === 8) {
-      content = zlib.inflateRawSync(compressed);
+      content = zlib.inflateRawSync(compressed, { maxOutputLength: MAX_ZIP_ENTRY_BYTES });
     } else {
       throw new Error(`unsupported zip compression method ${String(method)}`);
     }

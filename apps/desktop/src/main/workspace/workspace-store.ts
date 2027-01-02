@@ -33,6 +33,7 @@ import type { StructuredLogger } from "../observability/structured-logger.ts";
 import {
   appendNdjsonLine,
   emptyDirectory,
+  errorCodeOf,
   pathExists,
   removeDirectoryRecursive,
   renameWithRetry,
@@ -72,14 +73,6 @@ export interface CommitCorrectionInput {
   changeEvent: StructureChangeEvent;
 }
 
-function safeErrorCode(error: unknown): string | undefined {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === "string" ? code : undefined;
-  }
-  return undefined;
-}
-
 export class WorkspaceStore {
   readonly paths: WorkspacePaths;
   private readonly now: () => string;
@@ -116,7 +109,7 @@ export class WorkspaceStore {
     try {
       await fs.promises.unlink(filePath);
     } catch (error) {
-      if (safeErrorCode(error) !== "ENOENT") {
+      if (errorCodeOf(error) !== "ENOENT") {
         this.logger.warn("workspace.unlink.failed", { status: "warn" });
       }
     }
@@ -192,7 +185,7 @@ export class WorkspaceStore {
     try {
       text = await fs.promises.readFile(file, "utf8");
     } catch (error) {
-      const code = safeErrorCode(error);
+      const code = errorCodeOf(error);
       if (code === "ENOENT") {
         raiseAppError({ code: "HANDOUT_VERSION_NOT_FOUND", guidance: "请确认讲义版本是否存在" });
       }
@@ -343,19 +336,25 @@ export class WorkspaceStore {
     });
   }
 
-  async loadIndex(): Promise<WorkspaceIndex> {
+  private async readIndexFile(): Promise<WorkspaceIndex | null> {
     const file = this.paths.indexFile();
-    if (await pathExists(file)) {
-      try {
-        const parsed = workspaceIndexSchema.safeParse(
-          JSON.parse(await fs.promises.readFile(file, "utf8")),
-        );
-        if (parsed.success) {
-          return parsed.data;
-        }
-      } catch {
-        // 损坏索引按 meta 重建。
-      }
+    if (!(await pathExists(file))) {
+      return null;
+    }
+    try {
+      const parsed = workspaceIndexSchema.safeParse(
+        JSON.parse(await fs.promises.readFile(file, "utf8")),
+      );
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async loadIndex(): Promise<WorkspaceIndex> {
+    const existing = await this.readIndexFile();
+    if (existing !== null) {
+      return existing;
     }
     return this.buildIndexFromMetas(null, await this.readAllMetas());
   }
@@ -370,27 +369,10 @@ export class WorkspaceStore {
   }
 
   private async reconcileIndex(metas: readonly ParseMetadata[]): Promise<void> {
-    const file = this.paths.indexFile();
-    let existing: WorkspaceIndex | null = null;
-    if (await pathExists(file)) {
-      try {
-        const parsed = workspaceIndexSchema.safeParse(
-          JSON.parse(await fs.promises.readFile(file, "utf8")),
-        );
-        if (parsed.success) {
-          existing = parsed.data;
-        }
-      } catch {
-        existing = null;
-      }
-    }
+    const existing = await this.readIndexFile();
     const rebuilt = this.buildIndexFromMetas(existing, metas);
-    if (existing === null) {
-      await writeJsonAtomic(file, rebuilt);
-      return;
-    }
-    if (JSON.stringify(existing) !== JSON.stringify(rebuilt)) {
-      await writeJsonAtomic(file, rebuilt);
+    if (existing === null || JSON.stringify(existing) !== JSON.stringify(rebuilt)) {
+      await writeJsonAtomic(this.paths.indexFile(), rebuilt);
     }
   }
 
@@ -525,6 +507,24 @@ export class WorkspaceStore {
     return snapshot;
   }
 
+  private async readCorrectionRecord(
+    handoutVersionId: string,
+    version: number,
+  ): Promise<CorrectionRecord | null> {
+    const file = this.paths.correctionFile(handoutVersionId, version);
+    if (!(await pathExists(file))) {
+      return null;
+    }
+    try {
+      const parsed = correctionRecordSchema.safeParse(
+        JSON.parse(await fs.promises.readFile(file, "utf8")),
+      );
+      return parsed.success && parsed.data.afterStructureVersion === version ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async reconcileSucceeded(meta: ParseMetadata): Promise<void> {
     const versionId = meta.handoutVersionId;
     const current = meta.structureVersion;
@@ -591,19 +591,9 @@ export class WorkspaceStore {
     // 3) 重建 corrections.ndjson（权威来源 corrections/v<k>.json）
     const corrections: CorrectionRecord[] = [];
     for (let version = 2; version <= current; version += 1) {
-      const file = this.paths.correctionFile(versionId, version);
-      if (!(await pathExists(file))) {
-        continue;
-      }
-      try {
-        const parsed = correctionRecordSchema.safeParse(
-          JSON.parse(await fs.promises.readFile(file, "utf8")),
-        );
-        if (parsed.success && parsed.data.afterStructureVersion === version) {
-          corrections.push(parsed.data);
-        }
-      } catch {
-        // 忽略损坏记录（权威文件缺失时按剩余重建）。
+      const record = await this.readCorrectionRecord(versionId, version);
+      if (record !== null) {
+        corrections.push(record);
       }
     }
     await this.rebuildProjection(
@@ -775,7 +765,7 @@ export class WorkspaceStore {
     try {
       await renameWithRetry(sourcePath, destinationPath);
     } catch (error) {
-      if (safeErrorCode(error) !== "EXDEV") {
+      if (errorCodeOf(error) !== "EXDEV") {
         raiseAppError({
           code: "IMPORT_REJECTED",
           message: "无法将讲义保存到本地工作区",
@@ -942,19 +932,9 @@ export class WorkspaceStore {
     }
     const records: CorrectionRecord[] = [];
     for (let version = 2; version <= current; version += 1) {
-      const file = this.paths.correctionFile(handoutVersionId, version);
-      if (!(await pathExists(file))) {
-        continue;
-      }
-      try {
-        const parsed = correctionRecordSchema.safeParse(
-          JSON.parse(await fs.promises.readFile(file, "utf8")),
-        );
-        if (parsed.success && parsed.data.afterStructureVersion === version) {
-          records.push(parsed.data);
-        }
-      } catch {
-        // 损坏的校正单文件按缺失处理（不中断读取其余记录）。
+      const record = await this.readCorrectionRecord(handoutVersionId, version);
+      if (record !== null) {
+        records.push(record);
       }
     }
     return records.toSorted(

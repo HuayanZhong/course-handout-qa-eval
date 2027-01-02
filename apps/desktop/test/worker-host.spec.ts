@@ -4,14 +4,16 @@ import type { ParseWorkerOutput, ParseWorkerRequest } from "../src/main/parse/pa
 
 const mocks = vi.hoisted(() => {
   const children: FakeChild[] = [];
+  const forkOptions: unknown[] = [];
   const fork = vi.fn<(path: string, args: string[], options: unknown) => FakeChild>(
-    (_path, _args, _options) => {
+    (_path, _args, options) => {
+      forkOptions.push(options);
       const child = new FakeChild();
       children.push(child);
       return child;
     },
   );
-  return { children, fork };
+  return { children, fork, forkOptions };
 });
 
 class FakeChild {
@@ -74,6 +76,7 @@ describe("UtilityProcessParseExecutor", () => {
     const executor = new UtilityProcessParseExecutor("/fake/worker-entry.mjs");
     const progress: { processed: number; total: number }[] = [];
     const controller = new AbortController();
+    process.env.HANDOUT_TEST_SECRET = "must-not-leak";
     const pending = executor.run(request, {
       signal: controller.signal,
       onProgress: (p) => progress.push(p),
@@ -95,8 +98,15 @@ describe("UtilityProcessParseExecutor", () => {
       }),
     );
     expect(child?.posted[0]).toEqual({ type: "parse", request });
+    const options = mocks.forkOptions.at(-1) as {
+      env: Record<string, string | undefined>;
+    };
+    expect(options.env.HANDOUT_TEST_SECRET).toBeUndefined();
+    delete process.env.HANDOUT_TEST_SECRET;
     child?.emit("message", { type: "progress", processed: 1, total: 2 });
     child?.emit("message", { type: "result", output });
+    // 结束后迟到的 progress 不再转发
+    child?.emit("message", { type: "progress", processed: 2, total: 2 });
     const outcome = await pending;
     expect(progress).toEqual([{ processed: 1, total: 2 }]);
     expect(outcome).toEqual({ ok: true, output });

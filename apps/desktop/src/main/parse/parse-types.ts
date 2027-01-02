@@ -1,4 +1,4 @@
-import type { ExtractedDocument } from "@handout/contracts";
+import type { DocumentFormat, ExtractedDocument, SCHEMA_VERSION } from "@handout/contracts";
 
 export interface ParseDocumentOptions {
   signal?: AbortSignal;
@@ -6,7 +6,7 @@ export interface ParseDocumentOptions {
 }
 
 export interface ParseWorkerOutput {
-  schemaVersion: 1;
+  schemaVersion: typeof SCHEMA_VERSION;
   document: ExtractedDocument;
   pagesWithoutText: number[];
 }
@@ -15,6 +15,6 @@ export interface ParseWorkerRequest {
   handoutVersionId: string;
   parseJobId: string;
   filePath: string;
-  format: "pdf" | "pptx" | "docx";
+  format: DocumentFormat;
   tmpDir: string;
 }

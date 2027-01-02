@@ -41,6 +41,8 @@ interface ActiveJob {
   baseMeta: ParseMetadata;
   controller: AbortController;
   cancelled: boolean;
+  progressClosed: boolean;
+  outcome: "succeeded" | "failed" | "cancelled" | null;
   lastProgress: { processed: number; total: number };
   lastEmitMs: number;
   done: Promise<void>;
@@ -99,13 +101,8 @@ export class ParseService {
   }
 
   private emit(event: ParseProgressEvent): void {
-    const parsed = parseProgressEventSchema.safeParse(event);
-    if (!parsed.success) {
-      this.logger.warn("parse.progress_invalid", { errorCode: "INTERNAL_ERROR" });
-      return;
-    }
     try {
-      this.emitProgress(parsed.data);
+      this.emitProgress(event);
     } catch {
       // 进度订阅方异常不得影响解析。
     }
@@ -147,15 +144,6 @@ export class ParseService {
       if (meta.versionStatus === "parsing" || this.activeJobs.has(handoutVersionId)) {
         raiseAppError({ code: "PARSE_IN_PROGRESS", guidance: "请等待当前解析完成或取消后再试" });
       }
-      if (
-        meta.versionStatus === "pending" ||
-        meta.versionStatus === "failed" ||
-        meta.versionStatus === "cancelled"
-      ) {
-        // 允许状态
-      } else {
-        raiseAppError({ code: "PARSE_IN_PROGRESS" });
-      }
       const parseJobId = `pj-${randomUUID()}`;
       const startedAt = this.now();
       const startedAtMs = Date.now();
@@ -188,6 +176,8 @@ export class ParseService {
         baseMeta: meta,
         controller: new AbortController(),
         cancelled: false,
+        progressClosed: false,
+        outcome: null,
         lastProgress: { processed: 0, total: 0 },
         lastEmitMs: 0,
         done: Promise.resolve(),
@@ -235,7 +225,7 @@ export class ParseService {
     job.cancelled = true;
     job.controller.abort();
     await job.done;
-    return { status: "cancelled" };
+    return { status: job.outcome === "cancelled" ? "cancelled" : "not_running" };
   }
 
   /** 等待指定版本当前解析任务结束（测试 / 生命周期收尾用）。 */
@@ -250,6 +240,9 @@ export class ParseService {
     job: ActiveJob,
     progress: { processed: number; total: number },
   ): void {
+    if (job.cancelled || job.progressClosed || this.activeJobs.get(job.handoutVersionId) !== job) {
+      return;
+    }
     const normalized = normalizeProgress(progress);
     job.lastProgress = normalized;
     const nowMs = Date.now();
@@ -286,9 +279,11 @@ export class ParseService {
       };
 
       const timeoutMs = this.config.parseTimeoutMs;
+      let timedOut = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<"timeout">((resolve) => {
         timer = setTimeout(() => {
+          timedOut = true;
           job.controller.abort();
           resolve("timeout");
         }, timeoutMs);
@@ -310,7 +305,8 @@ export class ParseService {
         await this.finalizeCancelled(job);
         return;
       }
-      if (raced === "timeout") {
+      // 超时也通过 abort 终止 worker；executor 可能同步返回 cancelled，必须先于 cancelled 分支判定。
+      if (timedOut || raced === "timeout") {
         await this.finalizeFailed(job, "PARSE_TIMEOUT", true);
         return;
       }
@@ -350,16 +346,20 @@ export class ParseService {
     job: ActiveJob,
     output: Extract<ParseExecutionOutcome, { ok: true }>["output"],
   ): Promise<void> {
+    if (job.outcome !== null) {
+      return;
+    }
     const documentParsed = extractedDocumentSchema.safeParse(output.document);
     if (!documentParsed.success) {
       await this.finalizeFailed(job, "PARSE_INTERNAL_ERROR", false);
       return;
     }
-    const document = documentParsed.data;
     if (job.cancelled) {
       await this.finalizeCancelled(job);
       return;
     }
+    job.progressClosed = true;
+    const document = documentParsed.data;
     this.emit(
       this.buildEvent({
         handoutVersionId: job.handoutVersionId,
@@ -480,12 +480,40 @@ export class ParseService {
         error: null,
       }),
     );
+    job.outcome = "succeeded";
     this.logger.info("parse.succeeded", {
       handoutVersionId: job.handoutVersionId,
       parseJobId: job.parseJobId,
       stage: "done",
       status: "succeeded",
       durationMs,
+    });
+  }
+
+  private buildTerminalMeta(
+    job: ActiveJob,
+    status: "failed" | "cancelled",
+    durationMs: number,
+    error: AppError | null,
+  ): ParseMetadata {
+    return parseMetadataSchema.parse({
+      ...job.baseMeta,
+      versionStatus: status,
+      totalPages: null,
+      pageIndexKind: null,
+      parserName: null,
+      parserVersion: null,
+      structureVersion: null,
+      contentHash: null,
+      updatedAt: this.now(),
+      lastParseAttempt: {
+        parseJobId: job.parseJobId,
+        startedAt: job.startedAt,
+        durationMs,
+        status,
+        error,
+        partial: null,
+      },
     });
   }
 
@@ -502,29 +530,22 @@ export class ParseService {
       retryable,
       detail: { errorType },
     });
-    const failedMeta = parseMetadataSchema.parse({
-      ...job.baseMeta,
-      versionStatus: "failed",
-      totalPages: null,
-      pageIndexKind: null,
-      parserName: null,
-      parserVersion: null,
-      structureVersion: null,
-      contentHash: null,
-      updatedAt: this.now(),
-      lastParseAttempt: {
-        parseJobId: job.parseJobId,
-        startedAt: job.startedAt,
-        durationMs,
-        status: "failed",
-        error,
-        partial: null,
-      },
-    });
+    if (job.outcome !== null) {
+      return;
+    }
+    job.progressClosed = true;
+    job.outcome = "failed";
+    const failedMeta = this.buildTerminalMeta(job, "failed", durationMs, error);
     try {
       await this.store.runExclusive(async () => {
-        await this.store.cleanupFailedParse(job.handoutVersionId);
-        await this.store.writeErrorDiagnostic(job.handoutVersionId, error);
+        await this.store.cleanupFailedParse(job.handoutVersionId).catch(() => {
+          this.logger.warn("parse.cleanup_failed", {
+            handoutVersionId: job.handoutVersionId,
+            parseJobId: job.parseJobId,
+            errorCode: "PARSE_FAILED",
+          });
+        });
+        await this.store.writeErrorDiagnostic(job.handoutVersionId, error).catch(() => undefined);
         await this.store.writeMeta(failedMeta);
       });
     } catch {
@@ -556,29 +577,22 @@ export class ParseService {
   }
 
   private async finalizeCancelled(job: ActiveJob): Promise<void> {
+    if (job.outcome !== null) {
+      return;
+    }
+    job.progressClosed = true;
+    job.outcome = "cancelled";
     const durationMs = Math.max(0, Date.now() - job.startedAtMs);
-    const cancelledMeta = parseMetadataSchema.parse({
-      ...job.baseMeta,
-      versionStatus: "cancelled",
-      totalPages: null,
-      pageIndexKind: null,
-      parserName: null,
-      parserVersion: null,
-      structureVersion: null,
-      contentHash: null,
-      updatedAt: this.now(),
-      lastParseAttempt: {
-        parseJobId: job.parseJobId,
-        startedAt: job.startedAt,
-        durationMs,
-        status: "cancelled",
-        error: null,
-        partial: null,
-      },
-    });
+    const cancelledMeta = this.buildTerminalMeta(job, "cancelled", durationMs, null);
     try {
       await this.store.runExclusive(async () => {
-        await this.store.cleanupFailedParse(job.handoutVersionId);
+        await this.store.cleanupFailedParse(job.handoutVersionId).catch(() => {
+          this.logger.warn("parse.cleanup_failed", {
+            handoutVersionId: job.handoutVersionId,
+            parseJobId: job.parseJobId,
+            errorCode: "PARSE_FAILED",
+          });
+        });
         await this.store.writeMeta(cancelledMeta);
       });
     } catch {

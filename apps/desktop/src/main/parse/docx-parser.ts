@@ -168,7 +168,9 @@ export async function parseDocxDocument(
     if (isSignalAborted(options.signal)) {
       throw new ParseCancelledError();
     }
-    options.onProgress?.({ processed: index, total: totalRaw });
+    if (index % 50 === 0) {
+      options.onProgress?.({ processed: index, total: totalRaw });
+    }
   }
   const { blocks, totalPages } = paginateDocxBlocks(rawBlocks);
   options.onProgress?.({ processed: totalRaw, total: totalRaw });

@@ -42,7 +42,3 @@ export class AppErrorException extends Error {
 export function raiseAppError(input: AppErrorInput): never {
   throw new AppErrorException(createAppError(input));
 }
-
-export function isAppErrorException(value: unknown): value is AppErrorException {
-  return value instanceof AppErrorException;
-}

@@ -60,6 +60,27 @@ if (globalWithPdfjsWorker.pdfjsWorker === undefined) {
 const SENTENCE_END = /[。！？!?.；;]$/;
 const LINE_HEIGHT_BOLD_PATTERN = /bold|black|heavy/i;
 
+function lastCodePointChar(text: string): string | undefined {
+  if (text.length === 0) {
+    return undefined;
+  }
+  const last = text.charCodeAt(text.length - 1);
+  if (last >= 0xdc00 && last <= 0xdfff && text.length >= 2) {
+    const previous = text.charCodeAt(text.length - 2);
+    if (previous >= 0xd800 && previous <= 0xdbff) {
+      return text.slice(-2);
+    }
+  }
+  return text.slice(-1);
+}
+
+function throwNoExtractableText(pagesWithoutText: number, totalPages: number): never {
+  throw new ParseAdapterError(
+    pagesWithoutText === totalPages ? "SCANNED_PDF_NO_TEXT" : "NO_EXTRACTABLE_TEXT",
+    "pdf has no extractable text",
+  );
+}
+
 function isCjkChar(ch: string | undefined): boolean {
   if (ch === undefined) {
     return false;
@@ -134,8 +155,10 @@ function groupLines(page: number, items: readonly PositionedItem[]): RawLine[] {
       bold = bold || item.bold;
       if (text.length > 0 && previousRight !== undefined) {
         const gap = item.x - previousRight;
-        const lastChar = Array.from(text).at(-1);
-        const firstChar = Array.from(item.str)[0];
+        const lastChar = lastCodePointChar(text);
+        const firstCodePoint = item.str.codePointAt(0);
+        const firstChar =
+          firstCodePoint === undefined ? undefined : String.fromCodePoint(firstCodePoint);
         if (
           gap > Math.max(item.height * 0.25, 1) &&
           !/\s$/.test(text) &&
@@ -254,7 +277,7 @@ export async function parsePdfDocument(
   }
 
   const loadingTask = getDocument({
-    data: new Uint8Array(buffer),
+    data: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
     useSystemFonts: false,
     disableFontFace: true,
     verbosity: 0,
@@ -290,10 +313,7 @@ export async function parsePdfDocument(
 
     const allLines = pagesLines.flat();
     if (allLines.length === 0) {
-      if (pagesWithoutText.length === totalPages) {
-        throw new ParseAdapterError("SCANNED_PDF_NO_TEXT", "pdf has no extractable text");
-      }
-      throw new ParseAdapterError("NO_EXTRACTABLE_TEXT", "pdf has no extractable text");
+      throwNoExtractableText(pagesWithoutText.length, totalPages);
     }
 
     const bodySize = detectBodyFontSize(allLines);
@@ -342,10 +362,7 @@ export async function parsePdfDocument(
     flushParagraph();
 
     if (rawBlocks.length === 0) {
-      if (pagesWithoutText.length === totalPages) {
-        throw new ParseAdapterError("SCANNED_PDF_NO_TEXT", "pdf has no extractable text");
-      }
-      throw new ParseAdapterError("NO_EXTRACTABLE_TEXT", "pdf has no extractable text");
+      throwNoExtractableText(pagesWithoutText.length, totalPages);
     }
 
     const blocks: ExtractedBlock[] = rawBlocks.map((raw, order) => {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { SCHEMA_VERSION, parseMetadataSchema } from "@handout/contracts";
+import { SCHEMA_VERSION, documentFormatSchema, parseMetadataSchema } from "@handout/contracts";
 import type { DocumentFormat, HandoutRecord, WorkspaceIndex } from "@handout/contracts";
 import type {
   DiscardCandidateResult,
@@ -24,6 +24,7 @@ import { AppErrorException, createAppError, raiseAppError } from "../errors.ts";
 import { NOOP_LOGGER } from "../observability/structured-logger.ts";
 import type { StructuredLogger } from "../observability/structured-logger.ts";
 import { copyFileWithSha256, sha256FileHex } from "../workspace/atomic-write.ts";
+import { sourceFileName } from "../workspace/path-guard.ts";
 import {
   detectFileSignature,
   formatFromFileName,
@@ -41,7 +42,9 @@ export interface ImportServiceOptions {
   now?: () => string;
 }
 
-const STAGED_SOURCE_PATTERN = /^source\.(pdf|pptx|docx)$/;
+const STAGED_SOURCE_NAMES: ReadonlyMap<string, DocumentFormat> = new Map(
+  documentFormatSchema.options.map((format) => [sourceFileName(format), format]),
+);
 
 async function readHeadBytes(filePath: string, length = 16): Promise<Uint8Array> {
   const handle = await fs.promises.open(filePath, "r");
@@ -67,6 +70,25 @@ export class ImportService {
     this.pickFileDialog = options.pickFileDialog;
     this.logger = options.logger ?? NOOP_LOGGER;
     this.now = options.now ?? (() => new Date().toISOString());
+  }
+
+  private assertSizeAllowed(sizeBytes: number): void {
+    if (sizeBytes === 0) {
+      raiseAppError({
+        code: "IMPORT_REJECTED",
+        message: "文件内容为空",
+        guidance: "请选择非空的讲义文件",
+        detail: { errorType: "EMPTY_FILE" },
+      });
+    }
+    if (sizeBytes > this.config.maxImportBytes) {
+      raiseAppError({
+        code: "IMPORT_REJECTED",
+        message: "文件大小超过导入上限",
+        guidance: `单个文件不得超过 ${String(Math.floor(this.config.maxImportBytes / (1024 * 1024)))} MiB`,
+        detail: { errorType: "FILE_TOO_LARGE" },
+      });
+    }
   }
 
   async pickFile(): Promise<PickFileResult> {
@@ -118,23 +140,17 @@ export class ImportService {
         detail: { errorType: "UNSUPPORTED_FORMAT" },
       });
     }
-    if (stat.size === 0) {
+    this.assertSizeAllowed(stat.size);
+    let head: Uint8Array;
+    try {
+      head = await readHeadBytes(filePath);
+    } catch {
       raiseAppError({
         code: "IMPORT_REJECTED",
-        message: "文件内容为空",
-        guidance: "请选择非空的讲义文件",
-        detail: { errorType: "EMPTY_FILE" },
+        message: "无法读取所选文件",
+        guidance: "请确认文件存在且可读",
       });
     }
-    if (stat.size > this.config.maxImportBytes) {
-      raiseAppError({
-        code: "IMPORT_REJECTED",
-        message: "文件大小超过导入上限",
-        guidance: `单个文件不得超过 ${String(Math.floor(this.config.maxImportBytes / (1024 * 1024)))} MiB`,
-        detail: { errorType: "FILE_TOO_LARGE" },
-      });
-    }
-    const head = await readHeadBytes(filePath);
     const signature = detectFileSignature(head);
     if (!signatureMatchesFormat(signature, format)) {
       raiseAppError({
@@ -152,22 +168,7 @@ export class ImportService {
         filePath,
         this.store.paths.stagingSourcePath(candidateId, format),
       );
-      if (sizeBytes === 0) {
-        raiseAppError({
-          code: "IMPORT_REJECTED",
-          message: "文件内容为空",
-          guidance: "请选择非空的讲义文件",
-          detail: { errorType: "EMPTY_FILE" },
-        });
-      }
-      if (sizeBytes > this.config.maxImportBytes) {
-        raiseAppError({
-          code: "IMPORT_REJECTED",
-          message: "文件大小超过导入上限",
-          guidance: `单个文件不得超过 ${String(Math.floor(this.config.maxImportBytes / (1024 * 1024)))} MiB`,
-          detail: { errorType: "FILE_TOO_LARGE" },
-        });
-      }
+      this.assertSizeAllowed(sizeBytes);
       const duplicateOfVersionIds = await this.store.findVersionIdsBySha256(sha256);
       this.logger.info("import.candidate_created", { status: "staged" });
       return {
@@ -209,8 +210,8 @@ export class ImportService {
         guidance: "请重新选择讲义文件",
       });
     }
-    const matched = entries.find((name) => STAGED_SOURCE_PATTERN.test(name));
-    const matchedFormat = matched === undefined ? null : formatFromFileName(matched);
+    const matched = entries.find((name) => STAGED_SOURCE_NAMES.has(name));
+    const matchedFormat = matched === undefined ? null : (STAGED_SOURCE_NAMES.get(matched) ?? null);
     if (matched === undefined || matchedFormat === null) {
       await this.store.removeStaging(input.candidateId).catch(() => undefined);
       raiseAppError({

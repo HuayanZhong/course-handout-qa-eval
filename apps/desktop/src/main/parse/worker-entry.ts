@@ -1,5 +1,5 @@
 import { parseDocumentToExtracted } from "./parse-document.ts";
-import { ParseAdapterError, ParseCancelledError } from "./parse-errors.ts";
+import { classifyParseFailure } from "./parse-errors.ts";
 import type { ParseWorkerRequest } from "./parse-types.ts";
 import { isMainToWorkerMessage, type WorkerToMainMessage } from "./worker-protocol.ts";
 
@@ -28,15 +28,14 @@ async function handleParse(request: ParseWorkerRequest): Promise<void> {
     );
     post({ type: "result", output });
   } catch (error) {
-    if (error instanceof ParseCancelledError) {
+    const failure = classifyParseFailure(error, false);
+    if (failure.kind === "cancelled") {
       post({ type: "cancelled" });
-      return;
+    } else if (failure.kind === "error") {
+      post({ type: "error", errorType: failure.errorType });
+    } else {
+      post({ type: "error", errorType: "PARSE_INTERNAL_ERROR" });
     }
-    if (error instanceof ParseAdapterError) {
-      post({ type: "error", errorType: error.errorType });
-      return;
-    }
-    post({ type: "error", errorType: "PARSE_INTERNAL_ERROR" });
   }
 }
 

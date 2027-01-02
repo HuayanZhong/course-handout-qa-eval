@@ -1,18 +1,20 @@
-import { createAppError, AppErrorException } from "../errors.ts";
-import type { StructureSnapshot, SnapshotNode } from "@handout/deterministic";
-import type { NodeLevel, NodeType, PageIndexKind, PageRun } from "@handout/contracts";
+import {
+  NODE_LEVEL_BY_TYPE,
+  nodeLevelSchema,
+  nodeTypeSchema,
+  pageIndexKindSchema,
+  pageRunSchema,
+  schemaVersionSchema,
+} from "@handout/contracts";
+import type { PageRun } from "@handout/contracts";
+import type { SnapshotNode, StructureSnapshot } from "@handout/deterministic";
+
+import { AppErrorException, createAppError } from "../errors.ts";
 
 /**
  * 内部快照 `snapshots/v<N>.json` 的轻量运行时校验（内部格式，不属公共契约）。
- * 不手写平行类型：返回值直接复用 `@handout/deterministic` 的 `StructureSnapshot`。
+ * 枚举 / 基础范围复用 `@handout/contracts` 的 Zod schema；返回值复用 `@handout/deterministic` 的 `StructureSnapshot`。
  */
-
-const NODE_TYPES: ReadonlySet<string> = new Set(["chapter", "section", "subsection", "paragraph"]);
-const PAGE_INDEX_KINDS: ReadonlySet<string> = new Set([
-  "pdf_physical",
-  "pptx_slide",
-  "docx_logical_page",
-]);
 
 function corrupt(): never {
   throw new AppErrorException(
@@ -31,29 +33,23 @@ function asStringArray(value: unknown): string[] {
   return [...value];
 }
 
+function asNonEmptyString(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0) {
+    corrupt();
+  }
+  return value;
+}
+
 function asPageRuns(value: unknown): PageRun[] {
   if (!Array.isArray(value)) {
     corrupt();
   }
   return value.map((item) => {
-    if (!isRecord(item)) {
+    const parsed = pageRunSchema.safeParse(item);
+    if (!parsed.success) {
       corrupt();
     }
-    const { page, start, end } = item;
-    if (
-      typeof page !== "number" ||
-      typeof start !== "number" ||
-      typeof end !== "number" ||
-      !Number.isInteger(page) ||
-      !Number.isInteger(start) ||
-      !Number.isInteger(end) ||
-      page < 1 ||
-      start < 0 ||
-      end <= start
-    ) {
-      corrupt();
-    }
-    return { page, start, end };
+    return { page: parsed.data.page, start: parsed.data.start, end: parsed.data.end };
   });
 }
 
@@ -61,75 +57,62 @@ function asSnapshotNode(value: unknown): SnapshotNode {
   if (!isRecord(value)) {
     corrupt();
   }
-  const { nodeId, nodeType, level, title, text, parentId, childIds } = value;
+  const nodeType = nodeTypeSchema.safeParse(value.nodeType);
+  const level = nodeLevelSchema.safeParse(value.level);
+  if (!nodeType.success || !level.success || NODE_LEVEL_BY_TYPE[nodeType.data] !== level.data) {
+    corrupt();
+  }
   if (
-    typeof nodeId !== "string" ||
-    nodeId.length === 0 ||
-    typeof nodeType !== "string" ||
-    !NODE_TYPES.has(nodeType) ||
-    typeof level !== "number" ||
-    !Number.isInteger(level) ||
-    level < 1 ||
-    level > 4 ||
-    (title !== null && typeof title !== "string") ||
-    (text !== null && typeof text !== "string") ||
-    typeof parentId !== "string" ||
-    parentId.length === 0
+    (value.title !== null && typeof value.title !== "string") ||
+    (value.text !== null && typeof value.text !== "string")
   ) {
     corrupt();
   }
   return {
-    nodeId,
-    nodeType: nodeType as NodeType,
-    level: level as NodeLevel,
-    title,
-    text,
-    parentId,
-    childIds: asStringArray(childIds),
+    nodeId: asNonEmptyString(value.nodeId),
+    nodeType: nodeType.data,
+    level: level.data,
+    title: value.title,
+    text: value.text,
+    parentId: asNonEmptyString(value.parentId),
+    childIds: asStringArray(value.childIds),
   };
+}
+
+function asAnchorMap(value: unknown): Record<string, number> {
+  if (!isRecord(value)) {
+    corrupt();
+  }
+  const result: Record<string, number> = {};
+  for (const [key, anchor] of Object.entries(value)) {
+    if (typeof anchor !== "number" || !Number.isInteger(anchor) || anchor < 1) {
+      corrupt();
+    }
+    result[key] = anchor;
+  }
+  return result;
 }
 
 export function parseStructureSnapshot(value: unknown): StructureSnapshot {
   if (!isRecord(value)) {
     corrupt();
   }
-  const {
-    schemaVersion,
-    handoutVersionId,
-    structureVersion,
-    totalPages,
-    pageIndexKind,
-    rootChildIds,
-    nodes,
-    nodePageAnchors,
-    nodePageAnchorEnds,
-    paragraphPageRuns,
-  } = value;
+  const schemaVersion = schemaVersionSchema.safeParse(value.schemaVersion);
+  const pageIndexKind = pageIndexKindSchema.safeParse(value.pageIndexKind);
+  const { structureVersion, totalPages, nodes, paragraphPageRuns } = value;
   if (
-    schemaVersion !== 1 ||
-    typeof handoutVersionId !== "string" ||
-    handoutVersionId.length === 0 ||
+    !schemaVersion.success ||
+    !pageIndexKind.success ||
     typeof structureVersion !== "number" ||
     !Number.isInteger(structureVersion) ||
     structureVersion < 1 ||
     typeof totalPages !== "number" ||
     !Number.isInteger(totalPages) ||
     totalPages < 1 ||
-    typeof pageIndexKind !== "string" ||
-    !PAGE_INDEX_KINDS.has(pageIndexKind) ||
     !Array.isArray(nodes) ||
-    !isRecord(nodePageAnchors) ||
     !isRecord(paragraphPageRuns)
   ) {
     corrupt();
-  }
-
-  const anchors: Record<string, number> = {};
-  for (const [key, anchor] of Object.entries(nodePageAnchors)) {
-    if (typeof anchor !== "number" || !Number.isInteger(anchor) || anchor < 1) {
-      corrupt();
-    }
-    anchors[key] = anchor;
   }
 
   const runs: Record<string, PageRun[]> = {};
@@ -137,31 +120,19 @@ export function parseStructureSnapshot(value: unknown): StructureSnapshot {
     runs[key] = asPageRuns(valueRuns);
   }
 
-  let anchorEnds: Record<string, number> | undefined;
-  if (nodePageAnchorEnds !== undefined) {
-    if (!isRecord(nodePageAnchorEnds)) {
-      corrupt();
-    }
-    anchorEnds = {};
-    for (const [key, end] of Object.entries(nodePageAnchorEnds)) {
-      if (typeof end !== "number" || !Number.isInteger(end) || end < 1) {
-        corrupt();
-      }
-      anchorEnds[key] = end;
-    }
-  }
-
   const snapshot: StructureSnapshot = {
-    schemaVersion: 1,
-    handoutVersionId,
+    schemaVersion: schemaVersion.data,
+    handoutVersionId: asNonEmptyString(value.handoutVersionId),
     structureVersion,
     totalPages,
-    pageIndexKind: pageIndexKind as PageIndexKind,
-    rootChildIds: asStringArray(rootChildIds),
+    pageIndexKind: pageIndexKind.data,
+    rootChildIds: asStringArray(value.rootChildIds),
     nodes: nodes.map(asSnapshotNode),
-    nodePageAnchors: anchors,
+    nodePageAnchors: asAnchorMap(value.nodePageAnchors),
     paragraphPageRuns: runs,
-    ...(anchorEnds !== undefined ? { nodePageAnchorEnds: anchorEnds } : {}),
+    ...(value.nodePageAnchorEnds !== undefined
+      ? { nodePageAnchorEnds: asAnchorMap(value.nodePageAnchorEnds) }
+      : {}),
   };
   return snapshot;
 }

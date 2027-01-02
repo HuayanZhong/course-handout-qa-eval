@@ -58,11 +58,11 @@ function sanitizeValue(value: StructuredLogValue): StructuredLogValue {
   if (/[\\/]/.test(trimmed) || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     return "[redacted]";
   }
-  if (trimmed.length > MAX_VALUE_LENGTH) {
-    return `${trimmed.slice(0, MAX_VALUE_LENGTH)}…`;
-  }
   if (/\s/.test(trimmed) && trimmed.length > 32) {
     return "[redacted]";
+  }
+  if (trimmed.length > MAX_VALUE_LENGTH) {
+    return `${trimmed.slice(0, MAX_VALUE_LENGTH)}…`;
   }
   return trimmed;
 }

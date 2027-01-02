@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 import { extractedDocumentSchema } from "@handout/contracts";
+import type { DocumentFormat } from "@handout/contracts";
 
 import { parseDocxDocument } from "./docx-parser.ts";
 import { ParseAdapterError } from "./parse-errors.ts";
@@ -10,7 +11,7 @@ import { parsePptxDocument } from "./pptx-parser.ts";
 
 export interface ParseDocumentRequest {
   filePath: string;
-  format: "pdf" | "pptx" | "docx";
+  format: DocumentFormat;
   /** 解析临时目录（写入 TEMP / TMP / TMPDIR，解析库解包文件只落此目录）。 */
   tmpDir?: string;
 }

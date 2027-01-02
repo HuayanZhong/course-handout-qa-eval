@@ -7,7 +7,7 @@ import type { ExportJsonInput, ExportJsonResult } from "@handout/contracts/ipc";
 import { AppErrorException, raiseAppError } from "../errors.ts";
 import { NOOP_LOGGER } from "../observability/structured-logger.ts";
 import type { StructuredLogger } from "../observability/structured-logger.ts";
-import { writeFileAtomic } from "../workspace/atomic-write.ts";
+import { writeJsonAtomic } from "../workspace/atomic-write.ts";
 import type { WorkspaceStore } from "../workspace/workspace-store.ts";
 import type { StructureService } from "./structure-service.ts";
 
@@ -60,9 +60,7 @@ export class ExportService {
       return { status: "cancelled" };
     }
     try {
-      await writeFileAtomic(target, `${JSON.stringify(bundle, null, 2)}\n`, {
-        errorCode: "EXPORT_FAILED",
-      });
+      await writeJsonAtomic(target, bundle, { errorCode: "EXPORT_FAILED" });
     } catch (error) {
       if (error instanceof AppErrorException) {
         throw error;

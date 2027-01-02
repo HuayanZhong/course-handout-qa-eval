@@ -1,7 +1,7 @@
 import type { ParseErrorType } from "@handout/contracts";
 
 import { parseDocumentToExtracted } from "./parse-document.ts";
-import { ParseAdapterError, ParseCancelledError } from "./parse-errors.ts";
+import { classifyParseFailure } from "./parse-errors.ts";
 import type { ParseWorkerOutput, ParseWorkerRequest } from "./parse-types.ts";
 import {
   isWorkerToMainMessage,
@@ -19,6 +19,31 @@ export type ParseExecutionOutcome =
   | { ok: false; kind: "error"; errorType: ParseErrorType }
   | { ok: false; kind: "cancelled" }
   | { ok: false; kind: "crash" };
+
+const WORKER_ENV_ALLOWLIST = [
+  "PATH",
+  "SystemRoot",
+  "windir",
+  "HOME",
+  "USERPROFILE",
+  "LANG",
+  "LC_ALL",
+] as const;
+
+/** worker 仅继承运行所需的最小环境变量，不传播模型密钥等主进程凭据。 */
+export function buildWorkerEnvironment(tmpDir: string): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {};
+  for (const key of WORKER_ENV_ALLOWLIST) {
+    const value = process.env[key];
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
+  env.TEMP = tmpDir;
+  env.TMP = tmpDir;
+  env.TMPDIR = tmpDir;
+  return env;
+}
 
 export interface ParseExecutor {
   run(
@@ -40,13 +65,11 @@ export class InProcessParseExecutor implements ParseExecutor {
       );
       return { ok: true, output };
     } catch (error) {
-      if (error instanceof ParseCancelledError || callbacks.signal.aborted) {
-        return { ok: false, kind: "cancelled" };
+      const failure = classifyParseFailure(error, callbacks.signal.aborted);
+      if (failure.kind === "error") {
+        return { ok: false, kind: "error", errorType: failure.errorType };
       }
-      if (error instanceof ParseAdapterError) {
-        return { ok: false, kind: "error", errorType: error.errorType };
-      }
-      return { ok: false, kind: "crash" };
+      return { ok: false, kind: failure.kind };
     }
   }
 }
@@ -84,12 +107,7 @@ export class UtilityProcessParseExecutor implements ParseExecutor {
     callbacks: ParseExecutorCallbacks,
   ): Promise<ParseExecutionOutcome> {
     const electron = (await import("electron")) as unknown as ElectronUtilityProcessModule;
-    const env: Record<string, string | undefined> = {
-      ...process.env,
-      TEMP: request.tmpDir,
-      TMP: request.tmpDir,
-      TMPDIR: request.tmpDir,
-    };
+    const env = buildWorkerEnvironment(request.tmpDir);
     const child = electron.utilityProcess.fork(this.workerEntryPath, [], {
       env,
       stdio: "ignore",
@@ -114,7 +132,7 @@ export class UtilityProcessParseExecutor implements ParseExecutor {
         finish({ ok: false, kind: "cancelled" });
       };
       child.on("message", (raw) => {
-        if (!isWorkerToMainMessage(raw)) {
+        if (settled || !isWorkerToMainMessage(raw)) {
           return;
         }
         const message: WorkerToMainMessage = raw;

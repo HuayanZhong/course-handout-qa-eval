@@ -158,7 +158,11 @@ function openMainWindow(): BrowserWindow {
 function createRuntime(): DesktopRuntime {
   const workspaceRoot = path.join(app.getPath("userData"), "workspace");
   const workerEntryPath = path.join(__dirname, "parse", "worker-entry.mjs");
-  const executor = fs.existsSync(workerEntryPath)
+  const workerAvailable = fs.existsSync(workerEntryPath);
+  if (!workerAvailable && app.isPackaged === true) {
+    throw new Error("parse worker bundle is missing from packaged application");
+  }
+  const executor = workerAvailable
     ? new UtilityProcessParseExecutor(workerEntryPath)
     : new InProcessParseExecutor();
 
@@ -207,12 +211,8 @@ function bootstrap(): void {
     applyContentSecurityPolicy();
     let runtime: DesktopRuntime | undefined;
     if (typeof app.getPath === "function") {
-      try {
-        runtime = createRuntime();
-        void runtime.ensureReady().catch(() => undefined);
-      } catch {
-        runtime = undefined;
-      }
+      runtime = createRuntime();
+      void runtime.ensureReady().catch(() => undefined);
     }
     registerIpcHandlers(() => mainWindow, runtime);
     openMainWindow();

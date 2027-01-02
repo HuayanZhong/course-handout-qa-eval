@@ -49,9 +49,12 @@ describe("privacy & observability", () => {
       errorType: "UNSUPPORTED_FORMAT",
       nodeId: "这是一段很长的正文内容".repeat(20),
     });
+    logger.warn("import.candidate", {
+      status: "long text with spaces ".repeat(10),
+    });
     logger.error("Bad Event Name", { handoutVersionId: "hv-1" });
 
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(3);
     const first = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
     expect(Object.keys(first).every((key) => ENVELOPE_FIELDS.has(key))).toBe(true);
     expect(first).not.toHaveProperty("bodyText");
@@ -63,8 +66,11 @@ describe("privacy & observability", () => {
     expect(second.reasonCode).toBe("[redacted]");
     expect(typeof second.nodeId).toBe("string");
     expect((second.nodeId as string).length).toBeLessThanOrEqual(121);
+    const third = JSON.parse(lines[2] ?? "{}") as Record<string, unknown>;
+    expect(third.status).toBe("[redacted]");
     expect(lines.join("\n")).not.toContain("secret");
     expect(lines.join("\n")).not.toContain("机密正文");
+    expect(lines.join("\n")).not.toContain("long text with spaces");
   });
 
   it("full local workflow logs contain no body text or workspace paths, errors echo no content", async () => {

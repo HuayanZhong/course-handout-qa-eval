@@ -188,6 +188,8 @@ export function buildDocx(blocks: readonly DocxBlockSpec[]): Buffer {
 export interface PptxSlideSpec {
   title?: string;
   paragraphs: string[];
+  /** 表格行（`p:graphicFrame` / `a:tbl`），用于验证非形状文本容器提取。 */
+  tables?: string[][];
 }
 
 function pptxRunParagraph(text: string): string {
@@ -204,9 +206,23 @@ export function buildPptx(slides: readonly PptxSlideSpec[]): Buffer {
       slide.paragraphs.length === 0
         ? ""
         : `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody>${slide.paragraphs.map(pptxRunParagraph).join("")}</p:txBody></p:sp>`;
+    const tableShape =
+      slide.tables === undefined || slide.tables.length === 0
+        ? ""
+        : `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>${slide.tables
+            .map(
+              (row) =>
+                `<a:tr>${row
+                  .map(
+                    (cell) =>
+                      `<a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>${xmlEscape(cell)}</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>`,
+                  )
+                  .join("")}</a:tr>`,
+            )
+            .join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
     return {
       name: `ppt/slides/slide${String(index + 1)}.xml`,
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${titleShape}${bodyShape}</p:spTree></p:cSld></p:sld>`,
+      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${titleShape}${bodyShape}${tableShape}</p:spTree></p:cSld></p:sld>`,
     };
   });
 

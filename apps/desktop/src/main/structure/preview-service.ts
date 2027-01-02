@@ -63,11 +63,12 @@ export class PreviewService {
     }
     const pageIndexKind = meta.pageIndexKind ?? tree.pageIndexKind;
     const degraded = pageIndexKind === "docx_logical_page";
+    const status = degraded ? "opened_degraded" : "opened";
     const result: PreviewSourceResult = {
       schemaVersion: SCHEMA_VERSION,
       handoutVersionId: input.handoutVersionId,
       nodeId: input.nodeId,
-      status: degraded ? "opened_degraded" : "opened",
+      status,
       pageIndexKind,
       pageStart: node.pageStart,
       pageEnd: node.pageEnd,
@@ -77,12 +78,8 @@ export class PreviewService {
     this.logger.info("structure.source_previewed", {
       handoutVersionId: input.handoutVersionId,
       nodeId: input.nodeId,
-      status: statusLabel(degraded),
+      status,
     });
     return previewSourceResultSchema.parse(result);
   }
-}
-
-function statusLabel(degraded: boolean): string {
-  return degraded ? "opened_degraded" : "opened";
 }

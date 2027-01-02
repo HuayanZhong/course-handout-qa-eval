@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { PAGE_INDEX_KIND_BY_FORMAT, documentFormatSchema } from "@handout/contracts";
+import { documentFormatSchema } from "@handout/contracts";
 import type { DocumentFormat } from "@handout/contracts";
 
 import { raiseAppError } from "../errors.ts";
@@ -28,12 +28,7 @@ function accessDenied(): never {
 
 /** 受控 ID（candidateId / handoutVersionId 等）只允许安全字符，拒绝 `..`、分隔符与绝对路径。 */
 export function assertSafeWorkspaceId(value: string, label = "id"): string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > MAX_ID_LENGTH ||
-    !SAFE_ID_PATTERN.test(value)
-  ) {
+  if (!isSafeWorkspaceId(value)) {
     accessDenied();
   }
   if (!label) {
@@ -60,10 +55,6 @@ export function assertDocumentFormat(value: string): DocumentFormat {
 export function sourceFileName(format: DocumentFormat): string {
   assertDocumentFormat(format);
   return `source.${format}`;
-}
-
-export function pageIndexKindForFormat(format: DocumentFormat) {
-  return PAGE_INDEX_KIND_BY_FORMAT[format];
 }
 
 /**

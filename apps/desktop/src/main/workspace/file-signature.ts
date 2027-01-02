@@ -43,8 +43,7 @@ export function detectFileSignature(bytes: Uint8Array): FileSignatureKind {
   return "unknown";
 }
 
-function containsAscii(bytes: Uint8Array, text: string): boolean {
-  const pattern = Array.from(text, (ch) => ch.charCodeAt(0));
+function containsPattern(bytes: Uint8Array, pattern: readonly number[]): boolean {
   if (pattern.length === 0 || bytes.length < pattern.length) {
     return false;
   }
@@ -59,24 +58,17 @@ function containsAscii(bytes: Uint8Array, text: string): boolean {
   return false;
 }
 
-function containsUtf16Le(bytes: Uint8Array, text: string): boolean {
+function asciiPattern(text: string): number[] {
+  return Array.from(text, (ch) => ch.charCodeAt(0));
+}
+
+function utf16LePattern(text: string): number[] {
   const pattern: number[] = [];
   for (const ch of text) {
     const code = ch.charCodeAt(0);
     pattern.push(code & 0xff, (code >> 8) & 0xff);
   }
-  if (pattern.length === 0 || bytes.length < pattern.length) {
-    return false;
-  }
-  outer: for (let start = 0; start <= bytes.length - pattern.length; start += 1) {
-    for (let index = 0; index < pattern.length; index += 1) {
-      if (bytes[start + index] !== pattern[index]) {
-        continue outer;
-      }
-    }
-    return true;
-  }
-  return false;
+  return pattern;
 }
 
 /**
@@ -84,11 +76,10 @@ function containsUtf16Le(bytes: Uint8Array, text: string): boolean {
  * 标准 OLE 复合文档内部目录项以 UTF-16LE 保存流名。
  */
 export function hasOleEncryptionMarker(bytes: Uint8Array): boolean {
-  return (
-    containsUtf16Le(bytes, "EncryptedPackage") ||
-    containsUtf16Le(bytes, "EncryptionInfo") ||
-    containsAscii(bytes, "EncryptedPackage") ||
-    containsAscii(bytes, "EncryptionInfo")
+  return ["EncryptedPackage", "EncryptionInfo"].some(
+    (marker) =>
+      containsPattern(bytes, utf16LePattern(marker)) ||
+      containsPattern(bytes, asciiPattern(marker)),
   );
 }
 
