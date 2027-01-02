@@ -195,7 +195,11 @@ export function createFixtureCloudAdapter(options: FixtureCloudAdapterOptions = 
         );
         const items = [
           createFixtureEvalItemResult({ outcome: "answered", withOptionalTrace: true }),
-          createFixtureEvalItemResult({ outcome: "no_retrieval", withOptionalTrace: true }),
+          createFixtureEvalItemResult({
+            outcome: "no_retrieval",
+            withOptionalTrace: true,
+            itemId: "item-0002",
+          }),
         ];
         const matchesDimension = (item: (typeof items)[number]): boolean => {
           if (parsedQuery.dimension === undefined) {

@@ -358,7 +358,17 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
     ).toBe(true);
     expect((await desktop.handout.list({ courseId: auto.courseId })).handouts).toHaveLength(1);
 
-    // 显式 handoutId 归属其他课程时拒绝。
+    // 显式 handoutId 且未传 courseId：沿用讲义所属课程（不新建孤立课程）。
+    const byHandoutOnly = await desktop.handout.import({
+      candidateId: "candidate-fixture-0001",
+      title: "补充版本（合成样例）",
+      handoutId: imported.handoutId,
+    });
+    expect(byHandoutOnly.courseId).toBe(courseId);
+    expect(byHandoutOnly.handoutId).toBe(imported.handoutId);
+
+    // 显式 handoutId 归属其他课程时拒绝（且不留下孤立课程）。
+    const coursesBeforeRejected = (await desktop.course.list()).courses.length;
     await expect(
       catchAppError(
         desktop.handout.import({
@@ -369,6 +379,7 @@ describe("fixture DesktopAdapter（mock desktopAPI 语义）", () => {
         }),
       ),
     ).resolves.toMatchObject({ code: "HANDOUT_NOT_FOUND" });
+    expect((await desktop.course.list()).courses).toHaveLength(coursesBeforeRejected);
   });
 
   it("export.printToPdf 只返回展示名（取 basename），并拒绝未声明字段", async () => {

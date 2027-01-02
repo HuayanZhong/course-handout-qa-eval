@@ -1087,7 +1087,7 @@ const FIXTURE_DIMENSION_BASE: Record<
   course: { dimensionKey: FIXTURE_IDS.courseDs, label: "数据结构（合成样例）" },
   handout: { dimensionKey: FIXTURE_IDS.handoutDs, label: "第 1 章 线性表（合成样例）" },
   chapter: { dimensionKey: FIXTURE_CHAPTER_KEY, label: "1.1 栈的存储结构（合成样例）" },
-  question_type: { dimensionKey: "factual_query", label: "事实查询" },
+  question_type: { dimensionKey: "concept_definition", label: "概念定义" },
 };
 
 export function createFixtureDimensionRows(
@@ -1146,16 +1146,18 @@ export function createFixtureEvalItemResult(
     outcome?: Outcome;
     withOptionalTrace?: boolean;
     handoutVersionId?: string;
+    itemId?: string;
   } = {},
 ): EvalItemResult {
   const {
     outcome = "answered",
     withOptionalTrace = true,
     handoutVersionId = FIXTURE_IDS.versionPdf,
+    itemId = "item-0001",
   } = options;
 
   const base = {
-    itemId: "item-0001",
+    itemId,
     questionText: "什么是栈？它为什么是后进先出的？",
     questionType: "concept_definition" as const,
     outcome,

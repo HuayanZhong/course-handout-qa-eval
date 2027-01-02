@@ -6,6 +6,7 @@ import {
   courseListResultSchema,
   deleteHeaderFooterInputSchema,
   deletePreviewResultSchema,
+  discardCandidateInputSchema,
   exportJsonInputSchema,
   exportJsonResultSchema,
   exportPrintToPdfInputSchema,
@@ -13,21 +14,27 @@ import {
   getMetadataInputSchema,
   getParagraphsInputSchema,
   getTreeInputSchema,
+  handoutGetVersionInputSchema,
   handoutGetVersionResultSchema,
+  handoutListInputSchema,
   handoutListResultSchema,
   importInputSchema,
   listCorrectionsInputSchema,
   listCorrectionsResultSchema,
   listHeaderFooterCandidatesResultSchema,
+  listVersionsInputSchema,
   listVersionsResultSchema,
   mergeNodesInputSchema,
+  parseCancelInputSchema,
   parseCancelResultSchema,
+  parseStartInputSchema,
   parseStartResultSchema,
   pickFileResultSchema,
   previewDeleteInputSchema,
   previewSourceInputSchema,
   revertInputSchema,
   sourceLocateInputSchema,
+  syncGetVersionStatusInputSchema,
   syncSetEnabledInputSchema,
   type ChangeLevelInput,
   type DeleteHeaderFooterInput,
@@ -185,6 +192,43 @@ export function createFixtureDesktopAdapter(
     return created;
   };
 
+  /**
+   * 解析导入归属（先校验既有实体，再创建默认课程 / 讲义，失败不留下孤立数据）：
+   * - 显式 handoutId 必须已存在，且若同时提供 courseId 必须归属该课程；未提供 courseId 时沿用讲义所属课程；
+   * - 否则显式 courseId 必须存在，缺省按 courseTitle ?? title 查找 / 创建课程；
+   * - 未提供 handoutId 时按 handoutTitle ?? title 在目标课程下查找 / 创建讲义。
+   */
+  const resolveImportTarget = (
+    parsed: ImportInput,
+  ): { course: FixtureCourse; handout: FixtureHandout } => {
+    let selectedCourse: FixtureCourse | undefined;
+    if (parsed.courseId !== undefined) {
+      selectedCourse = state.courses.find((candidate) => candidate.courseId === parsed.courseId);
+      if (selectedCourse === undefined) {
+        throwAppError("COURSE_NOT_FOUND", "未找到归属课程（合成样例数据）");
+      }
+    }
+    if (parsed.handoutId !== undefined) {
+      const handout = state.handouts.find((candidate) => candidate.handoutId === parsed.handoutId);
+      if (
+        handout === undefined ||
+        (selectedCourse !== undefined && handout.courseId !== selectedCourse.courseId)
+      ) {
+        throwAppError("HANDOUT_NOT_FOUND", "未找到归属讲义（合成样例数据）");
+      }
+      const course =
+        selectedCourse ??
+        state.courses.find((candidate) => candidate.courseId === handout.courseId);
+      if (course === undefined) {
+        throwAppError("COURSE_NOT_FOUND", "未找到归属课程（合成样例数据）");
+      }
+      return { course, handout };
+    }
+    const course = selectedCourse ?? resolveImportCourse(parsed);
+    const handout = resolveImportHandout(parsed, course.courseId);
+    return { course, handout };
+  };
+
   const findVersion = (handoutVersionId: string): HandoutVersionSummary | undefined =>
     state.versions.find((version) => version.handoutVersionId === handoutVersionId);
 
@@ -265,8 +309,7 @@ export function createFixtureDesktopAdapter(
       async import(input: ImportInput) {
         record("handout.import", input);
         const parsed = parseAdapterInput(importInputSchema, input, "导入参数不合法", "candidateId");
-        const course = resolveImportCourse(parsed);
-        const handout = resolveImportHandout(parsed, course.courseId);
+        const { course, handout } = resolveImportTarget(parsed);
         state.importSequence += 1;
         const handoutVersionId = `33333333-3333-4333-8333-${String(990 + state.importSequence).padStart(12, "0")}`;
         const result = createFixtureImportResult({
@@ -294,15 +337,21 @@ export function createFixtureDesktopAdapter(
       },
       async discardCandidate(input) {
         record("handout.discardCandidate", input);
+        parseAdapterInput(discardCandidateInputSchema, input, "丢弃候选参数不合法", "candidateId");
         return unwrapIpcResult({ ok: true, data: { discarded: true } });
       },
       async listVersions(input) {
         record("handout.listVersions", input);
+        const parsed = parseAdapterInput(
+          listVersionsInputSchema,
+          input === undefined ? {} : input,
+          "版本列表参数不合法",
+        );
         const filtered = state.versions.filter((version) => {
-          if (input?.courseId !== undefined && version.courseId !== input.courseId) {
+          if (parsed.courseId !== undefined && version.courseId !== parsed.courseId) {
             return false;
           }
-          if (input?.handoutId !== undefined && version.handoutId !== input.handoutId) {
+          if (parsed.handoutId !== undefined && version.handoutId !== parsed.handoutId) {
             return false;
           }
           return true;
@@ -317,10 +366,16 @@ export function createFixtureDesktopAdapter(
       },
       async list(input) {
         record("handout.list", input);
-        if (!state.courses.some((course) => course.courseId === input.courseId)) {
+        const parsed = parseAdapterInput(
+          handoutListInputSchema,
+          input,
+          "讲义列表参数不合法",
+          "courseId",
+        );
+        if (!state.courses.some((course) => course.courseId === parsed.courseId)) {
           throwAppError("COURSE_NOT_FOUND", "未找到课程（合成样例数据）");
         }
-        const handouts = state.handouts.filter((handout) => handout.courseId === input.courseId);
+        const handouts = state.handouts.filter((handout) => handout.courseId === parsed.courseId);
         return unwrapIpcResult({
           ok: true,
           data: handoutListResultSchema.parse({ handouts }),
@@ -328,7 +383,13 @@ export function createFixtureDesktopAdapter(
       },
       async getVersion(input) {
         record("handout.getVersion", input);
-        const version = resolveVersion(input.handoutVersionId);
+        const parsed = parseAdapterInput(
+          handoutGetVersionInputSchema,
+          input,
+          "讲义版本查询参数不合法",
+          "handoutVersionId",
+        );
+        const version = resolveVersion(parsed.handoutVersionId);
         return unwrapIpcResult({
           ok: true,
           data: handoutGetVersionResultSchema.parse({ ...version }),
@@ -339,7 +400,13 @@ export function createFixtureDesktopAdapter(
     parse: {
       async start(input) {
         record("parse.start", input);
-        const version = resolveVersion(input.handoutVersionId);
+        const parsed = parseAdapterInput(
+          parseStartInputSchema,
+          input,
+          "解析启动参数不合法",
+          "handoutVersionId",
+        );
+        const version = resolveVersion(parsed.handoutVersionId);
         if (version.versionStatus === "parsing") {
           throwAppError("PARSE_IN_PROGRESS", "解析正在进行中", { retryable: true });
         }
@@ -368,7 +435,13 @@ export function createFixtureDesktopAdapter(
       },
       async cancel(input) {
         record("parse.cancel", input);
-        const version = resolveVersion(input.handoutVersionId);
+        const parsed = parseAdapterInput(
+          parseCancelInputSchema,
+          input,
+          "取消解析参数不合法",
+          "handoutVersionId",
+        );
+        const version = resolveVersion(parsed.handoutVersionId);
         if (version.versionStatus === "parsing") {
           const versionIndex = state.versions.findIndex(
             (candidate) => candidate.handoutVersionId === version.handoutVersionId,
@@ -686,15 +759,21 @@ export function createFixtureDesktopAdapter(
       },
       async getVersionStatus(input) {
         record("sync.getVersionStatus", input);
-        resolveVersion(input.handoutVersionId);
-        const status = FIXTURE_VERSION_SYNC_INDEX[input.handoutVersionId] ?? {
+        const parsed = parseAdapterInput(
+          syncGetVersionStatusInputSchema,
+          input,
+          "版本同步状态查询参数不合法",
+          "handoutVersionId",
+        );
+        resolveVersion(parsed.handoutVersionId);
+        const status = FIXTURE_VERSION_SYNC_INDEX[parsed.handoutVersionId] ?? {
           syncState: "unknown" as const,
           indexStatus: "unknown" as const,
         };
         return unwrapIpcResult({
           ok: true,
           data: createFixtureVersionSyncStatus(
-            input.handoutVersionId,
+            parsed.handoutVersionId,
             status.syncState,
             status.indexStatus,
           ),
