@@ -93,7 +93,7 @@ export function resolveRequestContext(
 ): RequestContext {
   const userId = claims.sub;
   if (!isUuid(userId)) {
-    throw new ApiError("UNAUTHORIZED");
+    throw new ApiError("UNAUTHENTICATED");
   }
 
   const rawWorkspaceIds = claims.workspace_ids;

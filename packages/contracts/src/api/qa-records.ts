@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-import { citationFailureReasonSchema, errorCodeSchema } from "../errors/error-codes.ts";
+import { citationFailureReasonSchema, errorCodeSchema } from "../errors/codes.ts";
 import { outcomeSchema } from "../errors/outcome.ts";
 import {
   addAnswerCitationIssues,
+  addDuplicateCitationIdIssues,
   addGenerationCountIssues,
   generationCallCountSchema,
   qaCitationSchema,
@@ -33,7 +34,7 @@ export const qaRetrievalResultItemSchema = z
   })
   .strict();
 
-const qaRecordFields = {
+const qaRecordRowFields = {
   workspaceId: z.string().uuid(),
   handoutVersionId: z.string().uuid(),
   configSnapshotId: z.string().uuid(),
@@ -50,26 +51,31 @@ const qaRecordFields = {
   generationCallCount: generationCallCountSchema,
 };
 
-/** 写入 `qa_record` 的入参（`id` / `createdAt` 由数据库生成）。 */
+/** 写入 `qa_record` 的入参（`id` / `createdAt` 由数据库生成）；`citations` 持久化 `QaCitation`（含 `claimId`）。 */
 export const qaRecordCreateSchema = z
-  .object(qaRecordFields)
+  .object(qaRecordRowFields)
   .strict()
   .superRefine((value, ctx) => {
     addGenerationCountIssues(value, ctx);
     addAnswerCitationIssues(value, ctx);
+    addDuplicateCitationIdIssues(value.citations, ctx);
   });
 
-/** `qa_record` 行 schema（camelCase 映射 DB snake_case）。 */
-export const qaRecordSchema = z
+/**
+ * `qa_record` 数据库行 schema（camelCase 映射 DB snake_case）。
+ * 对外安全投影见 `api/qa.ts` 的 `QaRecord` / `qaRecordSchema`（不泄露 workspaceId / userId 等内部字段）。
+ */
+export const qaRecordRowSchema = z
   .object({
     id: z.string().uuid(),
     createdAt: timestampSchema,
-    ...qaRecordFields,
+    ...qaRecordRowFields,
   })
   .strict()
   .superRefine((value, ctx) => {
     addGenerationCountIssues(value, ctx);
     addAnswerCitationIssues(value, ctx);
+    addDuplicateCitationIdIssues(value.citations, ctx);
   });
 
 export const schemaCheckIssueSchema = z
@@ -189,7 +195,7 @@ export type QaRecordSource = z.infer<typeof qaRecordSourceSchema>;
 export type RetrievalChannel = z.infer<typeof retrievalChannelSchema>;
 export type QaRetrievalResultItem = z.infer<typeof qaRetrievalResultItemSchema>;
 export type QaRecordCreate = z.infer<typeof qaRecordCreateSchema>;
-export type QaRecord = z.infer<typeof qaRecordSchema>;
+export type QaRecordRow = z.infer<typeof qaRecordRowSchema>;
 export type ValidationSchemaCheck = z.infer<typeof validationSchemaCheckSchema>;
 export type ValidationCitationCheck = z.infer<typeof validationCitationCheckSchema>;
 export type ValidationRecordCreate = z.infer<typeof validationRecordCreateSchema>;

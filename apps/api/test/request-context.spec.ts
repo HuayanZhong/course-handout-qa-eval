@@ -27,7 +27,11 @@ function captureApiError(fn: () => unknown): CapturedError {
 }
 
 const FORBIDDEN_ERROR: CapturedError = { isApiError: true, code: "FORBIDDEN", status: 403 };
-const UNAUTHORIZED_ERROR: CapturedError = { isApiError: true, code: "UNAUTHORIZED", status: 401 };
+const UNAUTHENTICATED_ERROR: CapturedError = {
+  isApiError: true,
+  code: "UNAUTHENTICATED",
+  status: 401,
+};
 
 describe("resolveRequestContext", () => {
   it("selects the single workspace for a P0 user", () => {
@@ -67,12 +71,12 @@ describe("resolveRequestContext", () => {
   it("requires a valid uuid sub claim", () => {
     expect(
       captureApiError(() => resolveRequestContext({ workspace_ids: [WORKSPACE_A] }, "req")),
-    ).toEqual(UNAUTHORIZED_ERROR);
+    ).toEqual(UNAUTHENTICATED_ERROR);
     expect(
       captureApiError(() =>
         resolveRequestContext({ sub: "user-1", workspace_ids: [WORKSPACE_A] }, "req"),
       ),
-    ).toEqual(UNAUTHORIZED_ERROR);
+    ).toEqual(UNAUTHENTICATED_ERROR);
   });
 
   it("rejects missing, empty or malformed workspace_ids", () => {

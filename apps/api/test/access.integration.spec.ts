@@ -15,7 +15,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { errorResponseSchema } from "@handout/contracts";
+import { errorEnvelopeSchema, type AppError } from "@handout/contracts";
 
 import { ApiError } from "../src/access/api-error";
 import {
@@ -29,6 +29,10 @@ import { getRequestContext } from "../src/access/request-context";
 import { SupabaseAuthGuard } from "../src/access/supabase-auth.guard";
 import { UnifiedExceptionFilter } from "../src/access/unified-exception.filter";
 import { ZodValidationPipe } from "../src/access/zod-validation.pipe";
+
+function parseError(body: unknown): AppError {
+  return errorEnvelopeSchema.parse(body).error;
+}
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -162,10 +166,14 @@ describe("access layer integration", () => {
     expect(verifiedTokens).toHaveLength(0);
   });
 
-  it("rejects missing / malformed / invalid tokens with ERR-RESP UNAUTHORIZED", async () => {
+  it("rejects missing / malformed / invalid tokens with { error: AppError } UNAUTHENTICATED", async () => {
     const missing = await request(app.getHttpServer()).get("/probe/me").expect(401);
-    const missingBody = errorResponseSchema.parse(missing.body);
-    expect(missingBody.code).toBe("UNAUTHORIZED");
+    const missingBody = parseError(missing.body);
+    expect(missingBody.code).toBe("UNAUTHENTICATED");
+    expect(missingBody.retryable).toBe(false);
+    expect(missingBody.requestId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
     expect(verifiedTokens).toHaveLength(0);
 
     await request(app.getHttpServer())
@@ -177,7 +185,7 @@ describe("access layer integration", () => {
       .get("/probe/me")
       .set("Authorization", "Bearer bad-token")
       .expect(401);
-    expect(errorResponseSchema.parse(invalid.body).code).toBe("UNAUTHORIZED");
+    expect(parseError(invalid.body).code).toBe("UNAUTHENTICATED");
     expect(verifiedTokens).toEqual(["bad-token"]);
   });
 
@@ -208,14 +216,14 @@ describe("access layer integration", () => {
       .get("/probe/me")
       .set("Authorization", "Bearer token-multi")
       .expect(403);
-    expect(errorResponseSchema.parse(noHeader.body).code).toBe("FORBIDDEN");
+    expect(parseError(noHeader.body).code).toBe("FORBIDDEN");
 
     const otherWorkspace = await request(app.getHttpServer())
       .get("/probe/me")
       .set("Authorization", "Bearer token-multi")
       .set("x-workspace-id", "cccccccc-0000-4000-8000-000000000003")
       .expect(403);
-    expect(errorResponseSchema.parse(otherWorkspace.body).code).toBe("FORBIDDEN");
+    expect(parseError(otherWorkspace.body).code).toBe("FORBIDDEN");
 
     const viaPrimary = await request(app.getHttpServer())
       .get("/probe/me")
@@ -231,8 +239,11 @@ describe("access layer integration", () => {
       .set("Authorization", "Bearer token-a")
       .send({ question: "", extraSecret: "should-not-appear" })
       .expect(400);
-    const body = errorResponseSchema.parse(invalid.body);
+    const body = parseError(invalid.body);
     expect(body.code).toBe("VALIDATION_ERROR");
+    expect(body.retryable).toBe(false);
+    expect(body.requestId).toBeTruthy();
+    expect(body.detail).toEqual({ field: "question" });
     expect(JSON.stringify(invalid.body)).not.toContain("should-not-appear");
     expect(JSON.stringify(invalid.body)).not.toContain(secretQuestion);
 
@@ -252,9 +263,11 @@ describe("access layer integration", () => {
       .get("/probe/model-timeout")
       .set("Authorization", "Bearer token-a")
       .expect(504);
-    const body = errorResponseSchema.parse(response.body);
+    const body = parseError(response.body);
     expect(body.code).toBe("MODEL_TIMEOUT");
     expect(body.message).toBe("模型响应超时");
+    expect(body.retryable).toBe(true);
+    expect(body.requestId).toBeTruthy();
   });
 
   it("maps unexpected errors to INTERNAL_ERROR without leaking details", async () => {
@@ -262,9 +275,11 @@ describe("access layer integration", () => {
       .get("/probe/unknown")
       .set("Authorization", "Bearer token-a")
       .expect(500);
-    const body = errorResponseSchema.parse(response.body);
+    const body = parseError(response.body);
     expect(body.code).toBe("INTERNAL_ERROR");
     expect(body.message).toBe("服务内部错误");
+    expect(body.retryable).toBe(false);
+    expect(body.requestId).toBeTruthy();
     expect(JSON.stringify(response.body)).not.toContain("sensitive-upstream-detail");
     expect(JSON.stringify(response.body)).not.toContain("sk-should-not-leak");
 

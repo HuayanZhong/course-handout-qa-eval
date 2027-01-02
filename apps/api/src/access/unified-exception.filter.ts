@@ -1,6 +1,11 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from "@nestjs/common";
 
-import { ERROR_CODE_HTTP_STATUS, errorResponseSchema } from "@handout/contracts";
+import {
+  ERROR_CODE_HTTP_STATUS,
+  appErrorSchema,
+  errorEnvelopeSchema,
+  type AppError,
+} from "@handout/contracts";
 
 import { writeAccessLog } from "./access-log";
 import { mapExceptionToError } from "./error-mapping";
@@ -11,8 +16,9 @@ interface ErrorResponseLike {
 }
 
 /**
- * 全局统一异常过滤器（ERR-RESP）：
- * - ApiError / HttpException / 未预期异常统一输出 `{ code, message, requestId }`；
+ * 全局统一异常过滤器：
+ * - `ApiError` / `HttpException` / 未预期异常统一输出 `{ error: AppError }`（`errorEnvelopeSchema`）；
+ * - 所有 HTTP 错误响应必须带 `requestId`（取请求上下文，缺省由上游生成）；`retryable` 必填；
  * - 未预期异常兜底 `INTERNAL_ERROR`（500），不泄露原始错误；
  * - 记录一条脱敏访问日志（错误码 + 白名单元数据）。
  */
@@ -26,11 +32,17 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
     const response = http.getResponse<ErrorResponseLike>();
 
     const mapped = mapExceptionToError(exception);
-    const body = errorResponseSchema.parse({
+    const requestId = mapped.requestId ?? getRequestId(request);
+    const error: AppError = appErrorSchema.parse({
       code: mapped.code,
       message: mapped.message,
-      requestId: getRequestId(request),
+      ...(mapped.guidance !== undefined ? { guidance: mapped.guidance } : {}),
+      retryable: mapped.retryable,
+      ...(mapped.detail !== undefined ? { detail: mapped.detail } : {}),
+      ...(mapped.partial !== undefined ? { partial: mapped.partial } : {}),
+      requestId,
     });
+    const body = errorEnvelopeSchema.parse({ error });
 
     writeAccessLog(this.logger, {
       request,
@@ -38,8 +50,10 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
       errorCode: mapped.code,
     });
 
-    if (mapped.code === "INTERNAL_ERROR") {
-      this.logger.error(JSON.stringify({ requestId: body.requestId, errorCode: mapped.code }));
+    if (mapped.code === "INTERNAL_ERROR" || mapped.code === "UNKNOWN_ERROR") {
+      this.logger.error(
+        JSON.stringify({ requestId: body.error.requestId, errorCode: mapped.code }),
+      );
     }
 
     response.status(ERROR_CODE_HTTP_STATUS[mapped.code]).json(body);

@@ -3,8 +3,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   BizTrace,
   BizTraceCreate,
-  QaRecord,
   QaRecordCreate,
+  QaRecordRow,
   ValidationRecord,
   ValidationRecordCreate,
 } from "@handout/contracts";
@@ -36,13 +36,13 @@ export interface SaveQaOutcomeInput {
 }
 
 export interface SavedQaOutcome {
-  qaRecord: QaRecord;
+  qaRecord: QaRecordRow;
   validationRecord: ValidationRecord;
   trace: BizTrace;
 }
 
 export interface QaOutcomeLookup {
-  qaRecord: QaRecord | null;
+  qaRecord: QaRecordRow | null;
   validationRecord: ValidationRecord | null;
   trace: BizTrace | null;
 }

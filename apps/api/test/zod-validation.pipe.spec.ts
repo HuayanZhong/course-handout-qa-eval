@@ -27,6 +27,8 @@ describe("ZodValidationPipe", () => {
     expect(invalidError).toBeInstanceOf(ApiError);
     expect((invalidError as ApiError).code).toBe("VALIDATION_ERROR");
     expect((invalidError as ApiError).status).toBe(400);
+    expect((invalidError as ApiError).retryable).toBe(false);
+    expect((invalidError as ApiError).detail).toEqual({ field: "query" });
 
     expect(captureError(() => pipe.transform(null))).toBeInstanceOf(ApiError);
     expect(captureError(() => pipe.transform({ query: "x", extra: true }))).toBeInstanceOf(

@@ -2,9 +2,9 @@ import { Injectable } from "@nestjs/common";
 
 import {
   qaRecordCreateSchema,
-  qaRecordSchema,
-  type QaRecord,
+  qaRecordRowSchema,
   type QaRecordCreate,
+  type QaRecordRow,
 } from "@handout/contracts";
 
 import type { RlsTransaction, RowData } from "./rls-transaction";
@@ -18,8 +18,8 @@ import {
   requireInsertedRow,
 } from "./row-mapping";
 
-function mapQaRecordRow(row: RowData): QaRecord {
-  return qaRecordSchema.parse({
+function mapQaRecordRow(row: RowData): QaRecordRow {
+  return qaRecordRowSchema.parse({
     id: readString(row, "id"),
     workspaceId: readString(row, "workspace_id"),
     handoutVersionId: readString(row, "handout_version_id"),
@@ -42,7 +42,7 @@ function mapQaRecordRow(row: RowData): QaRecord {
 /** `qa_record` 仓储：调用方传入请求级 RLS 事务，且所有读取显式带 workspace 过滤。 */
 @Injectable()
 export class QaRecordRepository {
-  async insert(tx: RlsTransaction, input: QaRecordCreate): Promise<QaRecord> {
+  async insert(tx: RlsTransaction, input: QaRecordCreate): Promise<QaRecordRow> {
     const record = qaRecordCreateSchema.parse(input);
     const result = await tx.query(
       `insert into public.qa_record (
@@ -86,7 +86,7 @@ export class QaRecordRepository {
     tx: RlsTransaction,
     workspaceId: string,
     requestId: string,
-  ): Promise<QaRecord | null> {
+  ): Promise<QaRecordRow | null> {
     const result = await tx.query(
       `select * from public.qa_record
        where workspace_id = $1 and request_id = $2

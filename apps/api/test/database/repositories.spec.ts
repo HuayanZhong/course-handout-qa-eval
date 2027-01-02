@@ -18,16 +18,16 @@ const IDS = {
 };
 
 const citation = {
+  claimId: "claim-1",
   claimText: "RRF 融合按名次求和",
   citationId: "chunk-001",
-  chunkId: "chunk-001",
   quotedText: "合成片段原文",
   citedPage: 3,
   rationale: "合成依据说明",
   handoutVersionId: IDS.handoutVersionId,
   headingPath: ["第一章", "1.2 检索"],
   pageRange: { start: 3, end: 3 },
-  charRange: { start: 0, end: 8 },
+  chunkCharRange: { start: 0, end: 8 },
 };
 
 function createFakeTx(rows: RowData[] | ((text: string) => RowData[])) {
@@ -100,7 +100,7 @@ describe("QaRecordRepository", () => {
     expect(calls[0]?.values?.[11]).toBe(JSON.stringify([citation]));
     expect(created.id).toBe(IDS.id);
     expect(created.createdAt).toBe("2027-01-02T00:00:00.000Z");
-    expect(created.citations[0]?.chunkId).toBe("chunk-001");
+    expect(created.citations[0]?.citationId).toBe("chunk-001");
   });
 
   it("parses JSON columns returned as strings and throws on malformed rows", async () => {
@@ -112,7 +112,7 @@ describe("QaRecordRepository", () => {
     const { tx } = createFakeTx([stringified]);
     const found = await repository.findByRequestId(tx, IDS.workspaceId, IDS.requestId);
     expect(found?.requestId).toBe(IDS.requestId);
-    expect(found?.citations[0]?.chunkId).toBe("chunk-001");
+    expect(found?.citations[0]?.citationId).toBe("chunk-001");
 
     const malformed = { ...qaRow(), regenerated_count: "0" };
     const { tx: malformedTx } = createFakeTx([malformed]);

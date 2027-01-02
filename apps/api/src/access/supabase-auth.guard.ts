@@ -26,7 +26,7 @@ function extractBearerToken(authorization: string | undefined): string | null {
 /**
  * 全局 Supabase JWT 守卫（AC-01 / AC-02）：
  * - `@Public()` 路由（`/health`）白名单放行，不触达 DB / 模型；
- * - 其余路由要求 `Authorization: Bearer <Supabase JWT>`，校验失败返回 `UNAUTHORIZED`；
+ * - 其余路由要求 `Authorization: Bearer <Supabase JWT>`，校验失败返回 `UNAUTHENTICATED`；
  * - 校验成功后解析 `RequestContext`（userId / workspaceId / roles / claims）并挂到请求对象；
  * - 不记录 Authorization / token / claims 内容。
  */
@@ -52,12 +52,12 @@ export class SupabaseAuthGuard implements CanActivate {
     const Authorization = readSingleHeader(request.headers?.authorization);
     const token = extractBearerToken(Authorization);
     if (!token) {
-      throw new ApiError("UNAUTHORIZED");
+      throw new ApiError("UNAUTHENTICATED");
     }
 
     const verified = await this.verifier.verify(token);
     if (!verified) {
-      throw new ApiError("UNAUTHORIZED");
+      throw new ApiError("UNAUTHENTICATED");
     }
 
     const requestId = getRequestId(request);

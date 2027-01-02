@@ -33,16 +33,16 @@ const CONTEXT: RequestContext = {
 };
 
 const citation = {
+  claimId: "claim-1",
   claimText: "RRF 融合按名次求和",
   citationId: "chunk-001",
-  chunkId: "chunk-001",
   quotedText: "合成片段原文",
   citedPage: 3,
   rationale: "合成依据说明",
   handoutVersionId: IDS.handoutVersionId,
   headingPath: ["第一章"],
   pageRange: { start: 3, end: 3 },
-  charRange: { start: 0, end: 8 },
+  chunkCharRange: { start: 0, end: 8 },
 };
 
 function qaRow(): RowData {

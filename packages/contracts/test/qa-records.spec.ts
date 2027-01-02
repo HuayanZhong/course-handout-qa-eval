@@ -4,7 +4,7 @@ import {
   bizTraceCreateSchema,
   bizTraceSchema,
   qaRecordCreateSchema,
-  qaRecordSchema,
+  qaRecordRowSchema,
   validationRecordCreateSchema,
   validationRecordSchema,
 } from "../src/index";
@@ -20,16 +20,16 @@ const IDS = {
 };
 
 const citation = {
+  claimId: "claim-1",
   claimText: "RRF 融合按名次求和",
   citationId: "chunk-001",
-  chunkId: "chunk-001",
   quotedText: "RRF 融合公式为 Σ 1/(k + rank)",
   citedPage: 3,
   rationale: "片段给出融合公式",
   handoutVersionId: IDS.handoutVersionId,
   headingPath: ["第一章"],
   pageRange: { start: 3, end: 3 },
-  charRange: { start: 0, end: 20 },
+  chunkCharRange: { start: 0, end: 20 },
 };
 
 function qaRecordCreate(overrides: Record<string, unknown> = {}) {
@@ -88,11 +88,11 @@ function validationRecordCreate(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("qaRecordSchema", () => {
+describe("qaRecordCreateSchema / qaRecordRowSchema", () => {
   it("accepts a valid create payload and full row", () => {
     expect(qaRecordCreateSchema.parse(qaRecordCreate())).toMatchObject({ outcome: "answered" });
     expect(
-      qaRecordSchema.parse({
+      qaRecordRowSchema.parse({
         id: IDS.id,
         createdAt: "2027-01-02T00:00:00.000Z",
         ...qaRecordCreate(),
@@ -166,6 +166,30 @@ describe("qaRecordSchema", () => {
     ],
   ])("rejects inconsistent record: %s", (_label, patch) => {
     expect(qaRecordCreateSchema.safeParse(qaRecordCreate(patch)).success).toBe(false);
+  });
+
+  it("persists citations with claimId and rejects legacy chunkId", () => {
+    expect(
+      qaRecordCreateSchema.safeParse(
+        qaRecordCreate({ citations: [{ ...citation, claimId: undefined }] }),
+      ).success,
+    ).toBe(false);
+    const { claimId: _claimId, ...legacyCitation } = citation;
+    expect(
+      qaRecordCreateSchema.safeParse(
+        qaRecordCreate({ citations: [{ ...legacyCitation, chunkId: "chunk-001" }] }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("rejects duplicate citationId in a record", () => {
+    expect(
+      qaRecordCreateSchema.safeParse(
+        qaRecordCreate({
+          citations: [citation, { ...citation, claimId: "claim-2" }],
+        }),
+      ).success,
+    ).toBe(false);
   });
 
   it("rejects unknown fields and invalid outcome/source", () => {
