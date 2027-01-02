@@ -85,7 +85,9 @@ describe("AC-13 确定性、版本常量与源码静态约束", () => {
         expect(
           specifier.startsWith("./") ||
             specifier.startsWith("../") ||
-            specifier === "@handout/contracts",
+            // 仅允许 `@handout/contracts` 及其 package.json#exports 声明的 `./ipc` 子路径
+            specifier === "@handout/contracts" ||
+            specifier === "@handout/contracts/ipc",
           `${relPath} has forbidden import specifier: ${specifier}`,
         ).toBe(true);
       }
