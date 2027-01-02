@@ -5,7 +5,7 @@ import { isoTimestampSchema, validationCodePointLength } from "../structure/prim
 import { utf8ByteLength } from "./canonical-hash.ts";
 import { SYNC_REASON_CODES } from "./reason-codes.ts";
 import {
-  SYNC_OBJECT_TYPES,
+  P0_SUPPORTED_SYNC_OBJECT_TYPES,
   findForbiddenSyncFieldPaths,
   isSyncObjectType,
   syncObjectSchema,
@@ -186,7 +186,9 @@ type SequenceObject = Extract<SyncObject, { objectType: "normalized_paragraphs" 
 type ChunksPayload = Extract<SyncObject, { objectType: "chunks" }>["payload"];
 
 /**
- * 批次内跨对象一致性（FOMA-37 架构师裁决 B-3，无需重算哈希的确定性校验）：
+ * 批次内跨对象一致性（FOMA-37 架构师裁决 B-3，无需重算哈希的确定性校验）。
+ * 约定：每批每类型至多一个 `structure_tree` / `normalized_paragraphs` （多处出现时仅首项参与跨对象版本 / 哈希 /
+ * 引用比对，其余仍做各自 schema 校验；T7 可进一步拒绝重复类型）。
  * - `handoutVersionId`：批次头 / `structureTree` / `normalizedParagraphSequence` / 每个 `chunk` / `chunkingBinding` 全等；
  * - `structureVersion`：`structure_tree` / `normalizedParagraphSequence` / `chunkingBinding` 全等；
  * - `structure_tree.structureContentHash === chunkingBinding.structureContentHash`（同时出现时）；
@@ -423,7 +425,9 @@ export type UploadDisclosure = z.infer<typeof uploadDisclosureSchema>;
 
 export const UPLOAD_DISCLOSURE: Readonly<UploadDisclosure> = Object.freeze({
   version: UPLOAD_DISCLOSURE_VERSION,
-  upload: Object.freeze([...SYNC_OBJECT_TYPES]) as unknown as SyncObjectType[],
+  // NB-3：披露的上传清单与当前 P0 可接收范围一致（6 类 P0 处理器）；后续模块 4/5/6 接入新处理器时
+  // 同步扩展 P0_SUPPORTED_SYNC_OBJECT_TYPES 与本清单（前向契约变更）。
+  upload: Object.freeze([...P0_SUPPORTED_SYNC_OBJECT_TYPES]) as unknown as SyncObjectType[],
   doNotUpload: Object.freeze([
     "原始讲义文件本体",
     "原始版面 / 坐标",

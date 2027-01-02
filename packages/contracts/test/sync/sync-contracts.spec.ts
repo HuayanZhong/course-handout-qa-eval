@@ -819,7 +819,8 @@ describe("sync reason codes, state machine, receipts and records", () => {
   it("exports a valid versioned upload disclosure covering all Q-11 object types", () => {
     expect(UPLOAD_DISCLOSURE.version).toBe("1");
     expect(uploadDisclosureSchema.parse(UPLOAD_DISCLOSURE)).toEqual(UPLOAD_DISCLOSURE);
-    expect(UPLOAD_DISCLOSURE.upload).toEqual([...syncObjectTypeSchema.options]);
+    // NB-3：披露上传清单与 P0 可接收范围一致（6 类）；后续处理器接入时同步扩展
+    expect(UPLOAD_DISCLOSURE.upload).toEqual([...P0_SUPPORTED_SYNC_OBJECT_TYPES]);
     expect(UPLOAD_DISCLOSURE.doNotUpload).toEqual(
       expect.arrayContaining([
         "原始讲义文件本体",
