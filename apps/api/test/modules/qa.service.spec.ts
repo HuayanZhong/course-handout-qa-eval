@@ -101,16 +101,16 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
     expect(response.droppedSummary).toEqual({ count: 0, items: [] });
     expect(response.citations).toEqual([
       {
+        claimId: `claim-${REQUEST_ID}-1`,
         claimText: GOOD_CITATION_A.claimText,
         citationId: "chunk-a",
-        chunkId: "chunk-a",
         quotedText: GOOD_CITATION_A.quotedText,
         citedPage: 12,
         rationale: GOOD_CITATION_A.rationale,
         handoutVersionId: HANDOUT_ID,
         headingPath: CHUNK_A.headingPath,
         pageRange: { start: 12, end: 12 },
-        charRange: { start: 100, end: 114 },
+        chunkCharRange: { start: 100, end: 114 },
       },
     ]);
 
@@ -135,6 +135,8 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
     expect(saved?.qaRecord.retrievalResult[0]?.channels).toEqual(["vector"]);
     expect(saved?.qaRecord.retrievalResult[0]?.rrfScore).toBeCloseTo(1 / 61, 12);
     expect(saved?.qaRecord.citations).toEqual(response.citations);
+    expect(response.qaRecordId).toBe(saved?.qaRecord.id);
+    expect(response.createdAt).toBe(saved?.qaRecord.createdAt);
     // 1—1 关联（fake 持久化按真实仓储校验契约 schema 并串联 qaRecordId）
     expect(saved?.validationRecord.qaRecordId).toBe(saved?.qaRecord.id);
     expect(saved?.trace.qaRecordId).toBe(saved?.qaRecord.id);
@@ -333,7 +335,13 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
       mode: "replay",
       batchId,
     });
-    expect(replay).toEqual(online);
+    // qaRecordId 由持久化层生成，每次请求不同；其余响应字段完全一致。
+    expect(replay.qaRecordId).not.toBe(online.qaRecordId);
+    const { qaRecordId: onlineRecordId, ...onlineCore } = online;
+    const { qaRecordId: replayRecordId, ...replayCore } = replay;
+    expect(onlineRecordId.length).toBeGreaterThan(0);
+    expect(replayRecordId.length).toBeGreaterThan(0);
+    expect(replayCore).toEqual(onlineCore);
     expect(replayHarness.persistence.outcomes[0]?.qaRecord.source).toBe("replay");
     expect(replayHarness.persistence.outcomes[0]?.qaRecord.batchId).toBe(batchId);
     expect(replayHarness.persistence.outcomes[0]?.qaRecord.userId).toBe(
@@ -345,7 +353,8 @@ describe("QaService — 首次通过、提示与记录（AC-12 / AC-13 / AC-25 /
     const first = await runAnsweredOnce();
     for (let run = 0; run < 5; run += 1) {
       const next = await runAnsweredOnce();
-      expect(next.response).toEqual(first.response);
+      // qaRecordId 每次持久化生成不同，其余响应字段逐项一致。
+      expect({ ...next.response, qaRecordId: first.response.qaRecordId }).toEqual(first.response);
       expect(next.validation?.citationChecks).toEqual(first.validation?.citationChecks);
       expect(next.validation?.schemaChecks).toEqual(first.validation?.schemaChecks);
       expect(next.qaRecord?.retrievalResult).toEqual(first.qaRecord?.retrievalResult);

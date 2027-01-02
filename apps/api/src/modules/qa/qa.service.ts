@@ -76,26 +76,19 @@ function elapsedMs(startedAt: number): number {
   return Math.max(0, Date.now() - startedAt);
 }
 
-function formatZodIssueDetails(
-  issues: readonly { path: readonly PropertyKey[]; message: string }[],
-): string {
-  return issues
-    .slice(0, 5)
-    .map((issue) => {
-      const path = issue.path.map(String).join(".");
-      return path.length > 0 ? `${path}: ${issue.message}` : issue.message;
-    })
-    .join("; ");
+/** 入参 / 配置校验失败错误：与 `ZodValidationPipe` 同口径，只回显首个出错字段路径（不含入参值 / Zod 措辞）。 */
+function invalidInputError(issues: readonly { path: readonly PropertyKey[] }[]): ApiError {
+  const field = issues[0]?.path.map(String).join(".");
+  return new ApiError(
+    "VALIDATION_ERROR",
+    field !== undefined && field.length > 0 ? { detail: { field } } : undefined,
+  );
 }
 
 function parseAskRequest(rawRequest: unknown) {
   const parsed = qaAskRequestSchema.safeParse(rawRequest);
   if (!parsed.success) {
-    const details = formatZodIssueDetails(parsed.error.issues);
-    throw new ApiError(
-      "VALIDATION_ERROR",
-      details.length > 0 ? `请求参数不合法：${details}` : undefined,
-    );
+    throw invalidInputError(parsed.error.issues);
   }
   return parsed.data;
 }
@@ -267,16 +260,6 @@ export class QaService {
 
       // R1 无召回：不调用答案生成模型，仍写 qa_record + validation_record。
       if (!retrievalRun.found) {
-        const response = qaAskResponseSchema.parse({
-          requestId: ctx.requestId,
-          outcome: "no_retrieval",
-          configSnapshotId,
-          answer: null,
-          citations: [],
-          regeneratedCount: 0,
-          droppedSummary: { count: 0, items: [] },
-          message: NOT_COVERED_MESSAGE,
-        });
         const payload: Record<string, unknown> = {
           schemaVersion: QA_TRACE_SCHEMA_VERSION,
           mode,
@@ -297,7 +280,7 @@ export class QaService {
           droppedItems: [],
           errorCode: null,
         };
-        await this.persistence.saveOutcome(ctx, {
+        const saved = await this.persistence.saveOutcome(ctx, {
           qaRecord: {
             handoutVersionId,
             configSnapshotId,
@@ -327,7 +310,18 @@ export class QaService {
             payload,
           },
         });
-        return response;
+        return qaAskResponseSchema.parse({
+          requestId: ctx.requestId,
+          qaRecordId: saved.qaRecord.id,
+          createdAt: saved.qaRecord.createdAt,
+          configSnapshotId,
+          outcome: "no_retrieval",
+          answer: null,
+          citations: [],
+          regeneratedCount: 0,
+          droppedSummary: { count: 0, items: [] },
+          message: NOT_COVERED_MESSAGE,
+        });
       }
 
       // 生成 V1
@@ -404,22 +398,24 @@ export class QaService {
           decision.droppedItems.length > 0
             ? decision.keptItems.map((item) => item.claimText).join("\n")
             : (winningValidation.answer ?? "").trim();
-        citations = decision.keptItems.map((item) => {
+        citations = decision.keptItems.map((item, index) => {
           const chunk = chunkById.get(item.citationId);
           if (chunk === undefined) {
             throw new ApiError("INTERNAL_ERROR");
           }
+          // 引用起始页 = pageRange.start；跨页展示到片段结束页（end >= start）。
+          const pageStart = item.citedPage;
           return {
+            claimId: `claim-${ctx.requestId}-${index + 1}`,
             claimText: item.claimText,
             citationId: item.citationId,
-            chunkId: item.citationId,
             quotedText: item.quotedText,
             citedPage: item.citedPage,
             rationale: item.rationale,
             handoutVersionId: targetHandoutVersionId,
             headingPath: chunk.headingPath,
-            pageRange: { start: chunk.pageStart, end: chunk.pageEnd },
-            charRange: { start: chunk.charStart, end: chunk.charEnd },
+            pageRange: { start: pageStart, end: Math.max(chunk.pageEnd, pageStart) },
+            chunkCharRange: { start: chunk.charStart, end: chunk.charEnd },
           };
         });
       }
@@ -428,16 +424,9 @@ export class QaService {
         citationId: item.citationId,
         reason: item.reason,
       }));
-      const response = qaAskResponseSchema.parse({
-        requestId: ctx.requestId,
-        outcome,
-        configSnapshotId,
-        answer: outcome === "answered" ? answer : null,
-        citations: outcome === "answered" ? citations : [],
-        regeneratedCount: decision.regeneratedCount,
-        droppedSummary: { count: droppedItems.length, items: droppedItems },
-        ...(outcome === "answered" ? {} : { message: NOT_COVERED_MESSAGE }),
-      });
+      const droppedSummary = { count: droppedItems.length, items: droppedItems };
+      const responseAnswer = outcome === "answered" ? answer : null;
+      const responseCitations = outcome === "answered" ? citations : [];
 
       const winningAttempt: 1 | 2 = decision.regeneratedCount === 0 ? 1 : 2;
       const keptIndexes = new Set(decision.keptItems.map((item) => item.index));
@@ -495,8 +484,8 @@ export class QaService {
         batchId: input.batchId ?? null,
         retrievalResult: retrievalRun.retrievalResult,
         outcome,
-        answer: response.answer,
-        citations: response.citations,
+        answer: responseAnswer,
+        citations: responseCitations,
         regeneratedCount: decision.regeneratedCount,
         generationCallCount: decision.generationCallCount,
       };
@@ -509,8 +498,19 @@ export class QaService {
       };
 
       stage = "persist";
-      await this.persistence.saveOutcome(ctx, { qaRecord, validationRecord, trace });
-      return response;
+      const saved = await this.persistence.saveOutcome(ctx, { qaRecord, validationRecord, trace });
+      return qaAskResponseSchema.parse({
+        requestId: ctx.requestId,
+        qaRecordId: saved.qaRecord.id,
+        createdAt: saved.qaRecord.createdAt,
+        configSnapshotId,
+        outcome,
+        answer: responseAnswer,
+        citations: responseCitations,
+        regeneratedCount: decision.regeneratedCount,
+        droppedSummary,
+        ...(outcome === "answered" ? {} : { message: NOT_COVERED_MESSAGE }),
+      });
     } catch (error) {
       const durationMs = elapsedMs(startedAt);
       const apiError = toApiError(error);
@@ -562,11 +562,7 @@ export class QaService {
       qa: mergeQaConfigDefaults(record.qa),
     });
     if (!parsed.success) {
-      const details = formatZodIssueDetails(parsed.error.issues);
-      throw new ApiError(
-        "VALIDATION_ERROR",
-        details.length > 0 ? `配置快照不合法：${details}` : undefined,
-      );
+      throw invalidInputError(parsed.error.issues);
     }
     return {
       configSnapshotId: record.id,

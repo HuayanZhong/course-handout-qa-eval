@@ -5,7 +5,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { errorResponseSchema } from "@handout/contracts";
+import { errorEnvelopeSchema } from "@handout/contracts";
 import { DEFAULT_EMBEDDING_MODEL_VERSION, DEFAULT_TOKENIZER_VERSION } from "@handout/deterministic";
 
 import { AppModule } from "../src/app.module";
@@ -56,6 +56,10 @@ const tokensByValue = new Map<string, VerifiedAuthClaims>([
   ["token-a", { claims: { sub: USER_ID, workspace_ids: [WORKSPACE_A], roles: ["teacher"] } }],
   ["token-b", { claims: { sub: USER_ID, workspace_ids: [WORKSPACE_B], roles: ["teacher"] } }],
 ]);
+
+function parseErrorEnvelope(body: unknown) {
+  return errorEnvelopeSchema.parse(body).error;
+}
 
 describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
   let app: INestApplication;
@@ -143,11 +147,13 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
     ]);
   });
 
-  it("rejects unauthenticated requests with UNAUTHORIZED ERR-RESP and zero model calls (AC-01)", async () => {
+  it("rejects unauthenticated requests with UNAUTHENTICATED error envelope and zero model calls (AC-01)", async () => {
     const response = await request(app.getHttpServer()).post("/qa/ask").send(validBody).expect(401);
-    const body = errorResponseSchema.parse(response.body);
-    expect(body.code).toBe("UNAUTHORIZED");
-    expect(body.message.length).toBeGreaterThan(0);
+    const error = parseErrorEnvelope(response.body);
+    expect(error.code).toBe("UNAUTHENTICATED");
+    expect(error.message.length).toBeGreaterThan(0);
+    expect(error.retryable).toBe(false);
+    expect(error.requestId).toBeTruthy();
     expect(embedding.calls).toHaveLength(0);
     expect(persistence.outcomes).toHaveLength(0);
     expect(persistence.failureTraces).toHaveLength(0);
@@ -169,17 +175,26 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
       .set("authorization", "Bearer token-a")
       .send({ ...validBody, mode: "replay" })
       .expect(400);
-    const body = errorResponseSchema.parse(response.body);
-    expect(body.code).toBe("VALIDATION_ERROR");
+    const error = parseErrorEnvelope(response.body);
+    expect(error.code).toBe("VALIDATION_ERROR");
     expect(embedding.calls).toHaveLength(0);
     expect(persistence.outcomes).toHaveLength(0);
+
+    const invalidVersion = await request(app.getHttpServer())
+      .post("/qa/ask")
+      .set("authorization", "Bearer token-a")
+      .send({ ...validBody, handoutVersionId: "not-a-uuid" })
+      .expect(400);
+    const invalidVersionError = parseErrorEnvelope(invalidVersion.body);
+    expect(invalidVersionError.code).toBe("VALIDATION_ERROR");
+    expect(invalidVersionError.detail).toEqual({ field: "handoutVersionId" });
 
     const emptyQuestion = await request(app.getHttpServer())
       .post("/qa/ask")
       .set("authorization", "Bearer token-a")
       .send({ ...validBody, question: "   " })
       .expect(400);
-    expect(errorResponseSchema.parse(emptyQuestion.body).code).toBe("VALIDATION_ERROR");
+    expect(parseErrorEnvelope(emptyQuestion.body).code).toBe("VALIDATION_ERROR");
   });
 
   it("answers 200 with the contract response and server-generated requestId (AC-13 / AC-25)", async () => {
@@ -192,11 +207,17 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
     expect(response.body.answer).toBe("进程调度采用时间片轮转算法。");
     expect(response.body.citations).toHaveLength(1);
     expect(response.body.citations[0].citationId).toBe("chunk-a");
-    expect(response.body.citations[0].chunkId).toBe("chunk-a");
+    expect(response.body.citations[0].chunkId).toBeUndefined();
+    expect(typeof response.body.citations[0].claimId).toBe("string");
+    expect(response.body.citations[0].claimId.length).toBeGreaterThan(0);
+    expect(response.body.citations[0].citedPage).toBe(response.body.citations[0].pageRange.start);
     expect(response.body.configSnapshotId).toBe(CONFIG_SNAPSHOT_ID);
     expect(typeof response.body.requestId).toBe("string");
+    expect(typeof response.body.qaRecordId).toBe("string");
+    expect(typeof response.body.createdAt).toBe("string");
 
     const saved = persistence.outcomes[0];
+    expect(saved?.qaRecord.id).toBe(response.body.qaRecordId);
     expect(saved?.qaRecord.requestId).toBe(response.body.requestId);
     expect(saved?.ctx.requestId).toBe(response.body.requestId);
     expect(saved?.ctx.workspaceId).toBe(WORKSPACE_A);
@@ -211,8 +232,8 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
       .set("authorization", "Bearer token-b")
       .send({ ...validBody, configSnapshotId: CONFIG_SNAPSHOT_ID })
       .expect(403);
-    const body = errorResponseSchema.parse(response.body);
-    expect(body.code).toBe("FORBIDDEN");
+    const error = parseErrorEnvelope(response.body);
+    expect(error.code).toBe("FORBIDDEN");
     expect(embedding.calls).toHaveLength(0);
     expect(persistence.outcomes).toHaveLength(0);
   });
@@ -226,8 +247,9 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
       .set("authorization", "Bearer token-a")
       .send(validBody)
       .expect(503);
-    const unavailableBody = errorResponseSchema.parse(unavailable.body);
-    expect(unavailableBody.code).toBe("MODEL_UNAVAILABLE");
+    const unavailableError = parseErrorEnvelope(unavailable.body);
+    expect(unavailableError.code).toBe("MODEL_UNAVAILABLE");
+    expect(unavailableError.retryable).toBe(true);
     expect(JSON.stringify(unavailable.body)).not.toContain("upstream secret detail");
     expect(persistence.outcomes).toHaveLength(0);
     expect(persistence.failureTraces).toHaveLength(1);
@@ -241,7 +263,7 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
       .set("authorization", "Bearer token-a")
       .send(validBody)
       .expect(429);
-    expect(errorResponseSchema.parse(rateLimited.body).code).toBe("RATE_LIMITED");
+    expect(parseErrorEnvelope(rateLimited.body).code).toBe("RATE_LIMITED");
     expect(persistence.outcomes).toHaveLength(0);
 
     // 业务降级（非 answered）是 200 响应而不是系统错误，可与错误封套区分（AC-31）。
@@ -270,7 +292,7 @@ describe("POST /qa/ask integration (ERR-RESP / auth / contracts)", () => {
       .set("authorization", "Bearer token-a")
       .send(validBody)
       .expect(409);
-    expect(errorResponseSchema.parse(response.body).code).toBe("HANDOUT_NOT_SYNCED");
+    expect(parseErrorEnvelope(response.body).code).toBe("HANDOUT_NOT_SYNCED");
     expect(persistence.outcomes).toHaveLength(0);
   });
 });

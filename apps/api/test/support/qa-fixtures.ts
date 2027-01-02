@@ -4,11 +4,11 @@ import {
   bizTraceCreateSchema,
   bizTraceSchema,
   qaRecordCreateSchema,
-  qaRecordSchema,
+  qaRecordRowSchema,
   validationRecordCreateSchema,
   validationRecordSchema,
   type BizTrace,
-  type QaRecord,
+  type QaRecordRow,
   type ValidationRecord,
 } from "@handout/contracts";
 import {
@@ -220,7 +220,7 @@ export class FixtureRetrievalDataSource implements RetrievalDataSourcePort {
 export class InMemoryQaPersistence implements QaPersistencePort {
   readonly outcomes: {
     ctx: QaPersistenceContext;
-    qaRecord: QaRecord;
+    qaRecord: QaRecordRow;
     validationRecord: ValidationRecord;
     trace: BizTrace;
     rawTracePayload: Record<string, unknown>;
@@ -235,14 +235,21 @@ export class InMemoryQaPersistence implements QaPersistencePort {
       validationRecord: QaOutcomeValidationInput;
       trace: QaOutcomeTraceInput;
     },
-  ): Promise<{ qaRecord: QaRecord; validationRecord: ValidationRecord; trace: BizTrace }> {
+  ): Promise<{ qaRecord: QaRecordRow; validationRecord: ValidationRecord; trace: BizTrace }> {
+    if (
+      input.qaRecord.outcome !== input.validationRecord.outcome ||
+      input.qaRecord.regeneratedCount !== input.validationRecord.regeneratedCount ||
+      input.qaRecord.generationCallCount !== input.validationRecord.generationCallCount
+    ) {
+      throw new Error("qa_record and validation_record outcome metadata mismatch");
+    }
     const qaCreate = qaRecordCreateSchema.parse({
       ...input.qaRecord,
       workspaceId: ctx.workspaceId,
       requestId: ctx.requestId,
       userId: ctx.userId,
     });
-    const qaRecord = qaRecordSchema.parse({
+    const qaRecord = qaRecordRowSchema.parse({
       id: randomUUID(),
       createdAt: "2027-01-02T00:00:00.000Z",
       ...qaCreate,

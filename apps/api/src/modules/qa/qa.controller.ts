@@ -19,7 +19,7 @@ export class QaController {
   async ask(@Body() request: unknown, @Req() rawRequest: object): Promise<QaAskResponse> {
     const ctx = getRequestContext(rawRequest);
     if (ctx === undefined) {
-      throw new ApiError("UNAUTHORIZED");
+      throw new ApiError("UNAUTHENTICATED");
     }
     const input: RunQaInput = { ctx, request, mode: "online" };
     return this.qaService.runQa(input);
