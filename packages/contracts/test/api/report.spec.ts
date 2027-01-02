@@ -169,7 +169,7 @@ const detail = {
   ...item,
   referenceAnswer: "平均时间复杂度 O(n log n)。",
   regeneratedCount: 1 as const,
-  chunkLocators: [chunkLocator],
+  chunks: [chunkLocator],
 };
 
 const exportCreatedAt = "2027-01-02T00:00:00.000Z";
@@ -441,6 +441,22 @@ describe("reportMetricSchema (C3-1 / C3-5)", () => {
           .success,
       ).toBe(true);
     }
+    // S3：judgmentSource 为 null（不适用）或 unknown（来源缺失）时不得携带 sourceBreakdown
+    const metricBreakdown = [{ source: "model_prejudgment", sampleSize: 10, mean: 0.8 }];
+    expect(
+      reportMetricSchema.safeParse({
+        ...buildMetric("support_rate"),
+        judgmentSource: null,
+        sourceBreakdown: metricBreakdown,
+      }).success,
+    ).toBe(false);
+    expect(
+      reportMetricSchema.safeParse({
+        ...buildMetric("support_rate"),
+        judgmentSource: "unknown",
+        sourceBreakdown: metricBreakdown,
+      }).success,
+    ).toBe(false);
   });
 
   it("validates breakdown entries (mean or count required, strict)", () => {
@@ -517,6 +533,26 @@ describe("errorTypeStatSchema (C3-1 / C3-2 / C4-3)", () => {
         sourceBreakdown: undefined,
       }).success,
     ).toBe(true);
+    // S3：错误类型 judgmentSource 为 null 或 unknown 时不得携带 sourceBreakdown
+    const errorBreakdown = [{ source: "model_prejudgment", sampleSize: 1, count: 1 }];
+    expect(
+      errorTypeStatSchema.safeParse({
+        errorType: "cited_chunk_does_not_support",
+        count: 1,
+        ratio: 0.1,
+        judgmentSource: null,
+        sourceBreakdown: errorBreakdown,
+      }).success,
+    ).toBe(false);
+    expect(
+      errorTypeStatSchema.safeParse({
+        errorType: "cited_chunk_does_not_support",
+        count: 1,
+        ratio: 0.1,
+        judgmentSource: "unknown",
+        sourceBreakdown: errorBreakdown,
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -978,8 +1014,12 @@ describe("filters & pagination (C2 / C3-3)", () => {
     ).toBe(true);
     // extend 后仍继承 reportFiltersSchema 的 dimension/dimensionKey 成对校验与 strict
     expect(reportItemsQuerySchema.safeParse({ dimension: "chapter" }).success).toBe(false);
-    expect(reportItemsQuerySchema.safeParse({ dimensionKey: "ch-1" }).success).toBe(false);
+    expect(reportItemsQuerySchema.safeParse({ dimensionKey: "ch-001" }).success).toBe(false);
     expect(reportItemsQuerySchema.safeParse({ unknown: "x" }).success).toBe(false);
+    expect(
+      reportItemsQuerySchema.safeParse({ dimension: "chapter", dimensionKey: "ch-001", extra: 1 })
+        .success,
+    ).toBe(false);
   });
 
   it("lists reports with datasetVersionId only, default 20 / max 100", () => {
@@ -1013,7 +1053,16 @@ describe("filters & pagination (C2 / C3-3)", () => {
     expect(reportListRowSchema.safeParse({ ...row, status: "running" }).success).toBe(true);
     expect(reportListRowSchema.safeParse({ ...row, status: "succeeded" }).success).toBe(false);
     expect(reportListRowSchema.safeParse({ ...row, state: "completed" }).success).toBe(false);
-    expect(reportListRowSchema.safeParse({ ...row, generatedAt: GENERATED_AT }).success).toBe(true);
+    // reportAvailable 必须与 generatedAt !== null 一致
+    expect(
+      reportListRowSchema.safeParse({ ...row, reportAvailable: true, generatedAt: GENERATED_AT })
+        .success,
+    ).toBe(true);
+    expect(reportListRowSchema.safeParse({ ...row, reportAvailable: true }).success).toBe(false);
+    expect(
+      reportListRowSchema.safeParse({ ...row, reportAvailable: false, generatedAt: GENERATED_AT })
+        .success,
+    ).toBe(false);
     const response = { items: [row], total: 1, limit: 20, offset: 0 };
     expect(reportListResponseSchema.parse(response)).toEqual(response);
     expect(reportListResponseSchema.safeParse({ ...response, limit: 101 }).success).toBe(false);
@@ -1234,7 +1283,7 @@ describe("chunk locator, validation record & item detail (C3-6)", () => {
     expect(evalItemResultSchema.safeParse({ ...item, citations: [] }).success).toBe(false);
   });
 
-  it("reportItemDetailSchema extends evalItemResultSchema with referenceAnswer / regeneratedCount / chunkLocators", () => {
+  it("reportItemDetailSchema extends evalItemResultSchema with referenceAnswer / regeneratedCount / required chunks", () => {
     expect(reportItemDetailSchema.parse(detail)).toEqual(detail);
     expect(reportItemDetailResponseSchema.parse({ item: detail })).toEqual({ item: detail });
     expect(reportItemDetailSchema.safeParse({ ...detail, regeneratedCount: 0 }).success).toBe(true);
@@ -1244,9 +1293,15 @@ describe("chunk locator, validation record & item detail (C3-6)", () => {
     expect(reportItemDetailSchema.safeParse({ ...detail, referenceAnswer: "" }).success).toBe(
       false,
     );
-    const { chunkLocators: _remove, ...withoutChunks } = detail;
+    const { chunks: _remove, ...withoutChunks } = detail;
     expect(reportItemDetailSchema.safeParse(withoutChunks).success).toBe(false);
     expect(reportItemDetailSchema.safeParse({ ...detail, extra: 1 }).success).toBe(false);
+    // 详情复用 chunks（必填），不得再并存旧字段 chunkLocators
+    expect(
+      reportItemDetailSchema.safeParse({ ...detail, chunkLocators: [chunkLocator] }).success,
+    ).toBe(false);
+    expect("chunkLocators" in reportItemDetailSchema.shape).toBe(false);
+    expect("chunks" in reportItemDetailSchema.shape).toBe(true);
     // 继承父级 superRefine：重复 citationId / answered 语义仍被拒绝
     expect(
       reportItemDetailSchema.safeParse({

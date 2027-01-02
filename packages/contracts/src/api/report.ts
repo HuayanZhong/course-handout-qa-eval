@@ -193,6 +193,14 @@ const validateSourceBreakdown = (
   if (sourceBreakdown === undefined) {
     return;
   }
+  // `null`（确定性指标 / 不依赖支持度的错误类型）与 `unknown`（来源缺失）不适用分解，不得携带 sourceBreakdown。
+  if (judgmentSource === null || judgmentSource === "unknown") {
+    addIssue(
+      ctx,
+      ["sourceBreakdown"],
+      "sourceBreakdown is only allowed when judgmentSource is model_prejudgment, human_gold or mixed",
+    );
+  }
   const seen = new Set<string>();
   sourceBreakdown.forEach((entry, index) => {
     const path = ["sourceBreakdown", index] as const;
@@ -617,7 +625,7 @@ export const evalRetrievedChunkSchema = z
 export type EvalRetrievedChunk = z.infer<typeof evalRetrievedChunkSchema>;
 
 /**
- * 片段定位元数据（题项详情 `chunkLocators[]` 与列表项 `chunks[]` 共用）。
+ * 片段定位元数据（题项列表 `chunks?` 与题项详情 `chunks`（必填）共用同一字段名，不另设 `chunkLocators`）。
  * `charStart / charEnd` 相对对应讲义版本 `normalizedBodyText` 的 Unicode 码点偏移、左闭右开
  * （与 chunk 契约同口径）；不含 `citedPage`、不叫 `chunkCharRange`（后者是 `QaCitation` 相对片段
  * 文本的 UTF-16 偏移，仅内部回放用）。
@@ -692,12 +700,15 @@ export const evalItemResultSchema = z
   });
 export type EvalItemResult = z.infer<typeof evalItemResultSchema>;
 
-/** 题项详情（`GET /reports/:batchId/items/:itemId`）：`evalItemResultSchema.extend(...)`，不新增平行 `claimCitationPairs`。 */
+/**
+ * 题项详情（`GET /reports/:batchId/items/:itemId`）：`evalItemResultSchema.extend(...)`，不新增平行
+ * `claimCitationPairs`；定位摘要复用 `chunks` 字段名并在详情中覆写为必填（不再并存 `chunkLocators`）。
+ */
 export const reportItemDetailSchema = evalItemResultSchema
-  .extend({
+  .safeExtend({
     referenceAnswer: z.string().min(1),
     regeneratedCount: regeneratedCountSchema,
-    chunkLocators: z.array(reportChunkLocatorSchema),
+    chunks: z.array(reportChunkLocatorSchema),
   })
   .superRefine((item, ctx) => {
     if (item.outcome === "no_retrieval" && item.regeneratedCount !== 0) {
@@ -786,7 +797,16 @@ export const reportListRowSchema = z
     generatedAt: isoTimestampSchema.nullable(),
     createdAt: isoTimestampSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((row, ctx) => {
+    if (row.reportAvailable !== (row.generatedAt !== null)) {
+      addIssue(
+        ctx,
+        ["reportAvailable"],
+        "reportAvailable must equal generatedAt !== null (available report always has generatedAt)",
+      );
+    }
+  });
 export type ReportListRow = z.infer<typeof reportListRowSchema>;
 
 /** `GET /reports` 响应。 */
