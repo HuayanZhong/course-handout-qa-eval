@@ -329,7 +329,8 @@ describe("AccountMenu 会话状态", () => {
       />,
     );
     expect(screen.getByLabelText("账号状态：已登录")).toBeDefined();
-    expect(screen.getByText("合成样例用户")).toBeDefined();
+    expect(screen.getByText("已登录")).toBeDefined();
+    expect(screen.queryByText("合成样例用户")).toBeNull();
     unmount();
 
     const anonymous = render(

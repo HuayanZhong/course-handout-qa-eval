@@ -122,7 +122,7 @@ describe("SSE 编码与心跳", () => {
   });
 
   it("配置 API_BASE_URL 后 bridgeRealtimeToSse 转发上游 batch-progress 帧并过滤非法载荷", async () => {
-    vi.stubEnv("API_BASE_URL", "http://api.internal:3000");
+    vi.stubEnv("API_BASE_URL", "http://127.0.0.1:3000");
     const encoder = new TextEncoder();
     const upstreamBody = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -147,7 +147,7 @@ describe("SSE 编码与心跳", () => {
     await reader.cancel();
 
     const [url, init] = fetchSpy.mock.calls[0] ?? [];
-    expect(url).toBe("http://api.internal:3000/evaluation/batches/events");
+    expect(url).toBe("http://127.0.0.1:3000/evaluation/batches/events");
     expect(init?.headers).toMatchObject({ Accept: "text/event-stream" });
   });
 });

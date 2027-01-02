@@ -17,13 +17,7 @@ export default function GlobalError({ error, retry }: GlobalErrorProps): React.R
     <html lang="zh-CN">
       <body>
         <div className="flex min-h-screen items-center justify-center p-6">
-          <ErrorState
-            title="页面出现异常"
-            error={error}
-            onRetry={retry}
-            retryLabel="重试"
-            backHref="/handouts"
-          />
+          <ErrorState title="页面出现异常" error={error} onRetry={retry} />
         </div>
       </body>
     </html>

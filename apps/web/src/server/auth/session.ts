@@ -19,21 +19,13 @@ export interface BffSessionContext {
   accessToken: string | null;
 }
 
-/** 认证能力未接入 / 未配置时的会话（按未登录口径门控）。 */
-export function createUnavailableAuthSession(): AuthSession {
+/** 认证能力不可用时的会话（按未登录口径门控）：`NOT_CONFIGURED` 未接入 / `READ_FAILED` 读取失败。 */
+export function createUnavailableAuthSession(
+  reason: "NOT_CONFIGURED" | "READ_FAILED" = "NOT_CONFIGURED",
+): AuthSession {
   return authSessionSchema.parse({
     status: "unavailable",
-    reason: "NOT_CONFIGURED",
-    user: null,
-    workspace: null,
-  });
-}
-
-/** 会话读取失败时的会话（按未登录口径门控）。 */
-export function createReadFailedAuthSession(): AuthSession {
-  return authSessionSchema.parse({
-    status: "unavailable",
-    reason: "READ_FAILED",
+    reason,
     user: null,
     workspace: null,
   });

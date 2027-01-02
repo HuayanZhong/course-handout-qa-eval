@@ -17,11 +17,11 @@ export function Topbar(): React.ReactNode {
   const { session } = useRuntimeStatus();
   const fixtureMode = isRendererFixtureMode();
   return (
-    <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b bg-background px-4 py-2">
+    <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <ContextSelector />
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {fixtureMode ? (
           <Badge variant="secondary" data-testid="fixture-mode-badge">
             占位 / 示例数据

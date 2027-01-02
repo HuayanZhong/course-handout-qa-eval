@@ -34,7 +34,7 @@ export function GET(request: NextRequest): Promise<Response> {
     if (isServerFixtureMode()) {
       return jsonResponse(kbCloudStatusSchema.parse(fixtureKbCloudStatus(handoutVersionId)));
     }
-    const { session } = await getBffSession();
+    const { session, accessToken } = await getBffSession();
     if (!isAuthenticatedSession(session)) {
       throwRouteError("UNAUTHENTICATED", {
         message: "请先登录后查看云端同步状态",
@@ -45,6 +45,7 @@ export function GET(request: NextRequest): Promise<Response> {
       method: "GET",
       apiPath: NEST_API_ROUTES.knowledgeBaseStatus(),
       search: `handoutVersionId=${encodeURIComponent(handoutVersionId)}`,
+      accessToken,
       responseSchema: kbCloudStatusSchema,
     });
     return jsonResponse(response);

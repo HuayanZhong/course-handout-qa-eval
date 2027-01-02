@@ -37,7 +37,7 @@ export function AccountMenu({ session }: AccountMenuProps): React.ReactNode {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" aria-label={`账号状态：${copy.label}`}>
           <UserRound aria-hidden="true" />
-          <span className="max-w-32 truncate">{displayName}</span>
+          <span>{copy.label}</span>
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>

@@ -252,28 +252,22 @@ describe("desktop main process", () => {
       }),
     ).toBe(EXPECTED_PRODUCTION_CSP);
 
-    // 未设置 / 非法端口：保持生产常量
+    // 未设置 / 非法端口 / 非显式 development：保持生产常量
     for (const env of [
       { NODE_ENV: "development" },
       { NODE_ENV: "development", MULTICA_PORT: "" },
       { NODE_ENV: "development", MULTICA_PORT: "abc" },
       { NODE_ENV: "development", MULTICA_PORT: "70000" },
-      { MULTICA_PORT: undefined },
+      { MULTICA_PORT: "3100" },
+      { NODE_ENV: "test", MULTICA_PORT: "3100" },
+      { NODE_ENV: "staging", MULTICA_PORT: "3100" },
     ]) {
       expect(mainModule.resolveContentSecurityPolicy({ isPackaged: false, env })).toBe(
         EXPECTED_PRODUCTION_CSP,
       );
     }
 
-    // Electron dev（未打包、NODE_ENV 未设）显式注入运行期端口也命中开发分支
-    expect(
-      mainModule.resolveContentSecurityPolicy({
-        isPackaged: false,
-        env: { MULTICA_PORT: "3100" },
-      }),
-    ).toContain("ws://localhost:3100");
-
-    // 显式开发模式（未打包 + 非 production + 运行期端口）：追加 HMR 与 unsafe-eval
+    // 显式开发模式（未打包 + NODE_ENV=development + 运行期端口）：追加 HMR 与 unsafe-eval
     const devA = mainModule.resolveContentSecurityPolicy({
       isPackaged: false,
       env: { NODE_ENV: "development", MULTICA_PORT: "3100" },

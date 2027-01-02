@@ -9,9 +9,13 @@
  */
 import { evalBatchProgressSchema, type EvalBatchProgress } from "@handout/contracts";
 
-import { getBffSession } from "../auth/session";
-import { NEST_API_ROUTES, resolveApiBaseUrl } from "../forward";
-import { createAppError, RouteError } from "../http";
+import {
+  NEST_API_ROUTES,
+  buildUpstreamHeaders,
+  requireNestApiBaseUrl,
+  resolveUpstreamAccessToken,
+} from "../forward";
+import { NO_STORE_HEADERS } from "../http";
 
 export const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
 export const SSE_HEARTBEAT_FRAME = ": heartbeat\n\n";
@@ -108,7 +112,7 @@ export function createSseResponse<T>(options: SseStreamOptions<T>): Response {
     status: 200,
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-store",
+      ...NO_STORE_HEADERS,
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
@@ -126,16 +130,8 @@ export interface RealtimeBridgeOptions {
  * 未配置 `API_BASE_URL` 时抛 `RouteError(NOT_IMPLEMENTED)`（路由层转为错误信封）。
  */
 export async function bridgeRealtimeToSse(options: RealtimeBridgeOptions = {}): Promise<Response> {
-  const baseUrl = resolveApiBaseUrl();
-  if (baseUrl === null) {
-    throw new RouteError(
-      createAppError("NOT_IMPLEMENTED", {
-        message: "实时进度服务尚未接入（未配置 API_BASE_URL）",
-        guidance: "请在本机服务端环境配置 API_BASE_URL 后重试，或由客户端降级为定时轮询",
-      }),
-    );
-  }
-  const { accessToken } = await getBffSession();
+  const baseUrl = requireNestApiBaseUrl();
+  const accessToken = await resolveUpstreamAccessToken(undefined);
   const fetchImpl = options.fetchImpl ?? fetch;
   const url = `${baseUrl}${NEST_API_ROUTES.evaluationEvents()}`;
 
@@ -146,21 +142,15 @@ export async function bridgeRealtimeToSse(options: RealtimeBridgeOptions = {}): 
     subscribe: (emit) => {
       const controller = new AbortController();
       let cancelled = false;
-      const abortUpstream = (): void => {
+      const cancel = (): void => {
         cancelled = true;
         controller.abort();
       };
-      options.signal?.addEventListener("abort", abortUpstream, { once: true });
-
       const pump = async (): Promise<void> => {
         try {
-          const headers: Record<string, string> = { Accept: "text/event-stream" };
-          if (accessToken !== null) {
-            headers.Authorization = `Bearer ${accessToken}`;
-          }
           const response = await fetchImpl(url, {
             method: "GET",
-            headers,
+            headers: buildUpstreamHeaders({ accept: "text/event-stream", accessToken }),
             signal: controller.signal,
           });
           if (!response.ok || response.body === null) {
@@ -199,15 +189,10 @@ export async function bridgeRealtimeToSse(options: RealtimeBridgeOptions = {}): 
           }
         } catch {
           // 上游断开：连接保持心跳直到客户端断开，客户端侧按计划 §3.6 降级轮询。
-        } finally {
-          options.signal?.removeEventListener("abort", abortUpstream);
         }
       };
       void pump();
-      return () => {
-        cancelled = true;
-        controller.abort();
-      };
+      return cancel;
     },
   });
 }

@@ -18,11 +18,14 @@ export interface SecurityHeaderRule {
 }
 
 /** 生成 next.config `headers()` 的规则（全部路径补非 CSP 安全头）。 */
-export function createSecurityHeaderRules(source = "/:path*"): SecurityHeaderRule[] {
+export function createSecurityHeaderRules(): SecurityHeaderRule[] {
   return [
     {
-      source,
-      headers: SECURITY_RESPONSE_HEADERS.map((header) => ({ ...header })),
+      source: "/:path*",
+      headers: SECURITY_RESPONSE_HEADERS.map((header) => ({
+        key: header.key,
+        value: header.value,
+      })),
     },
   ];
 }

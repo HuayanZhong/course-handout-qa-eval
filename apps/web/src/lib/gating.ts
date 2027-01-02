@@ -4,6 +4,7 @@
  * 纯前端展示门控：不替代后端校验，不重算确定性算法，只把「同步开关 / 在线 / 会话 / 版本同步与索引状态」
  * 映射为禁用原因与统一文案 / 下一步入口，供问答、评测、报告、知识库视图共用。
  */
+import { ERROR_CODE_DEFAULT_MESSAGES } from "@handout/contracts";
 import type { AuthSession, HandoutSyncStatus, SyncToggleState } from "@handout/contracts";
 
 export interface SyncSwitchView {
@@ -80,20 +81,23 @@ export function evaluateQaGate(
     return cloud;
   }
   if (syncStatus === null || syncStatus === undefined || syncStatus.syncState !== "synced") {
-    return deny("HANDOUT_NOT_SYNCED", "讲义尚未同步", KNOWLEDGE_BASE_ACTION);
+    return deny(
+      "HANDOUT_NOT_SYNCED",
+      ERROR_CODE_DEFAULT_MESSAGES.HANDOUT_NOT_SYNCED,
+      KNOWLEDGE_BASE_ACTION,
+    );
   }
   if (syncStatus.indexStatus !== "ready") {
-    return deny("INDEX_NOT_READY", "讲义索引尚未就绪", KNOWLEDGE_BASE_ACTION);
+    return deny(
+      "INDEX_NOT_READY",
+      ERROR_CODE_DEFAULT_MESSAGES.INDEX_NOT_READY,
+      KNOWLEDGE_BASE_ACTION,
+    );
   }
   return { allowed: true };
 }
 
-/** 知识库视图是否可读取云端状态（本地能力始终可用；云端状态需同步开启、在线且已登录）。 */
+/** 知识库视图是否可读取云端状态（本地能力始终可用；云端状态需通过云端门控：同步开启、在线且已登录）。 */
 export function canReadCloudKnowledgeBaseStatus(input: CloudGateInput): boolean {
-  return (
-    input.online &&
-    input.sync.availability === "available" &&
-    input.sync.switch === "on" &&
-    input.session.status === "authenticated"
-  );
+  return evaluateCloudGate(input).allowed;
 }

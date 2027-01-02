@@ -11,7 +11,7 @@ import {
 import { use } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 
-import { ensureHandoutChartThemeRegistered } from "./chart-theme";
+import { registerHandoutChartTheme } from "./chart-theme";
 
 /**
  * ECharts 按需注册（FOMA-33 计划 v2 §3.2 / §3.8）：
@@ -37,6 +37,6 @@ export function ensureHandoutChartModulesRegistered(): void {
     AriaComponent,
     SVGRenderer,
   ]);
-  ensureHandoutChartThemeRegistered();
+  registerHandoutChartTheme();
   modulesRegistered = true;
 }

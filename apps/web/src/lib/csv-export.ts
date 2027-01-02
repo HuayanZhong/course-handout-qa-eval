@@ -28,7 +28,7 @@ export function escapeCsvCell(value: CsvCellValue): string {
     return Number.isFinite(value) ? String(value) : "";
   }
   let text = typeof value === "boolean" ? (value ? "true" : "false") : value;
-  if (typeof value === "string" && FORMULA_PREFIX.test(text)) {
+  if (FORMULA_PREFIX.test(text)) {
     text = `'${text}`;
   }
   if (/[",\r\n]/.test(text)) {

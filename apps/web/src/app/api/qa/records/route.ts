@@ -1,6 +1,6 @@
 import { qaRecordsQuerySchema, qaRecordsResponseSchema } from "@handout/contracts";
 
-import { parseIntegerParam } from "@/lib/query-params";
+import { parseIntegerParam, readQueryParams } from "@/lib/query-params";
 import { NEST_API_ROUTES, forwardJson } from "@/server/forward";
 import { isServerFixtureMode } from "@/server/fixtures/gate";
 import { fixtureQaRecords } from "@/server/fixtures/responses";
@@ -13,11 +13,7 @@ export const dynamic = "force-dynamic";
 export function GET(request: Request): Promise<Response> {
   return handleBffRoute({ method: "GET", route: "/api/qa/records" }, async () => {
     const searchParams = new URL(request.url).searchParams;
-    const raw: Record<string, unknown> = {};
-    const handoutVersionId = searchParams.get("handoutVersionId");
-    if (handoutVersionId !== null && handoutVersionId !== "") {
-      raw.handoutVersionId = handoutVersionId;
-    }
+    const raw = readQueryParams(searchParams, ["handoutVersionId"]);
     const limit = parseIntegerParam(searchParams.get("limit"));
     if (limit !== undefined) {
       raw.limit = limit;

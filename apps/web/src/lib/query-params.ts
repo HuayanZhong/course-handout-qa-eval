@@ -14,8 +14,8 @@ export function parseIntegerParam(value: string | null | undefined): number | st
 export function readQueryParams(
   searchParams: URLSearchParams,
   keys: readonly string[],
-): Record<string, string> {
-  const record: Record<string, string> = {};
+): Record<string, unknown> {
+  const record: Record<string, unknown> = {};
   for (const key of keys) {
     const value = searchParams.get(key);
     if (value !== null && value !== "") {

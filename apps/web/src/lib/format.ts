@@ -12,12 +12,25 @@ export const NO_DATA_LABEL = "暂无数据";
 
 const DEFAULT_PERCENT_FRACTION_DIGITS = 1;
 
+const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function isMissingNumber(value: number | null | undefined): value is null | undefined {
+  return value === null || value === undefined || !Number.isFinite(value);
+}
+
 /** 把 0–1 比例格式化为百分比（如 0.8 → `80.0%`）；缺失返回「未提供」。 */
 export function formatRatioPercent(
   value: number | null | undefined,
   fractionDigits: number = DEFAULT_PERCENT_FRACTION_DIGITS,
 ): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
+  if (isMissingNumber(value)) {
     return MISSING_VALUE_LABEL;
   }
   return `${(value * 100).toFixed(fractionDigits)}%`;
@@ -25,7 +38,7 @@ export function formatRatioPercent(
 
 /** 整数计数（如错误类型 `count`）；缺失返回「未提供」。 */
 export function formatCount(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
+  if (isMissingNumber(value)) {
     return MISSING_VALUE_LABEL;
   }
   return String(Math.trunc(value));
@@ -33,7 +46,7 @@ export function formatCount(value: number | null | undefined): string {
 
 /** 样本量文案（题项数）；缺失返回「未提供」。 */
 export function formatSampleSize(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
+  if (isMissingNumber(value)) {
     return MISSING_VALUE_LABEL;
   }
   return `${Math.trunc(value)} 题`;
@@ -66,12 +79,5 @@ export function formatDateTime(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) {
     return MISSING_VALUE_LABEL;
   }
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
+  return DATE_TIME_FORMATTER.format(date);
 }

@@ -10,6 +10,6 @@ export { ensureHandoutChartModulesRegistered } from "./chart-setup";
 export {
   HANDOUT_CHART_THEME,
   HANDOUT_CHART_THEME_NAME,
-  ensureHandoutChartThemeRegistered,
+  registerHandoutChartTheme,
 } from "./chart-theme";
 export { EChart, type EChartInstance, type EChartOption, type EChartProps } from "./echart";

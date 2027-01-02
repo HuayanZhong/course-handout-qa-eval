@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { reportItemsQuerySchema, reportItemsResponseSchema } from "@handout/contracts";
 
-import { parseIntegerParam } from "@/lib/query-params";
+import { parseIntegerParam, readQueryParams } from "@/lib/query-params";
 import { NEST_API_ROUTES, forwardJson } from "@/server/forward";
 import { assertFixtureReportReady } from "@/server/fixtures/batch-lookup";
 import { isServerFixtureMode } from "@/server/fixtures/gate";
@@ -24,19 +24,7 @@ export function GET(request: NextRequest, context: ReportItemsContext): Promise<
   return handleBffRoute({ method: "GET", route: "/api/reports/[batchId]/items" }, async () => {
     const { batchId } = await context.params;
     const searchParams = new URL(request.url).searchParams;
-    const raw: Record<string, unknown> = {};
-    const dimension = searchParams.get("dimension");
-    if (dimension !== null && dimension !== "") {
-      raw.dimension = dimension;
-    }
-    const dimensionKey = searchParams.get("dimensionKey");
-    if (dimensionKey !== null && dimensionKey !== "") {
-      raw.dimensionKey = dimensionKey;
-    }
-    const errorType = searchParams.get("errorType");
-    if (errorType !== null && errorType !== "") {
-      raw.errorType = errorType;
-    }
+    const raw = readQueryParams(searchParams, ["dimension", "dimensionKey", "errorType"]);
     const limit = parseIntegerParam(searchParams.get("limit"));
     if (limit !== undefined) {
       raw.limit = limit;
@@ -54,12 +42,11 @@ export function GET(request: NextRequest, context: ReportItemsContext): Promise<
     if (isServerFixtureMode()) {
       assertFixtureReportReady(batchId);
       const allItems = fixtureReportItems("answered").items;
+      const { errorType } = query;
       const filtered =
-        query.errorType === undefined
+        errorType === undefined
           ? allItems
-          : allItems.filter((item) =>
-              item.errorTypes.includes(query.errorType as NonNullable<typeof query.errorType>),
-            );
+          : allItems.filter((item) => item.errorTypes.includes(errorType));
       const items = filtered.slice(query.offset, query.offset + query.limit);
       return jsonResponse(reportItemsResponseSchema.parse({ items, total: filtered.length }));
     }

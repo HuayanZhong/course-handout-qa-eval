@@ -104,9 +104,7 @@ test.describe("全局壳与路由（FOMA-33 切片 2：T3）", () => {
     expect(issues.externalRequests).toEqual([]);
   });
 
-  test("顶栏上下文选择器：课程 → 讲义 → 版本；仅 ID 持久化到 sessionStorage", async ({
-    page,
-  }) => {
+  test("顶栏上下文选择器：课程 → 讲义 → 版本；仅 ID 持久化到 sessionStorage", async ({ page }) => {
     await page.goto("/handouts");
     const courseSelect = page.getByLabel("选择课程");
     await expect(courseSelect).toBeEnabled();
@@ -154,9 +152,7 @@ test.describe("全局壳与路由（FOMA-33 切片 2：T3）", () => {
     for (const [route, title] of routes) {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 2 })).toHaveText(title);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(
-        "课程讲义问答与评估系统",
-      );
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("课程讲义问答与评估系统");
     }
 
     // 点击侧边导航更新 URL 并高亮当前项

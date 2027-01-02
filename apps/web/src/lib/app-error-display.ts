@@ -25,6 +25,15 @@ export interface DisplayAppError {
 
 export const UNKNOWN_ERROR_GUIDANCE = "请重试；若问题持续出现，请记录请求标识并联系管理员。";
 
+/** 从任意值读取字符串字段（错误对象 / 错误边界 digest 共用；不展开或猜测对象结构）。 */
+export function readStringField(value: unknown, key: string): string | undefined {
+  if (typeof value !== "object" || value === null || !(key in value)) {
+    return undefined;
+  }
+  const field = (value as Record<string, unknown>)[key];
+  return typeof field === "string" ? field : undefined;
+}
+
 export function toDisplayAppError(error: unknown): DisplayAppError {
   const parsed = appErrorSchema.safeParse(error);
   if (parsed.success) {
@@ -38,15 +47,11 @@ export function toDisplayAppError(error: unknown): DisplayAppError {
       ...(requestId === undefined ? {} : { requestId }),
     };
   }
-  const hasCode =
-    typeof error === "object" &&
-    error !== null &&
-    typeof (error as { code?: unknown }).code === "string";
   return {
     code: "UNKNOWN_ERROR",
     message: ERROR_CODE_DEFAULT_MESSAGES.UNKNOWN_ERROR,
     guidance: UNKNOWN_ERROR_GUIDANCE,
     retryable: ERROR_CODE_RETRYABLE.UNKNOWN_ERROR,
-    normalizedUnknown: hasCode,
+    normalizedUnknown: readStringField(error, "code") !== undefined,
   };
 }

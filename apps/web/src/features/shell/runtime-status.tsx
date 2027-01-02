@@ -5,6 +5,7 @@ import type { AuthSession, AuthUnavailableReason } from "@handout/contracts";
 import type { SyncSwitchSnapshot } from "@handout/contracts/ipc";
 
 import { useCloudAdapter, useDesktopAdapter } from "@/adapters/provider";
+import { readStringField } from "@/lib/app-error-display";
 
 /**
  * 运行时状态（FOMA-33 计划 v2 §3.4）：聚合在线状态、同步开关（本地 IPC）与会话（同源 BFF）。
@@ -43,12 +44,7 @@ function readOnline(): boolean {
 }
 
 function syncFailureReason(error: unknown): "not_connected" | "read_failed" {
-  const code =
-    typeof error === "object" &&
-    error !== null &&
-    typeof (error as { code?: unknown }).code === "string"
-      ? (error as { code: string }).code
-      : undefined;
+  const code = readStringField(error, "code");
   return code === "IPC_UNAVAILABLE" || code === "NOT_IMPLEMENTED" ? "not_connected" : "read_failed";
 }
 
@@ -83,12 +79,7 @@ export function RuntimeStatusProvider({ children }: RuntimeStatusProviderProps):
     if (sessionResult.status === "fulfilled") {
       setSession(sessionResult.value);
     } else {
-      const code =
-        typeof sessionResult.reason === "object" &&
-        sessionResult.reason !== null &&
-        typeof (sessionResult.reason as { code?: unknown }).code === "string"
-          ? (sessionResult.reason as { code: string }).code
-          : undefined;
+      const code = readStringField(sessionResult.reason, "code");
       setSession(unavailableSession(code === "NOT_IMPLEMENTED" ? "NOT_CONFIGURED" : "READ_FAILED"));
     }
     setLoading(false);

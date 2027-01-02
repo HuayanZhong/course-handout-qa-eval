@@ -20,7 +20,6 @@ export interface EChartProps {
   ariaLabel?: string;
   /** 图表类型 / 系列数量变化等结构更新时传 true（`setOption` 的 `notMerge`）。 */
   notMerge?: boolean;
-  onReady?: (chart: EChartInstance) => void;
   /** 导出 / 测试用：接收当前图表实例（卸载时置 null）。 */
   chartRef?: React.RefObject<EChartInstance | null>;
 }
@@ -43,13 +42,10 @@ export function EChart({
   className,
   ariaLabel = "数据图表",
   notMerge = false,
-  onReady,
   chartRef,
 }: EChartProps): React.ReactNode {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const instanceRef = React.useRef<EChartInstance | null>(null);
-  const onReadyRef = React.useRef(onReady);
-  onReadyRef.current = onReady;
 
   React.useEffect(() => {
     const container = containerRef.current;
@@ -62,7 +58,6 @@ export function EChart({
     if (chartRef !== undefined) {
       chartRef.current = chart;
     }
-    onReadyRef.current?.(chart);
 
     let resizeObserver: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined") {

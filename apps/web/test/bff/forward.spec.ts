@@ -12,7 +12,7 @@ import {
 import { RouteError, handleBffRoute, jsonResponse, parseInput } from "../../src/server/http";
 import { formatBffLogRecord } from "../../src/server/log";
 
-const API_BASE = "http://api.internal:3000";
+const API_BASE = "http://127.0.0.1:3000";
 
 function catchRouteError(promise: Promise<unknown>): Promise<RouteError> {
   return promise.then(
@@ -63,8 +63,9 @@ afterEach(() => {
 });
 
 describe("resolveApiBaseUrl", () => {
-  it("只接受 http(s) 且不带 URL 凭据，去掉末尾斜杠", () => {
+  it("只接受 http(s) 且不带 URL 凭据；明文 http 仅允许回环地址，去掉末尾斜杠", () => {
     expect(resolveApiBaseUrl("http://127.0.0.1:3000/")).toBe("http://127.0.0.1:3000");
+    expect(resolveApiBaseUrl("http://localhost:3000")).toBe("http://localhost:3000");
     expect(resolveApiBaseUrl("https://api.example.edu/base/")).toBe("https://api.example.edu/base");
     for (const raw of [
       "",
@@ -72,6 +73,9 @@ describe("resolveApiBaseUrl", () => {
       "not-a-url",
       "ftp://127.0.0.1:3000",
       "http://user:pass@127.0.0.1:3000",
+      // 明文 http 仅限本机回环，非回环必须 https（P1 转发会话 JWT 时禁止明文出网）
+      "http://api.example.edu",
+      "http://192.168.1.20:3000",
     ]) {
       expect(resolveApiBaseUrl(raw)).toBeNull();
     }
@@ -307,6 +311,7 @@ describe("forwardBinaryStream", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
     expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="report.pdf"');
     expect(response.headers.get("Set-Cookie")).toBeNull();
@@ -316,6 +321,26 @@ describe("forwardBinaryStream", () => {
     expect(url).toBe(`${API_BASE}/reports/batch-1/exports/export-1`);
     expect(init?.method).toBe("GET");
     expect(init?.headers).toMatchObject({ Authorization: "Bearer jwt-test-token" });
+  });
+
+  it("上游 text/html + inline 等非允许类型被降级为泛二进制附件下载（防同源页面注入）", async () => {
+    const upstream = new Response("<html><script>alert(1)</script></html>", {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Disposition": "inline",
+      },
+    });
+    const response = await forwardBinaryStream({
+      apiPath: NEST_API_ROUTES.reportExportDownload("batch-1", "export-1"),
+      accessToken: null,
+      fetchImpl: vi.fn<typeof fetch>(async () => upstream),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(response.headers.get("Content-Disposition")).toBe("attachment");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("上游错误信封归一为 RouteError（未知结构 → UNKNOWN_ERROR）", async () => {

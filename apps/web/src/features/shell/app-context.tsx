@@ -43,20 +43,6 @@ export interface AppContextValue {
 
 const AppContext = React.createContext<AppContextValue | null>(null);
 
-function toSelection(selection: AppContextSelection): AppContextSelection {
-  const next: AppContextSelection = {};
-  if (selection.selectedCourseId !== undefined) {
-    next.selectedCourseId = selection.selectedCourseId;
-  }
-  if (selection.selectedHandoutId !== undefined) {
-    next.selectedHandoutId = selection.selectedHandoutId;
-  }
-  if (selection.selectedHandoutVersionId !== undefined) {
-    next.selectedHandoutVersionId = selection.selectedHandoutVersionId;
-  }
-  return next;
-}
-
 export interface AppContextProviderProps {
   children: React.ReactNode;
 }
@@ -66,7 +52,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
   const [selection, setSelection] = React.useState<AppContextSelection>(
     EMPTY_APP_CONTEXT_SELECTION,
   );
-  const [restored, setRestored] = React.useState(false);
+  const [ready, setReady] = React.useState(false);
   const [courses, setCourses] = React.useState<CourseSummary[]>([]);
   const [handouts, setHandouts] = React.useState<HandoutSummary[]>([]);
   const [versions, setVersions] = React.useState<HandoutVersionSummary[]>([]);
@@ -74,121 +60,129 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
   const [loadingHandouts, setLoadingHandouts] = React.useState(false);
   const [loadingVersions, setLoadingVersions] = React.useState(false);
   const [error, setError] = React.useState<DisplayAppError | null>(null);
-  const [refreshTick, setRefreshTick] = React.useState(0);
+  const coursesRequest = React.useRef(0);
+  const handoutsRequest = React.useRef(0);
+  const versionsRequest = React.useRef(0);
 
   // 挂载后再读 sessionStorage，保证服务端渲染与首次客户端渲染一致（避免 hydration 不匹配）。
   React.useEffect(() => {
     setSelection(loadAppContextSelection());
-    setRestored(true);
+    setReady(true);
   }, []);
 
   const updateSelection = React.useCallback((next: AppContextSelection): void => {
-    const normalized = toSelection(next);
-    setSelection(normalized);
-    saveAppContextSelection(normalized);
+    setSelection(next);
+    saveAppContextSelection(next);
   }, []);
 
   const loadCourses = React.useCallback(async (): Promise<void> => {
+    const request = ++coursesRequest.current;
     setLoadingCourses(true);
     try {
       const result = await desktop.course.list();
-      setCourses(result.courses);
-      setError(null);
+      if (request === coursesRequest.current) {
+        setCourses(result.courses);
+        setError(null);
+      }
     } catch (loadError) {
-      setCourses([]);
-      setError(toDisplayAppError(loadError));
+      if (request === coursesRequest.current) {
+        setCourses([]);
+        setError(toDisplayAppError(loadError));
+      }
     } finally {
-      setLoadingCourses(false);
+      if (request === coursesRequest.current) {
+        setLoadingCourses(false);
+      }
     }
   }, [desktop]);
 
-  React.useEffect(() => {
-    if (!restored) {
-      return;
-    }
-    void loadCourses();
-  }, [restored, loadCourses]);
-
-  const selectedCourseId = selection.selectedCourseId ?? null;
-
-  React.useEffect(() => {
-    if (!restored) {
-      return;
-    }
-    if (selectedCourseId === null) {
-      setHandouts([]);
-      setLoadingHandouts(false);
-      return;
-    }
-    let cancelled = false;
-    setLoadingHandouts(true);
-    void (async () => {
+  const loadHandouts = React.useCallback(
+    async (courseId: string | null): Promise<void> => {
+      const request = ++handoutsRequest.current;
+      if (courseId === null) {
+        setHandouts([]);
+        setLoadingHandouts(false);
+        return;
+      }
+      setLoadingHandouts(true);
       try {
-        const result = await desktop.handout.list({ courseId: selectedCourseId });
-        if (!cancelled) {
+        const result = await desktop.handout.list({ courseId });
+        if (request === handoutsRequest.current) {
           setHandouts(result.handouts);
         }
       } catch (loadError) {
-        if (!cancelled) {
+        if (request === handoutsRequest.current) {
           setHandouts([]);
           setError(toDisplayAppError(loadError));
         }
       } finally {
-        if (!cancelled) {
+        if (request === handoutsRequest.current) {
           setLoadingHandouts(false);
         }
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [restored, selectedCourseId, desktop, refreshTick]);
+    },
+    [desktop],
+  );
 
-  const selectedHandoutId = selection.selectedHandoutId ?? null;
-
-  React.useEffect(() => {
-    if (!restored) {
-      return;
-    }
-    let cancelled = false;
-    setLoadingVersions(true);
-    void (async () => {
+  const loadVersions = React.useCallback(
+    async (courseId: string | null, handoutId: string | null): Promise<void> => {
+      const request = ++versionsRequest.current;
+      setLoadingVersions(true);
       try {
         const result = await desktop.handout.listVersions({
-          ...(selectedCourseId === null ? {} : { courseId: selectedCourseId }),
-          ...(selectedHandoutId === null ? {} : { handoutId: selectedHandoutId }),
+          ...(courseId === null ? {} : { courseId }),
+          ...(handoutId === null ? {} : { handoutId }),
         });
-        if (!cancelled) {
+        if (request === versionsRequest.current) {
           setVersions(result.versions);
         }
       } catch (loadError) {
-        if (!cancelled) {
+        if (request === versionsRequest.current) {
           setVersions([]);
           setError(toDisplayAppError(loadError));
         }
       } finally {
-        if (!cancelled) {
+        if (request === versionsRequest.current) {
           setLoadingVersions(false);
         }
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [restored, selectedCourseId, selectedHandoutId, desktop, refreshTick]);
+    },
+    [desktop],
+  );
+
+  const selectedCourseId = selection.selectedCourseId ?? null;
+  const selectedHandoutId = selection.selectedHandoutId ?? null;
+  const selectedHandoutVersionId = selection.selectedHandoutVersionId ?? null;
+
+  React.useEffect(() => {
+    if (ready) {
+      void loadCourses();
+    }
+  }, [ready, loadCourses]);
+
+  React.useEffect(() => {
+    if (ready) {
+      void loadHandouts(selectedCourseId);
+    }
+  }, [ready, selectedCourseId, loadHandouts]);
+
+  React.useEffect(() => {
+    if (ready) {
+      void loadVersions(selectedCourseId, selectedHandoutId);
+    }
+  }, [ready, selectedCourseId, selectedHandoutId, loadVersions]);
 
   const refresh = React.useCallback(async (): Promise<void> => {
-    setRefreshTick((tick) => tick + 1);
-    await loadCourses();
-  }, [loadCourses]);
+    await Promise.all([
+      loadCourses(),
+      loadHandouts(selectedCourseId),
+      loadVersions(selectedCourseId, selectedHandoutId),
+    ]);
+  }, [loadCourses, loadHandouts, loadVersions, selectedCourseId, selectedHandoutId]);
 
   const selectCourse = React.useCallback(
     (courseId: string | null): void => {
-      if (courseId === null) {
-        updateSelection({});
-      } else {
-        updateSelection({ selectedCourseId: courseId });
-      }
+      updateSelection(courseId === null ? {} : { selectedCourseId: courseId });
     },
     [updateSelection],
   );
@@ -203,21 +197,13 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
     [selectedCourseId, updateSelection],
   );
 
-  const selectedHandoutVersionId = selection.selectedHandoutVersionId ?? null;
-
   const selectVersion = React.useCallback(
     (handoutVersionId: string | null): void => {
-      const base: AppContextSelection = {};
-      if (selectedCourseId !== null) {
-        base.selectedCourseId = selectedCourseId;
-      }
-      if (selectedHandoutId !== null) {
-        base.selectedHandoutId = selectedHandoutId;
-      }
-      if (handoutVersionId !== null) {
-        base.selectedHandoutVersionId = handoutVersionId;
-      }
-      updateSelection(base);
+      updateSelection({
+        ...(selectedCourseId === null ? {} : { selectedCourseId }),
+        ...(selectedHandoutId === null ? {} : { selectedHandoutId }),
+        ...(handoutVersionId === null ? {} : { selectedHandoutVersionId: handoutVersionId }),
+      });
     },
     [selectedCourseId, selectedHandoutId, updateSelection],
   );
@@ -240,7 +226,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
       selectedHandoutId,
       selectedHandoutVersionId,
       selectedVersion,
-      ready: restored,
+      ready,
       loadingCourses,
       loadingHandouts,
       loadingVersions,
@@ -258,7 +244,7 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
       selectedHandoutId,
       selectedHandoutVersionId,
       selectedVersion,
-      restored,
+      ready,
       loadingCourses,
       loadingHandouts,
       loadingVersions,

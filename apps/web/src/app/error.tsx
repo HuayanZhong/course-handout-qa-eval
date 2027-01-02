@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import { ErrorState } from "@/components/states/error-state";
-import { toDisplayAppError } from "@/lib/app-error-display";
+import { readStringField, toDisplayAppError } from "@/lib/app-error-display";
 
 interface ErrorBoundaryProps {
   error: unknown;
@@ -15,13 +15,7 @@ interface ErrorBoundaryProps {
  * 只展示契约错误码 / 通用文案与错误边界 digest（错误标识），不展示堆栈、正文或原始错误对象。
  */
 export default function ErrorPage({ error, retry }: ErrorBoundaryProps): React.ReactNode {
-  const digest =
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    typeof (error as { digest?: unknown }).digest === "string"
-      ? (error as { digest: string }).digest
-      : undefined;
+  const digest = readStringField(error, "digest");
 
   React.useEffect(() => {
     const display = toDisplayAppError(error);
@@ -36,13 +30,7 @@ export default function ErrorPage({ error, retry }: ErrorBoundaryProps): React.R
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center p-6">
-      <ErrorState
-        title="页面出现异常"
-        error={error}
-        onRetry={retry}
-        retryLabel="重试"
-        backHref="/handouts"
-      />
+      <ErrorState title="页面出现异常" error={error} onRetry={retry} />
     </div>
   );
 }

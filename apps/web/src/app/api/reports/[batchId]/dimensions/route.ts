@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { reportDimensionsQuerySchema, reportDimensionsResponseSchema } from "@handout/contracts";
 
+import { readQueryParams } from "@/lib/query-params";
+
 import { NEST_API_ROUTES, forwardJson } from "@/server/forward";
 import { assertFixtureReportReady } from "@/server/fixtures/batch-lookup";
 import { isServerFixtureMode } from "@/server/fixtures/gate";
@@ -22,11 +24,7 @@ interface ReportDimensionsContext {
 export function GET(request: NextRequest, context: ReportDimensionsContext): Promise<Response> {
   return handleBffRoute({ method: "GET", route: "/api/reports/[batchId]/dimensions" }, async () => {
     const { batchId } = await context.params;
-    const raw: Record<string, unknown> = {};
-    const dimension = new URL(request.url).searchParams.get("dimension");
-    if (dimension !== null && dimension !== "") {
-      raw.dimension = dimension;
-    }
+    const raw = readQueryParams(new URL(request.url).searchParams, ["dimension"]);
     const query = parseInput(
       reportDimensionsQuerySchema,
       raw,

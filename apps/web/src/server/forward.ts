@@ -17,7 +17,13 @@ import {
 } from "@handout/contracts";
 
 import { getBffSession } from "./auth/session";
-import { createAppError, RouteError, throwRouteError, type SafeParseSchema } from "./http";
+import {
+  NO_STORE_HEADERS,
+  RouteError,
+  createAppError,
+  throwRouteError,
+  type SafeParseSchema,
+} from "./http";
 
 export const API_BASE_URL_ENV_NAME = "API_BASE_URL";
 export const DEFAULT_FORWARD_TIMEOUT_MS = 15_000;
@@ -42,7 +48,19 @@ export const NEST_API_ROUTES = {
   knowledgeBaseStatus: () => "/knowledge-base/status",
 } as const;
 
-/** 解析转发目标基址：仅接受 http(s)、不带 URL 凭据；缺失 / 非法返回 null（按未接入处理）。 */
+function isLoopbackHostname(hostname: string): boolean {
+  if (hostname === "localhost" || hostname === "::1" || hostname === "[::1]") {
+    return true;
+  }
+  return /^127(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
+/**
+ * 解析转发目标基址：
+ * - 仅接受 http(s)，且不带 URL 凭据；
+ * - 明文 `http:` 仅允许回环地址（本机 NestJS），其余必须 `https:`（P1 转发 Supabase JWT 时禁止明文出网）；
+ * - 缺失 / 非法返回 null（按未接入处理）。
+ */
 export function resolveApiBaseUrl(
   raw: string | undefined = process.env.API_BASE_URL,
 ): string | null {
@@ -62,6 +80,9 @@ export function resolveApiBaseUrl(
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return null;
   }
+  if (parsed.protocol === "http:" && !isLoopbackHostname(parsed.hostname)) {
+    return null;
+  }
   if (parsed.username !== "" || parsed.password !== "") {
     return null;
   }
@@ -69,7 +90,8 @@ export function resolveApiBaseUrl(
   return `${parsed.origin}${pathname}`;
 }
 
-function requireNestApiBaseUrl(): string {
+/** 读取并校验 `API_BASE_URL`；未配置时抛 `NOT_IMPLEMENTED`（由路由层转错误信封）。 */
+export function requireNestApiBaseUrl(): string {
   const baseUrl = resolveApiBaseUrl();
   if (baseUrl === null) {
     throwRouteError("NOT_IMPLEMENTED", {
@@ -78,6 +100,33 @@ function requireNestApiBaseUrl(): string {
     });
   }
   return baseUrl;
+}
+
+/** 解析转发用令牌：显式传入优先，否则读取 BFF 会话（仅服务端内存 / Cookie）。 */
+export async function resolveUpstreamAccessToken(
+  explicit: string | null | undefined,
+): Promise<string | null> {
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  const { accessToken } = await getBffSession();
+  return accessToken;
+}
+
+/** 构造上游请求头（统一 Accept / 可选 JSON Content-Type / Bearer 令牌）。 */
+export function buildUpstreamHeaders(options: {
+  accept: string;
+  accessToken: string | null;
+  jsonBody?: boolean;
+}): Record<string, string> {
+  const headers: Record<string, string> = { Accept: options.accept };
+  if (options.jsonBody === true) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (options.accessToken !== null) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
+  return headers;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -118,25 +167,28 @@ export function toUpstreamAppError(payload: unknown, status: number): AppError {
   });
 }
 
-export interface ForwardJsonOptions<T> {
-  method: "GET" | "POST";
+interface UpstreamRequestBase {
   apiPath: string;
-  /** 已编码查询串（不含前导 `?`）。 */
   search?: string;
-  body?: unknown;
-  responseSchema: SafeParseSchema<T>;
   /** `undefined` = 从 BFF 会话读取；测试可显式注入。 */
   accessToken?: string | null;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
-async function resolveAccessToken(explicit: string | null | undefined): Promise<string | null> {
-  if (explicit !== undefined) {
-    return explicit;
-  }
-  const { accessToken } = await getBffSession();
-  return accessToken;
+async function prepareUpstreamRequest(
+  options: UpstreamRequestBase,
+  accept: string,
+  jsonBody: boolean,
+): Promise<{ url: string; headers: Record<string, string>; fetchImpl: typeof fetch }> {
+  const baseUrl = requireNestApiBaseUrl();
+  const accessToken = await resolveUpstreamAccessToken(options.accessToken);
+  const url = `${baseUrl}${options.apiPath}${options.search === undefined ? "" : `?${options.search}`}`;
+  return {
+    url,
+    headers: buildUpstreamHeaders({ accept, accessToken, jsonBody }),
+    fetchImpl: options.fetchImpl ?? fetch,
+  };
 }
 
 async function requestUpstream(
@@ -170,19 +222,19 @@ async function requestUpstream(
   }
 }
 
+export interface ForwardJsonOptions<T> extends UpstreamRequestBase {
+  method: "GET" | "POST";
+  body?: unknown;
+  responseSchema: SafeParseSchema<T>;
+}
+
 /** 转发 JSON 请求：成功按 `responseSchema` 校验后返回契约 DTO；失败抛 `RouteError`（统一错误信封）。 */
 export async function forwardJson<T>(options: ForwardJsonOptions<T>): Promise<T> {
-  const baseUrl = requireNestApiBaseUrl();
-  const accessToken = await resolveAccessToken(options.accessToken);
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const url = `${baseUrl}${options.apiPath}${options.search === undefined ? "" : `?${options.search}`}`;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-  if (accessToken !== null) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
+  const { url, headers, fetchImpl } = await prepareUpstreamRequest(
+    options,
+    "application/json",
+    options.body !== undefined,
+  );
   const response = await requestUpstream(
     url,
     {
@@ -199,34 +251,23 @@ export async function forwardJson<T>(options: ForwardJsonOptions<T>): Promise<T>
   }
   const parsed = options.responseSchema.safeParse(payload);
   if (!parsed.success) {
-    throwRouteError("INVALID_RESPONSE", { message: "上游响应不符合契约" });
+    throwRouteError("INVALID_RESPONSE");
   }
   return parsed.data;
 }
 
-export interface ForwardStreamOptions {
-  apiPath: string;
-  search?: string;
-  accessToken?: string | null;
-  timeoutMs?: number;
-  fetchImpl?: typeof fetch;
-}
+export type ForwardStreamOptions = UpstreamRequestBase;
 
 /**
  * 导出产物下载流式转发（经 NestJS，不直连 Storage / 签名 URL）：
  * 透传 `Content-Type` 与 `Content-Disposition`（作为展示名），其余上游响应头不透传；失败按统一错误信封返回。
  */
 export async function forwardBinaryStream(options: ForwardStreamOptions): Promise<Response> {
-  const baseUrl = requireNestApiBaseUrl();
-  const accessToken = await resolveAccessToken(options.accessToken);
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const url = `${baseUrl}${options.apiPath}${options.search === undefined ? "" : `?${options.search}`}`;
-  const headers: Record<string, string> = {
-    Accept: "application/octet-stream, application/pdf, text/csv",
-  };
-  if (accessToken !== null) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
+  const { url, headers, fetchImpl } = await prepareUpstreamRequest(
+    options,
+    "application/octet-stream, application/pdf, text/csv",
+    false,
+  );
   const response = await requestUpstream(
     url,
     { method: "GET", headers },
@@ -237,14 +278,38 @@ export async function forwardBinaryStream(options: ForwardStreamOptions): Promis
     const payload = await readJsonSafely(response);
     throw new RouteError(toUpstreamAppError(payload, response.status));
   }
-  const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-  const contentType = response.headers.get("content-type");
-  if (contentType !== null) {
-    responseHeaders.set("Content-Type", contentType);
-  }
-  const disposition = response.headers.get("content-disposition");
-  if (disposition !== null) {
-    responseHeaders.set("Content-Disposition", disposition);
-  }
+  const responseHeaders = new Headers({
+    ...NO_STORE_HEADERS,
+    // 同源流式响应强制下载 + 嗅探保护：不被上游的 text/html / inline 响应改写为同源页面渲染。
+    "X-Content-Type-Options": "nosniff",
+    "Content-Type": sanitizeDownloadContentType(response.headers.get("content-type")),
+    "Content-Disposition": sanitizeAttachmentDisposition(
+      response.headers.get("content-disposition"),
+    ),
+  });
   return new Response(response.body, { status: 200, headers: responseHeaders });
+}
+
+const ALLOWED_DOWNLOAD_CONTENT_TYPES: ReadonlySet<string> = new Set([
+  "application/pdf",
+  "text/csv",
+  "application/octet-stream",
+]);
+
+/** 导出产物仅允许已知二进制 / 表格类型；其余（如 text/html、image/svg+xml）退回泛二进制下载。 */
+function sanitizeDownloadContentType(raw: string | null): string {
+  if (raw === null) {
+    return "application/octet-stream";
+  }
+  const mediaType = raw.split(";")[0]?.trim().toLowerCase() ?? "";
+  return ALLOWED_DOWNLOAD_CONTENT_TYPES.has(mediaType) ? raw : "application/octet-stream";
+}
+
+/** 始终以 `attachment` 下载（保留下游附件文件名；`inline` / 缺失时强制 `attachment` 并清理换行）。 */
+function sanitizeAttachmentDisposition(raw: string | null): string {
+  if (raw === null) {
+    return "attachment";
+  }
+  const cleaned = raw.replace(/[\r\n]+/g, " ").trim();
+  return /^attachment\b/i.test(cleaned) ? cleaned : "attachment";
 }

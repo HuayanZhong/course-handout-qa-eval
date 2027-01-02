@@ -63,16 +63,11 @@ export function loadAppContextSelection(): AppContextSelection {
   if (storage === null) {
     return EMPTY_APP_CONTEXT_SELECTION;
   }
-  let raw: string | null = null;
   try {
-    raw = storage.getItem(APP_CONTEXT_STORAGE_KEY);
-  } catch {
-    return EMPTY_APP_CONTEXT_SELECTION;
-  }
-  if (raw === null) {
-    return EMPTY_APP_CONTEXT_SELECTION;
-  }
-  try {
+    const raw = storage.getItem(APP_CONTEXT_STORAGE_KEY);
+    if (raw === null) {
+      return EMPTY_APP_CONTEXT_SELECTION;
+    }
     return parseAppContextSelection(JSON.parse(raw) as unknown) ?? EMPTY_APP_CONTEXT_SELECTION;
   } catch {
     return EMPTY_APP_CONTEXT_SELECTION;

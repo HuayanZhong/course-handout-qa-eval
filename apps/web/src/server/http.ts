@@ -73,23 +73,15 @@ export function throwRouteError(code: ErrorCode, overrides: AppErrorOverrides = 
   throw new RouteError(createAppError(code, overrides));
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function extractFirstIssueField(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("issues" in error)) {
-    return undefined;
-  }
-  const issues = (error as { issues?: unknown }).issues;
-  if (!Array.isArray(issues) || issues.length === 0) {
-    return undefined;
-  }
+  const issues = isRecord(error) && Array.isArray(error.issues) ? error.issues : [];
   const first: unknown = issues[0];
-  if (typeof first !== "object" || first === null || !("path" in first)) {
-    return undefined;
-  }
-  const path = (first as { path?: unknown }).path;
-  if (!Array.isArray(path) || path.length === 0) {
-    return undefined;
-  }
-  return path.map(String).join(".");
+  const path = isRecord(first) && Array.isArray(first.path) ? first.path : [];
+  return path.length === 0 ? undefined : path.map(String).join(".");
 }
 
 function isZodIssueError(error: unknown): boolean {
@@ -120,11 +112,92 @@ export function parseInput<T>(
   );
 }
 
-/** 解析 JSON 请求体；非法 JSON 归一 `VALIDATION_ERROR`（不回显正文）。 */
+/** JSON 请求体上限（1 MiB，防本地 BFF 进程被超大请求体耗尽内存）。 */
+export const MAX_JSON_BODY_BYTES = 1024 * 1024;
+
+async function readBodyTextWithinLimit(request: Request): Promise<string> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (Number.isFinite(parsedLength) && parsedLength > MAX_JSON_BODY_BYTES) {
+      throwRouteError("VALIDATION_ERROR", { message: "请求体过大（上限 1 MiB）" });
+    }
+  }
+  if (request.body === null) {
+    return "";
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
+      await reader.cancel();
+      throwRouteError("VALIDATION_ERROR", { message: "请求体过大（上限 1 MiB）" });
+    }
+    chunks.push(value);
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(combined);
+}
+
+/**
+ * 同源写请求校验（本地 BFF 防跨站请求）：
+ * 浏览器携带 `Origin` 时必须与请求 `Host` 一致；无 `Origin` 但 `Sec-Fetch-Site: cross-site` 同样拒绝。
+ * 同源 fetch / 非浏览器调用（无该头）不受影响。
+ */
+export function assertSameOriginRequest(request: Request): void {
+  const origin = request.headers.get("origin");
+  if (origin === null) {
+    if (request.headers.get("sec-fetch-site") === "cross-site") {
+      throwRouteError("FORBIDDEN", {
+        message: "已拒绝跨站请求",
+        guidance: "请从本机应用界面发起操作",
+      });
+    }
+    return;
+  }
+  const host = request.headers.get("host");
+  let originHost: string | null = null;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    originHost = null;
+  }
+  if (host === null || originHost === null || originHost !== host) {
+    throwRouteError("FORBIDDEN", {
+      message: "已拒绝跨站请求",
+      guidance: "请从本机应用界面发起操作",
+    });
+  }
+}
+
+/**
+ * 解析 JSON 请求体：
+ * - 先做同源校验（防本地 BFF 跨站请求）与大小上限；
+ * - 空体返回 `undefined`（由调用方决定是否必填）；
+ * - 非空体必须声明 `Content-Type: application/json`，非法 JSON 归一 `VALIDATION_ERROR`（不回显正文）。
+ */
 export async function readJsonBody(request: Request): Promise<unknown> {
-  const text = await request.text();
+  assertSameOriginRequest(request);
+  const text = await readBodyTextWithinLimit(request);
   if (text.trim() === "") {
     return undefined;
+  }
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("application/json")) {
+    throwRouteError("VALIDATION_ERROR", {
+      message: "请求体必须使用 Content-Type: application/json",
+    });
   }
   try {
     return JSON.parse(text) as unknown;
@@ -133,10 +206,14 @@ export async function readJsonBody(request: Request): Promise<unknown> {
   }
 }
 
-export function jsonResponse<T>(body: T, status = 200, headers: HeadersInit = {}): Response {
+export function jsonResponse<T>(
+  body: T,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
   return Response.json(body, {
     status,
-    headers: { ...NO_STORE_HEADERS, ...(headers as Record<string, string>) },
+    headers: { ...NO_STORE_HEADERS, ...headers },
   });
 }
 
