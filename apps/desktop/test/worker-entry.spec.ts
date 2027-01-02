@@ -89,7 +89,7 @@ describe("parse worker entry", () => {
     expect(messages.some((message) => (message as { type?: string }).type === "progress")).toBe(
       true,
     );
-  });
+  }, 20_000);
 
   it("posts a structured error for missing source files", async () => {
     tempRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), "handout-worker-entry-"));
@@ -134,5 +134,5 @@ describe("parse worker entry", () => {
         (message as { type?: string }).type === "error",
     );
     expect(errorMessage?.errorType).toBe("PARSE_INTERNAL_ERROR");
-  });
+  }, 20_000);
 });

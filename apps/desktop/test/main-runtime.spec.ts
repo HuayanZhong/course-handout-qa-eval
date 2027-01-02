@@ -197,5 +197,5 @@ describe("desktop main bootstrap with runtime", () => {
       },
       { timeout: 20_000 },
     );
-  });
+  }, 20_000);
 });

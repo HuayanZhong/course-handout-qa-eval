@@ -85,11 +85,12 @@ describe("import & workspace", () => {
       runtime.importService.discardCandidate({ candidateId: firstPick.candidateId }),
     ).resolves.toEqual({ discarded: false });
 
+    const importCandidate = await runtime.importService.pickFile();
     const imported = await runtime.importService.importCandidate({
-      candidateId: (await runtime.importService.pickFile()).candidateId,
+      candidateId: importCandidate.candidateId,
       title: "讲义 A",
     });
-    expect(fs.existsSync(runtime.store.paths.stagingDir(firstPick.candidateId))).toBe(false);
+    expect(fs.existsSync(runtime.store.paths.stagingDir(importCandidate.candidateId))).toBe(false);
 
     const secondPick = await runtime.importService.pickFile();
     expect(secondPick.duplicateOfVersionIds).toEqual([imported.handoutVersionId]);

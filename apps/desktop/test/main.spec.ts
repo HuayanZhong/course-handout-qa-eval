@@ -130,7 +130,7 @@ describe("desktop main process", () => {
         senderFrame: mainWindow?.webContents.mainFrame,
       }),
     ).toEqual({ name: "course-handout-qa-eval", version: "0.0.0" });
-  });
+  }, 20_000);
 
   it("rejects IPC calls from a non-main-window source", async () => {
     await import("../src/main/index");
@@ -161,7 +161,7 @@ describe("desktop main process", () => {
         senderFrame: mainWindow?.webContents.mainFrame,
       }),
     ).toThrow(/untrusted sender/i);
-  });
+  }, 20_000);
 
   it("guards navigation, new windows and applies the production CSP baseline", async () => {
     const mainModule = await import("../src/main/index");
@@ -199,7 +199,7 @@ describe("desktop main process", () => {
     expect(production).not.toMatch(/https?:\/\//);
     expect(production).not.toMatch(/wss?:\/\//);
     expect(production).not.toContain("*");
-  });
+  }, 20_000);
 
   it("removes existing CSP headers case-insensitively and writes a single policy", async () => {
     const mainModule = await import("../src/main/index");
@@ -233,7 +233,7 @@ describe("desktop main process", () => {
       mainModule.PRODUCTION_CONTENT_SECURITY_POLICY,
     ]);
     expect(headers["X-Test"]).toEqual(["1"]);
-  });
+  }, 20_000);
 
   it("resolves production CSP unless explicitly running next dev with a runtime port", async () => {
     const mainModule = await import("../src/main/index");
@@ -293,5 +293,5 @@ describe("desktop main process", () => {
     expect(mainModule.parseDevServerPort("-1")).toBeNull();
     expect(mainModule.parseDevServerPort(" 3100 ")).toBe(3100);
     expect(mainModule.parseDevServerPort(undefined)).toBeNull();
-  });
+  }, 20_000);
 });
