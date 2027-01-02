@@ -1,3 +1,6 @@
+// 必须最先求值：Electron utilityProcess 下使 pdfjs 走 Node 路径。
+import "./pdfjs-node-shim.ts";
+
 import { parseDocumentToExtracted } from "./parse-document.ts";
 import { classifyParseFailure } from "./parse-errors.ts";
 import type { ParseWorkerRequest } from "./parse-types.ts";

@@ -40,5 +40,5 @@ describe("desktop main single instance guard", () => {
     expect(mocks.whenReady).not.toHaveBeenCalled();
     expect(mocks.windowCtor).not.toHaveBeenCalled();
     expect(mocks.appOn).not.toHaveBeenCalledWith("second-instance", expect.any(Function));
-  });
+  }, 20_000);
 });

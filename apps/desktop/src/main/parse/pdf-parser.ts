@@ -1,3 +1,6 @@
+// 必须最先求值：Electron utilityProcess 下使 pdfjs 走 Node 路径（CMap / 标准字体本地读取）。
+import "./pdfjs-node-shim.ts";
+
 import fs from "node:fs";
 import path from "node:path";
 
