@@ -29,6 +29,20 @@ export const API_BASE_URL_ENV_NAME = "API_BASE_URL";
 export const DEFAULT_FORWARD_TIMEOUT_MS = 15_000;
 
 /**
+ * 动态路径段编码（纵深防御）：`encodeURIComponent` 不转义 `.`，直接拼接 `.` / `..` 会被 WHATWG URL
+ * 归一化为点段而上移上游路径；这里显式拒绝 `.` / `..` 并按 `VALIDATION_ERROR` + `detail.field` 返回。
+ */
+function encodePathSegment(value: string, field: "batchId" | "exportId"): string {
+  if (value === "." || value === "..") {
+    throwRouteError("VALIDATION_ERROR", {
+      message: "路径参数不合法",
+      detail: { field },
+    });
+  }
+  return encodeURIComponent(value);
+}
+
+/**
  * 同源 BFF 路由 → NestJS REST 路径映射表（集中此处；待模块 3/4/5 计划冻结后只改本表）。
  * NestJS 当前无全局前缀（见 `apps/api/src/modules/qa/qa.controller.ts` 的 `POST /qa/ask`）。
  */
@@ -38,13 +52,15 @@ export const NEST_API_ROUTES = {
   evaluationBatches: () => "/evaluation/batches",
   evaluationEvents: () => "/evaluation/batches/events",
   evaluationOptions: () => "/evaluation/options",
-  reportBundle: (batchId: string) => `/reports/${encodeURIComponent(batchId)}`,
-  reportDimensions: (batchId: string) => `/reports/${encodeURIComponent(batchId)}/dimensions`,
-  reportErrorTypes: (batchId: string) => `/reports/${encodeURIComponent(batchId)}/error-types`,
-  reportItems: (batchId: string) => `/reports/${encodeURIComponent(batchId)}/items`,
-  reportExports: (batchId: string) => `/reports/${encodeURIComponent(batchId)}/exports`,
+  reportBundle: (batchId: string) => `/reports/${encodePathSegment(batchId, "batchId")}`,
+  reportDimensions: (batchId: string) =>
+    `/reports/${encodePathSegment(batchId, "batchId")}/dimensions`,
+  reportErrorTypes: (batchId: string) =>
+    `/reports/${encodePathSegment(batchId, "batchId")}/error-types`,
+  reportItems: (batchId: string) => `/reports/${encodePathSegment(batchId, "batchId")}/items`,
+  reportExports: (batchId: string) => `/reports/${encodePathSegment(batchId, "batchId")}/exports`,
   reportExportDownload: (batchId: string, exportId: string) =>
-    `/reports/${encodeURIComponent(batchId)}/exports/${encodeURIComponent(exportId)}`,
+    `/reports/${encodePathSegment(batchId, "batchId")}/exports/${encodePathSegment(exportId, "exportId")}`,
   knowledgeBaseStatus: () => "/knowledge-base/status",
 } as const;
 
@@ -191,13 +207,17 @@ async function prepareUpstreamRequest(
   };
 }
 
-/** 上游 JSON 请求：超时覆盖「响应头 + 读取完整响应体」（防上游发完 200 头后挂起导致 BFF 挂死）。 */
-async function requestJsonWithinTimeout<T>(
+/**
+ * 上游请求：`consume` 在超时窗口内执行（JSON 响应与二进制下载的错误体读取都受同一超时约束），
+ * 超时 / 网络异常归一 `SERVICE_UNAVAILABLE` / `NETWORK_ERROR`；流式下载成功返回后 `finally` 清除定时器，
+ * 响应体继续流式转发（不对大文件下载设整体截止时间）。
+ */
+async function requestUpstream<T>(
   url: string,
   init: { method: string; headers: Record<string, string>; body?: string },
   timeoutMs: number,
   fetchImpl: typeof fetch,
-  consume: (response: Response) => Promise<T>,
+  consume: (response: Response) => Promise<T> | T,
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -228,38 +248,6 @@ async function requestJsonWithinTimeout<T>(
   }
 }
 
-/** 上游二进制流请求：超时覆盖到响应头返回（导出流式下载的大文件不设整体截止时间）。 */
-async function requestUpstream(
-  url: string,
-  init: { method: string; headers: Record<string, string>; body?: string },
-  timeoutMs: number,
-  fetchImpl: typeof fetch,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetchImpl(url, {
-      method: init.method,
-      headers: init.headers,
-      ...(init.body === undefined ? {} : { body: init.body }),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    if (controller.signal.aborted || isAbortError(error)) {
-      throwRouteError("SERVICE_UNAVAILABLE", {
-        message: "上游服务响应超时，请稍后重试",
-        retryable: true,
-      });
-    }
-    throwRouteError("NETWORK_ERROR", {
-      message: "无法连接上游服务，请检查网络或服务状态",
-      retryable: true,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export interface ForwardJsonOptions<T> extends UpstreamRequestBase {
   method: "GET" | "POST";
   body?: unknown;
@@ -273,7 +261,7 @@ export async function forwardJson<T>(options: ForwardJsonOptions<T>): Promise<T>
     "application/json",
     options.body !== undefined,
   );
-  return requestJsonWithinTimeout(
+  return requestUpstream(
     url,
     {
       method: options.method,
@@ -308,26 +296,29 @@ export async function forwardBinaryStream(options: ForwardStreamOptions): Promis
     "application/octet-stream, application/pdf, text/csv",
     false,
   );
-  const response = await requestUpstream(
+  return requestUpstream(
     url,
     { method: "GET", headers },
     options.timeoutMs ?? DEFAULT_FORWARD_TIMEOUT_MS,
     fetchImpl,
+    async (response) => {
+      if (!response.ok) {
+        // 非 2xx 错误体读取仍在同一超时窗口内（防上游发完错误头后挂起响应体导致路由挂死）。
+        const payload = await readJsonSafely(response);
+        throw new RouteError(toUpstreamAppError(payload, response.status));
+      }
+      const responseHeaders = new Headers({
+        ...NO_STORE_HEADERS,
+        // 同源流式响应强制下载 + 嗅探保护：不被上游的 text/html / inline 响应改写为同源页面渲染。
+        "X-Content-Type-Options": "nosniff",
+        "Content-Type": sanitizeDownloadContentType(response.headers.get("content-type")),
+        "Content-Disposition": sanitizeAttachmentDisposition(
+          response.headers.get("content-disposition"),
+        ),
+      });
+      return new Response(response.body, { status: 200, headers: responseHeaders });
+    },
   );
-  if (!response.ok) {
-    const payload = await readJsonSafely(response);
-    throw new RouteError(toUpstreamAppError(payload, response.status));
-  }
-  const responseHeaders = new Headers({
-    ...NO_STORE_HEADERS,
-    // 同源流式响应强制下载 + 嗅探保护：不被上游的 text/html / inline 响应改写为同源页面渲染。
-    "X-Content-Type-Options": "nosniff",
-    "Content-Type": sanitizeDownloadContentType(response.headers.get("content-type")),
-    "Content-Disposition": sanitizeAttachmentDisposition(
-      response.headers.get("content-disposition"),
-    ),
-  });
-  return new Response(response.body, { status: 200, headers: responseHeaders });
 }
 
 const ALLOWED_DOWNLOAD_CONTENT_TYPES: ReadonlySet<string> = new Set([

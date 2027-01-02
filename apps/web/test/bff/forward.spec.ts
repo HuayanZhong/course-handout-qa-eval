@@ -85,11 +85,32 @@ describe("resolveApiBaseUrl", () => {
     expect(resolveApiBaseUrl()).toBeNull();
   });
 
-  it("NEST_API_ROUTES 对动态段编码", () => {
+  it("NEST_API_ROUTES 对动态段编码，并拒绝点段（. / ..）纵深防御", () => {
     expect(NEST_API_ROUTES.reportBundle("a/b")).toBe("/reports/a%2Fb");
     expect(NEST_API_ROUTES.reportExportDownload("batch 1", "exp/1")).toBe(
       "/reports/batch%201/exports/exp%2F1",
     );
+    expect(NEST_API_ROUTES.reportBundle(".well-known")).toBe("/reports/.well-known");
+
+    for (const [build, field] of [
+      [() => NEST_API_ROUTES.reportBundle("."), "batchId"],
+      [() => NEST_API_ROUTES.reportBundle(".."), "batchId"],
+      [() => NEST_API_ROUTES.reportDimensions(".."), "batchId"],
+      [() => NEST_API_ROUTES.reportItems(".."), "batchId"],
+      [() => NEST_API_ROUTES.reportExports(".."), "batchId"],
+      [() => NEST_API_ROUTES.reportExportDownload("batch-1", ".."), "exportId"],
+      [() => NEST_API_ROUTES.reportExportDownload("..", "export-1"), "batchId"],
+    ] as const) {
+      let caught: unknown;
+      try {
+        build();
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(RouteError);
+      expect((caught as RouteError).appError.code).toBe("VALIDATION_ERROR");
+      expect((caught as RouteError).appError.detail?.field).toBe(field);
+    }
   });
 });
 
@@ -366,6 +387,29 @@ describe("forwardBinaryStream", () => {
     expect(response.headers.get("Content-Disposition")).toBe("attachment");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("上游发完错误响应头后挂起错误体同样按超时归一 SERVICE_UNAVAILABLE（阻塞 3 回归）", async () => {
+    const hangingErrorBodyFetch = vi.fn<typeof fetch>((_input, init) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener("abort", () => {
+            controller.error(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          });
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 502 }));
+    });
+    const error = await catchRouteError(
+      forwardBinaryStream({
+        apiPath: NEST_API_ROUTES.reportExportDownload("batch-1", "export-1"),
+        accessToken: null,
+        timeoutMs: 5,
+        fetchImpl: hangingErrorBodyFetch,
+      }),
+    );
+    expect(error.appError).toMatchObject({ code: "SERVICE_UNAVAILABLE", retryable: true });
   });
 
   it("上游错误信封归一为 RouteError（未知结构 → UNKNOWN_ERROR）", async () => {

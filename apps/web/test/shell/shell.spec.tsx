@@ -176,7 +176,7 @@ describe("全局壳（AppShell）", () => {
     ).toBe("page");
   });
 
-  it("知识库视图 query 参数 handoutVersionId 同步到上下文", async () => {
+  it("知识库视图 query 参数 handoutVersionId 同步到上下文并回填所属课程 / 讲义", async () => {
     navigation.pathname = "/knowledge-base";
     navigation.searchParams = new URLSearchParams(`handoutVersionId=${FIXTURE_IDS.versionDocx}`);
     render(
@@ -187,9 +187,20 @@ describe("全局壳（AppShell）", () => {
     await waitFor(() => {
       const raw = window.sessionStorage.getItem(APP_CONTEXT_STORAGE_KEY);
       expect(JSON.parse(raw ?? "{}")).toEqual({
+        selectedCourseId: FIXTURE_IDS.courseCn,
+        selectedHandoutId: FIXTURE_IDS.handoutCn,
         selectedHandoutVersionId: FIXTURE_IDS.versionDocx,
       });
     });
+    expect((screen.getByLabelText("选择课程") as HTMLSelectElement).value).toBe(
+      FIXTURE_IDS.courseCn,
+    );
+    expect((screen.getByLabelText("选择讲义") as HTMLSelectElement).value).toBe(
+      FIXTURE_IDS.handoutCn,
+    );
+    expect((screen.getByLabelText("选择版本") as HTMLSelectElement).value).toBe(
+      FIXTURE_IDS.versionDocx,
+    );
   });
 
   it("URL 同步后用户通过顶栏改选版本不被 URL 值改回", async () => {
@@ -204,15 +215,100 @@ describe("全局壳（AppShell）", () => {
     await waitFor(() => {
       expect(versionSelect.value).toBe(FIXTURE_IDS.versionDocx);
     });
-    fireEvent.change(versionSelect, { target: { value: FIXTURE_IDS.versionPdf } });
+    // 改选同一讲义下的另一版本（versionPptx 与 versionDocx 同属课程 / 讲义）
+    fireEvent.change(versionSelect, { target: { value: FIXTURE_IDS.versionPptx } });
     await waitFor(() => {
-      expect(versionSelect.value).toBe(FIXTURE_IDS.versionPdf);
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionPptx);
     });
     await waitFor(() => {
       const raw = window.sessionStorage.getItem(APP_CONTEXT_STORAGE_KEY);
       expect(JSON.parse(raw ?? "{}")).toMatchObject({
-        selectedHandoutVersionId: FIXTURE_IDS.versionPdf,
+        selectedHandoutVersionId: FIXTURE_IDS.versionPptx,
       });
+    });
+  });
+
+  it("离开带版本参数的 URL 后改选版本，再返回同一 URL 会重新同步上下文（阻塞 1 回归）", async () => {
+    navigation.pathname = `/handouts/${FIXTURE_IDS.versionDocx}/structure`;
+    navigation.searchParams = new URLSearchParams();
+    const { rerender } = render(
+      <AppShell>
+        <div>主体</div>
+      </AppShell>,
+    );
+    const versionSelect = (await screen.findByLabelText("选择版本")) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionDocx);
+    });
+
+    // 离开带版本参数的 URL：去重标记重置
+    navigation.pathname = "/handouts";
+    rerender(
+      <AppShell>
+        <div>主体</div>
+      </AppShell>,
+    );
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionDocx);
+    });
+
+    // 通过顶栏改选另一版本
+    fireEvent.change(versionSelect, { target: { value: FIXTURE_IDS.versionPptx } });
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionPptx);
+    });
+
+    // 返回同一 URL：URL 参数优先，重新同步回 versionDocx
+    navigation.pathname = `/handouts/${FIXTURE_IDS.versionDocx}/structure`;
+    rerender(
+      <AppShell>
+        <div>主体</div>
+      </AppShell>,
+    );
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionDocx);
+    });
+    await waitFor(() => {
+      const raw = window.sessionStorage.getItem(APP_CONTEXT_STORAGE_KEY);
+      expect(JSON.parse(raw ?? "{}")).toMatchObject({
+        selectedHandoutVersionId: FIXTURE_IDS.versionDocx,
+      });
+    });
+  });
+
+  it("恢复旧讲义上下文后进入另一讲义版本的 URL，课程 / 讲义 / 版本联动更新且版本可选中（阻塞 2 回归）", async () => {
+    window.sessionStorage.setItem(
+      APP_CONTEXT_STORAGE_KEY,
+      JSON.stringify({
+        selectedCourseId: FIXTURE_IDS.courseDs,
+        selectedHandoutId: FIXTURE_IDS.handoutDs,
+      }),
+    );
+    navigation.pathname = `/handouts/${FIXTURE_IDS.versionDocx}/structure`;
+    navigation.searchParams = new URLSearchParams();
+    render(
+      <AppShell>
+        <div>主体</div>
+      </AppShell>,
+    );
+    const versionSelect = (await screen.findByLabelText("选择版本")) as HTMLSelectElement;
+    const courseSelect = screen.getByLabelText("选择课程") as HTMLSelectElement;
+    const handoutSelect = screen.getByLabelText("选择讲义") as HTMLSelectElement;
+
+    await waitFor(() => {
+      expect(courseSelect.value).toBe(FIXTURE_IDS.courseCn);
+    });
+    await waitFor(() => {
+      expect(handoutSelect.value).toBe(FIXTURE_IDS.handoutCn);
+    });
+    await waitFor(() => {
+      expect(versionSelect.value).toBe(FIXTURE_IDS.versionDocx);
+    });
+    const raw = window.sessionStorage.getItem(APP_CONTEXT_STORAGE_KEY);
+    expect(JSON.parse(raw ?? "{}")).toEqual({
+      selectedCourseId: FIXTURE_IDS.courseCn,
+      selectedHandoutId: FIXTURE_IDS.handoutCn,
+      selectedHandoutVersionId: FIXTURE_IDS.versionDocx,
     });
   });
 });

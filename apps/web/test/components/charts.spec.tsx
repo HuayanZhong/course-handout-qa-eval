@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface MockChartInstance {
@@ -58,7 +58,7 @@ import {
   HANDOUT_CHART_THEME,
   HANDOUT_CHART_THEME_NAME,
 } from "../../src/components/charts/chart-theme";
-import { EChart } from "../../src/components/charts/echart";
+import { CHART_RESIZE_DEBOUNCE_MS, EChart } from "../../src/components/charts/echart";
 import { CHART_PALETTE } from "../../src/lib/chart-palette";
 
 class MockResizeObserver {
@@ -86,7 +86,7 @@ afterEach(() => {
 });
 
 describe("ECharts 封装（EChart）", () => {
-  it("挂载 init 一次（SVG renderer + 统一主题）、setOption 更新、ResizeObserver resize、卸载 dispose", () => {
+  it("挂载 init 一次（SVG renderer + 统一主题）、setOption 更新、ResizeObserver 防抖 resize、卸载 dispose", async () => {
     const optionA = { series: [{ type: "bar", data: [1, 2] }] };
     const optionB = { series: [{ type: "bar", data: [3] }] };
     const { rerender, unmount, container } = render(
@@ -119,9 +119,19 @@ describe("ECharts 封装（EChart）", () => {
     rerender(<EChart option={optionB} height={240} notMerge ariaLabel="指标对比图" />);
     expect(instance?.setOption).toHaveBeenLastCalledWith(optionB, { notMerge: true });
 
-    // ResizeObserver 触发时调用 resize（非 window resize）
-    MockResizeObserver.callbacks.forEach((callback) => callback());
-    expect(instance?.resize).toHaveBeenCalled();
+    // ResizeObserver 连续触发：防抖窗口内合并为一次 resize（非 window resize，不立即调用）
+    MockResizeObserver.callbacks.forEach((callback) => {
+      callback();
+      callback();
+      callback();
+    });
+    expect(instance?.resize).not.toHaveBeenCalled();
+    await waitFor(
+      () => {
+        expect(instance?.resize).toHaveBeenCalledTimes(1);
+      },
+      { timeout: CHART_RESIZE_DEBOUNCE_MS + 400 },
+    );
 
     unmount();
     expect(instance?.dispose).toHaveBeenCalledTimes(1);
@@ -131,6 +141,17 @@ describe("ECharts 封装（EChart）", () => {
     ensureHandoutChartModulesRegistered();
     expect(chartMocks.registerTheme).toHaveBeenCalledTimes(1);
     expect(chartMocks.use).toHaveBeenCalledTimes(1);
+  });
+
+  it("卸载时清理未触发的 resize 防抖定时器", async () => {
+    const { unmount } = render(<EChart option={{ series: [] }} />);
+    const instance = chartMocks.instances[0];
+    MockResizeObserver.callbacks.forEach((callback) => callback());
+    expect(instance?.resize).not.toHaveBeenCalled();
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, CHART_RESIZE_DEBOUNCE_MS + 50));
+    expect(instance?.resize).not.toHaveBeenCalled();
+    expect(instance?.dispose).toHaveBeenCalledTimes(1);
   });
 });
 

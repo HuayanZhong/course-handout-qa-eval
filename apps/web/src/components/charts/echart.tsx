@@ -10,6 +10,9 @@ import { HANDOUT_CHART_THEME_NAME } from "./chart-theme";
 export type EChartInstance = EChartsType;
 export type EChartOption = EChartsCoreOption;
 
+/** `ResizeObserver` 回调防抖间隔（对齐 `docs/review-checklist.md` §6.1.7「resize 用 ResizeObserver 且防抖」）。 */
+export const CHART_RESIZE_DEBOUNCE_MS = 100;
+
 export interface EChartProps {
   option: EChartOption;
   /** 容器高度（像素数字或 CSS 长度，默认 320）。 */
@@ -32,7 +35,7 @@ function toCssSize(value: number | string): string {
  * ECharts React 封装（统一入口，页面 / feature 不直接调用 `echarts.init`）：
  * - 生命周期：挂载时 `init` 一次（SVG 渲染器 + 统一主题）、卸载时 `dispose`；
  * - 数据更新：在独立 effect 中 `setOption`，不因每次渲染重建实例；
- * - 尺寸变化：`ResizeObserver` 监听容器并 `resize()`（非 window resize）；
+ * - 尺寸变化：`ResizeObserver` 监听容器并防抖后 `resize()`（非 window resize），卸载时清理定时器与观察器；
  * - 可访问性：容器 `role="img"` + `aria-label`，并开启 ECharts aria 描述。
  */
 export function EChart({
@@ -60,18 +63,31 @@ export function EChart({
     }
 
     let resizeObserver: ResizeObserver | undefined;
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearResizeTimer = (): void => {
+      if (resizeTimer !== null) {
+        clearTimeout(resizeTimer);
+        resizeTimer = null;
+      }
+    };
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
-        try {
-          chart.resize();
-        } catch {
-          // 容器已卸载 / 实例已销毁时忽略。
-        }
+        // 容器尺寸连续变化时合并为一次 resize，防抖窗口内只触发最后一次。
+        clearResizeTimer();
+        resizeTimer = setTimeout(() => {
+          resizeTimer = null;
+          try {
+            chart.resize();
+          } catch {
+            // 容器已卸载 / 实例已销毁时忽略。
+          }
+        }, CHART_RESIZE_DEBOUNCE_MS);
       });
       resizeObserver.observe(container);
     }
 
     return () => {
+      clearResizeTimer();
       resizeObserver?.disconnect();
       if (chartRef !== undefined) {
         chartRef.current = null;

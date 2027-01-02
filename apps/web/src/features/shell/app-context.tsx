@@ -206,14 +206,54 @@ export function AppContextProvider({ children }: AppContextProviderProps): React
 
   const selectVersion = React.useCallback(
     (handoutVersionId: string | null): void => {
+      if (handoutVersionId === null) {
+        updateSelection({
+          ...(selectedCourseId === null ? {} : { selectedCourseId }),
+          ...(selectedHandoutId === null ? {} : { selectedHandoutId }),
+        });
+        return;
+      }
+      const match = versions.find((version) => version.handoutVersionId === handoutVersionId);
+      if (match === undefined) {
+        // 版本不在当前过滤列表（如 URL 指向另一讲义 / 课程的版本）：先只保留版本 ID 并清空可能陈旧的
+        // 课程 / 讲义，版本列表按 (null, null) 重新加载后由下方 reconciliation 回填所属课程 / 讲义。
+        updateSelection({ selectedHandoutVersionId: handoutVersionId });
+        return;
+      }
       updateSelection({
-        ...(selectedCourseId === null ? {} : { selectedCourseId }),
-        ...(selectedHandoutId === null ? {} : { selectedHandoutId }),
-        ...(handoutVersionId === null ? {} : { selectedHandoutVersionId: handoutVersionId }),
+        selectedCourseId: match.courseId,
+        selectedHandoutId: match.handoutId,
+        selectedHandoutVersionId: match.handoutVersionId,
       });
     },
-    [selectedCourseId, selectedHandoutId, updateSelection],
+    [selectedCourseId, selectedHandoutId, versions, updateSelection],
   );
+
+  // 选中的版本已出现在版本列表时，确保顶栏课程 / 讲义与版本元数据一致（AC-03 联动）。
+  React.useEffect(() => {
+    if (!ready || selectedHandoutVersionId === null) {
+      return;
+    }
+    const match = versions.find((version) => version.handoutVersionId === selectedHandoutVersionId);
+    if (match === undefined) {
+      return;
+    }
+    if (selectedCourseId === match.courseId && selectedHandoutId === match.handoutId) {
+      return;
+    }
+    updateSelection({
+      selectedCourseId: match.courseId,
+      selectedHandoutId: match.handoutId,
+      selectedHandoutVersionId: match.handoutVersionId,
+    });
+  }, [
+    ready,
+    selectedHandoutVersionId,
+    selectedCourseId,
+    selectedHandoutId,
+    versions,
+    updateSelection,
+  ]);
 
   const selectedVersion = React.useMemo<HandoutVersionSummary | null>(() => {
     if (selectedHandoutVersionId === null) {
