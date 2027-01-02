@@ -1,0 +1,241 @@
+import { z } from "zod";
+
+import { isoTimestampSchema, sha256HexSchema } from "../structure/primitives.ts";
+import { qaConfigOverrideSchema } from "./qa.ts";
+import { retrievalConfigOverrideSchema } from "./retrieval.ts";
+
+/**
+ * 配置快照共享契约（FOMA-36 / REQ-M6-001 F-10～F-16；计划 v3.1 / 架构师复核 v3 第 2、7 项）。
+ *
+ * **本文件为 M6 / M4 共享单文件**：
+ * - 本 PR 只落**不依赖 `split` / `evaluation` 的部分**：五束 `promptBindings`、快照元数据、
+ *   覆盖项（`retrieval` / `qa`；`split` / `evaluation` 覆盖项待 M4 PR-A 提供 schema 后在同文件扩展）、
+ *   确定性 diff 契约、workspace 当前生效快照契约；
+ * - `configSnapshotContentSchema`（`config: { split, retrieval, qa, evaluation }` + `promptBindings`）、
+ *   `split` / `evaluation` 分组 schema 与 `computeConfigSnapshotContentHash` 由 **M4 PR-A / PR-B**
+ *   在本文件与 `@handout/deterministic/src/config/snapshot.ts` 定义，M6 不写引用未定义 schema 的占位壳；
+ * - 提示词错误语义（对齐 M4）：未注册 → `VALIDATION_ERROR` + `detail.field="promptBindings.<key>"`；
+ *   哈希漂移 → `CONFLICT`(409) + `detail.reasonCode=PROMPT_HASH_DRIFT` + `detail.field="promptBindings.<key>"`；
+ *   漂移检测仅对数据库快照行生效（内置默认快照按当前注册表解析）。
+ */
+
+/** 提示词内容哈希漂移的固定 `detail.reasonCode`（非独立错误码）。 */
+export const PROMPT_HASH_DRIFT = "PROMPT_HASH_DRIFT" as const;
+
+/** 提示词绑定五束键（`queryRewrite` 未启用时为 `null`）。 */
+export const PROMPT_BINDING_KEYS = [
+  "qa",
+  "regenerate",
+  "queryRewrite",
+  "supportJudge",
+  "faithfulness",
+] as const;
+export type PromptBindingKey = (typeof PROMPT_BINDING_KEYS)[number];
+
+/** 提示词绑定条目：版本 + 模板内容 SHA-256（小写 64 位 hex）。 */
+export const promptBindingSchema = z
+  .object({
+    version: z.string().trim().min(1),
+    contentHash: sha256HexSchema,
+  })
+  .strict();
+export type PromptBinding = z.infer<typeof promptBindingSchema>;
+
+/** 服务端派生 `promptBindings`（五束；不含 `qaBundle` 等别名键）。 */
+export const promptBindingsSchema = z
+  .object({
+    qa: promptBindingSchema,
+    regenerate: promptBindingSchema,
+    queryRewrite: promptBindingSchema.nullable(),
+    supportJudge: promptBindingSchema,
+    faithfulness: promptBindingSchema,
+  })
+  .strict();
+export type PromptBindings = z.infer<typeof promptBindingsSchema>;
+
+export const CONFIG_SNAPSHOT_SOURCES = ["default", "created", "copied"] as const;
+export const configSnapshotSourceSchema = z.enum(CONFIG_SNAPSHOT_SOURCES);
+export type ConfigSnapshotSource = z.infer<typeof configSnapshotSourceSchema>;
+
+export const CONFIG_VERSION_MAX_LENGTH = 128;
+export const configVersionSchema = z.string().trim().min(1).max(CONFIG_VERSION_MAX_LENGTH);
+export const CONFIG_SNAPSHOT_NAME_MAX_LENGTH = 200;
+export const configSnapshotNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(CONFIG_SNAPSHOT_NAME_MAX_LENGTH);
+
+/** 配置快照元数据（不可变；`contentHash = sha256(canonicalJson({ config, promptBindings }))`，与元数据无关）。 */
+export const configSnapshotSummaryFields = {
+  id: z.string().uuid(),
+  configVersion: configVersionSchema,
+  name: z.string().min(1),
+  description: z.string().min(1).nullable(),
+  isBaseline: z.boolean(),
+  copiedFromSnapshotId: z.string().uuid().nullable(),
+  source: configSnapshotSourceSchema,
+  createdBy: z.string().uuid(),
+  createdAt: isoTimestampSchema,
+  contentHash: sha256HexSchema,
+} as const;
+
+export const configSnapshotSummarySchema = z.object(configSnapshotSummaryFields).strict();
+export type ConfigSnapshotSummary = z.infer<typeof configSnapshotSummarySchema>;
+
+/**
+ * 配置快照创建覆盖项。当前只含 `retrieval` / `qa`（与完整快照字段同源）；
+ * `split` / `evaluation` 覆盖项待 M4 PR-A 提供 `splitConfigOverrideSchema` / `evaluationConfigOverrideSchema`
+ * 后在本 schema 扩展（不写占位字段）。
+ */
+export const configSnapshotOverridesSchema = z
+  .object({
+    retrieval: retrievalConfigOverrideSchema.optional(),
+    qa: qaConfigOverrideSchema.optional(),
+  })
+  .strict();
+export type ConfigSnapshotOverrides = z.infer<typeof configSnapshotOverridesSchema>;
+
+export const configSnapshotCreateRequestSchema = z
+  .object({
+    configVersion: configVersionSchema.optional(),
+    name: configSnapshotNameSchema,
+    description: z.string().trim().min(1).nullable().optional(),
+    isBaseline: z.boolean().optional(),
+    overrides: configSnapshotOverridesSchema.optional(),
+  })
+  .strict();
+export type ConfigSnapshotCreateRequest = z.infer<typeof configSnapshotCreateRequestSchema>;
+
+export const configSnapshotCopyRequestSchema = z
+  .object({
+    configVersion: configVersionSchema.optional(),
+  })
+  .strict();
+export type ConfigSnapshotCopyRequest = z.infer<typeof configSnapshotCopyRequestSchema>;
+
+/** 配置快照确定性比对差异项（只比 `config` 四组，不含 `promptBindings`；按 `path` 码点序稳定排序）。 */
+export const CONFIG_SNAPSHOT_DIFF_KINDS = ["changed", "added", "removed"] as const;
+export const configSnapshotDiffKindSchema = z.enum(CONFIG_SNAPSHOT_DIFF_KINDS);
+export type ConfigSnapshotDiffKind = z.infer<typeof configSnapshotDiffKindSchema>;
+
+export const configSnapshotDiffEntrySchema = z
+  .object({
+    path: z.string().trim().min(1),
+    kind: configSnapshotDiffKindSchema,
+    before: z.unknown().optional(),
+    after: z.unknown().optional(),
+  })
+  .strict()
+  .superRefine((entry, ctx) => {
+    if (entry.kind === "changed") {
+      if (entry.before === undefined || entry.after === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["kind"],
+          message: "kind=changed 时 before 与 after 均必填",
+        });
+      }
+    } else if (entry.kind === "added") {
+      if (entry.after === undefined || entry.before !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["kind"],
+          message: "kind=added 时仅 after 必填、before 必须省略",
+        });
+      }
+    } else if (entry.before === undefined || entry.after !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["kind"],
+        message: "kind=removed 时仅 before 必填、after 必须省略",
+      });
+    }
+  });
+export type ConfigSnapshotDiffEntry = z.infer<typeof configSnapshotDiffEntrySchema>;
+
+export const configSnapshotDiffRequestSchema = z
+  .object({
+    fromSnapshotId: z.string().uuid(),
+    toSnapshotId: z.string().uuid(),
+  })
+  .strict();
+export type ConfigSnapshotDiffRequest = z.infer<typeof configSnapshotDiffRequestSchema>;
+
+/** 配置快照比对结果（跨 workspace → `FORBIDDEN`；不存在 → `CONFIG_SNAPSHOT_NOT_FOUND`；不调用模型）。 */
+export const configSnapshotDiffResponseSchema = z
+  .object({
+    fromSnapshotId: z.string().uuid(),
+    toSnapshotId: z.string().uuid(),
+    fromContentHash: sha256HexSchema,
+    toContentHash: sha256HexSchema,
+    equal: z.boolean(),
+    entries: z.array(configSnapshotDiffEntrySchema),
+  })
+  .strict()
+  .superRefine((result, ctx) => {
+    if (result.equal !== (result.entries.length === 0)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["equal"],
+        message: "equal 当且仅当 entries 为空",
+      });
+    }
+    const seen = new Set<string>();
+    result.entries.forEach((entry, index) => {
+      if (seen.has(entry.path)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["entries", index, "path"],
+          message: `duplicate diff path: ${entry.path}`,
+        });
+      }
+      seen.add(entry.path);
+      const previous = result.entries[index - 1];
+      if (previous !== undefined && previous.path >= entry.path) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["entries", index, "path"],
+          message: "entries 必须按 path 严格升序稳定排序",
+        });
+      }
+    });
+  });
+export type ConfigSnapshotDiffResponse = z.infer<typeof configSnapshotDiffResponseSchema>;
+
+/** `GET /config-snapshots/effective` 响应：未设置指针时为内置默认快照（`isDefault=true`）。 */
+export const effectiveConfigSnapshotSchema = z
+  .object({
+    configSnapshotId: z.string().uuid(),
+    isDefault: z.boolean(),
+    updatedAt: isoTimestampSchema.nullable(),
+    updatedBy: z.string().uuid().nullable(),
+  })
+  .strict()
+  .superRefine((effective, ctx) => {
+    if (effective.isDefault) {
+      if (effective.updatedAt !== null || effective.updatedBy !== null) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["isDefault"],
+          message: "isDefault=true 时 updatedAt 与 updatedBy 必须为 null",
+        });
+      }
+    } else if (effective.updatedAt === null || effective.updatedBy === null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["isDefault"],
+        message: "isDefault=false 时 updatedAt 与 updatedBy 必填",
+      });
+    }
+  });
+export type EffectiveConfigSnapshot = z.infer<typeof effectiveConfigSnapshotSchema>;
+
+export const setEffectiveConfigSnapshotRequestSchema = z
+  .object({
+    configSnapshotId: z.string().uuid(),
+  })
+  .strict();
+export type SetEffectiveConfigSnapshotRequest = z.infer<
+  typeof setEffectiveConfigSnapshotRequestSchema
+>;

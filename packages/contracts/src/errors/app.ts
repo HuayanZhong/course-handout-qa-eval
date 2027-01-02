@@ -11,17 +11,37 @@ export const missingPrerequisiteSchema = z.object({
 
 export type MissingPrerequisite = z.infer<typeof missingPrerequisiteSchema>;
 
-/** 错误分类明细：仅分类码 / 字段路径 / 缺失清单，不含值、正文或绝对路径。 */
+/**
+ * 条目级问题清单项（`detail.issues[]`，FOMA-36：评测集导入 / 锚点校验 / 标注裁决导入 / 发布 /
+ * 实验单变量校验共用）。**`.strict()`**，只含定位与分类：`row?`（1 起始物理起始行号，表头 = 1）/
+ * `itemId?` / `ordinal?`（1 起始金标证据序号）/ `path?`（字段路径）/ `reasonCode`；
+ * **不含**字段值、题面、标准答案、金标原文或任何正文。
+ */
+export const errorIssueSchema = z
+  .object({
+    row: z.number().int().min(1).optional(),
+    itemId: z.string().min(1).optional(),
+    ordinal: z.number().int().min(1).optional(),
+    path: z.string().min(1).optional(),
+    reasonCode: z.string().min(1),
+  })
+  .strict();
+
+export type ErrorIssue = z.infer<typeof errorIssueSchema>;
+
+/** 错误分类明细：仅分类码 / 字段路径 / 缺失清单 / 条目级问题清单，不含值、正文或绝对路径。 */
 export const appErrorDetailSchema = z
   .object({
     /** 导入 / 解析细分分类（如 `UNSUPPORTED_FORMAT` / `SCANNED_PDF_NO_TEXT`）。 */
     errorType: z.string().min(1).optional(),
-    /** 领域拒绝原因码（校正 / 删除 / 回退 / 节点不存在等）。 */
+    /** 领域拒绝原因码（校正 / 删除 / 回退 / 节点不存在 / 提示词哈希漂移等）。 */
     reasonCode: z.string().min(1).optional(),
     /** 入参校验失败字段路径（不含值，避免回显正文）。 */
     field: z.string().min(1).optional(),
     /** 批次创建前校验缺失清单。 */
     missing: z.array(missingPrerequisiteSchema).optional(),
+    /** 评测集导入 / 锚点校验 / 标注裁决 / 发布 / 实验单变量校验的条目级问题清单。 */
+    issues: z.array(errorIssueSchema).optional(),
   })
   .strict();
 

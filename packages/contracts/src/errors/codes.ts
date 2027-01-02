@@ -60,6 +60,14 @@ export const ERROR_CODES = [
   "IPC_UNAVAILABLE",
   // FOMA-31 模块 2 切分（`errors/chunk.ts`）
   ...CHUNK_ERROR_CODES,
+  // FOMA-36 模块 6 数据集与配置管理（7 个新领域码；不写入 `biz_trace.error_code`）
+  "DATASET_VERSION_NOT_FOUND",
+  "DATASET_ITEM_NOT_FOUND",
+  "CONFIG_SNAPSHOT_NOT_FOUND",
+  "EXPERIMENT_NOT_FOUND",
+  "ANNOTATION_RULE_VIOLATION",
+  "DATASET_PUBLISH_REJECTED",
+  "EXPERIMENT_VARIABLE_VIOLATION",
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -111,6 +119,14 @@ export const ERROR_CODE_HTTP_STATUS = {
   EXPORT_UNAVAILABLE: 503,
   IPC_UNAVAILABLE: 503,
   ...CHUNK_ERROR_CODE_HTTP_STATUS,
+  // FOMA-36 模块 6
+  DATASET_VERSION_NOT_FOUND: 404,
+  DATASET_ITEM_NOT_FOUND: 404,
+  CONFIG_SNAPSHOT_NOT_FOUND: 404,
+  EXPERIMENT_NOT_FOUND: 404,
+  ANNOTATION_RULE_VIOLATION: 409,
+  DATASET_PUBLISH_REJECTED: 409,
+  EXPERIMENT_VARIABLE_VIOLATION: 400,
 } as const satisfies Record<ErrorCode, number>;
 
 /** 错误码默认对外文案（不含任何上游原始错误或敏感内容）。 */
@@ -155,6 +171,14 @@ export const ERROR_CODE_DEFAULT_MESSAGES = {
   EXPORT_UNAVAILABLE: "导出能力不可用",
   IPC_UNAVAILABLE: "本地桌面服务不可用",
   ...CHUNK_ERROR_CODE_DEFAULT_MESSAGES,
+  // FOMA-36 模块 6
+  DATASET_VERSION_NOT_FOUND: "未找到指定的评测集版本",
+  DATASET_ITEM_NOT_FOUND: "未找到指定的评测题项",
+  CONFIG_SNAPSHOT_NOT_FOUND: "未找到指定的配置快照",
+  EXPERIMENT_NOT_FOUND: "未找到指定的实验",
+  ANNOTATION_RULE_VIOLATION: "标注与裁决记录不满足规则",
+  DATASET_PUBLISH_REJECTED: "评测集版本发布校验未通过",
+  EXPERIMENT_VARIABLE_VIOLATION: "实验变体差异超出声明的变量范围",
 } as const satisfies Record<ErrorCode, string>;
 
 /** 错误码默认是否可重试（由过滤器填充 `AppError.retryable`）。 */
@@ -199,6 +223,14 @@ export const ERROR_CODE_RETRYABLE = {
   EXPORT_UNAVAILABLE: false,
   IPC_UNAVAILABLE: false,
   ...CHUNK_ERROR_CODE_RETRYABLE,
+  // FOMA-36 模块 6（7 码全部不可重试）
+  DATASET_VERSION_NOT_FOUND: false,
+  DATASET_ITEM_NOT_FOUND: false,
+  CONFIG_SNAPSHOT_NOT_FOUND: false,
+  EXPERIMENT_NOT_FOUND: false,
+  ANNOTATION_RULE_VIOLATION: false,
+  DATASET_PUBLISH_REJECTED: false,
+  EXPERIMENT_VARIABLE_VIOLATION: false,
 } as const satisfies Record<ErrorCode, boolean>;
 
 export function httpStatusForErrorCode(code: ErrorCode): number {
