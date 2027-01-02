@@ -145,6 +145,23 @@ function injectMockDesktopApi(rawState: unknown): void {
     ok: false,
     error: { code, message, retryable: false, ...extra },
   });
+  // oxlint-disable-next-line unicorn/consistent-function-scoping
+  const stripControlChars = (value: string): string =>
+    Array.from(value)
+      .filter((char) => {
+        const code = char.codePointAt(0) ?? 0;
+        return code >= 0x20 && code !== 0x7f;
+      })
+      .join("");
+  // oxlint-disable-next-line unicorn/consistent-function-scoping
+  const sanitizePdfDisplayName = (rawName: string, fallbackBase: string): string => {
+    const baseName = rawName.split(/[\\/]/).pop() ?? "";
+    const cleaned = stripControlChars(baseName).replace(/[. ]+$/g, "");
+    const fallback = stripControlChars(fallbackBase).replace(/[. ]+$/g, "");
+    const candidate =
+      cleaned.length > 0 && cleaned !== "." && cleaned !== ".." ? cleaned : fallback;
+    return candidate.toLowerCase().endsWith(".pdf") ? candidate : `${candidate}.pdf`;
+  };
   const findVersion = (handoutVersionId?: string) =>
     state.versions.find((version) => version.handoutVersionId === handoutVersionId);
 
@@ -195,7 +212,21 @@ function injectMockDesktopApi(rawState: unknown): void {
     },
     sync: {
       getState: () => Promise.resolve(ok({ ...state.sync })),
-      setEnabled: (input: { enabled?: boolean } = {}) => {
+      setEnabled: (rawInput: unknown = {}) => {
+        if (typeof rawInput !== "object" || rawInput === null || Array.isArray(rawInput)) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "同步开关入参必须为对象", { detail: { field: "enabled" } }),
+          );
+        }
+        const input = rawInput as Record<string, unknown>;
+        const unknownKey = Object.keys(input).find((key) => key !== "enabled");
+        if (unknownKey !== undefined) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", `同步开关入参包含未声明字段 ${unknownKey}`, {
+              detail: { field: unknownKey },
+            }),
+          );
+        }
         if (typeof input.enabled !== "boolean") {
           return Promise.resolve(
             fail("VALIDATION_ERROR", "同步开关入参不合法", { detail: { field: "enabled" } }),
@@ -355,21 +386,64 @@ function injectMockDesktopApi(rawState: unknown): void {
       },
     },
     export: {
-      printToPdf: (
-        input: { batchId?: string; filters?: unknown; suggestedFileName?: string } = {},
-      ) => {
+      printToPdf: (rawInput: unknown = {}) => {
+        if (typeof rawInput !== "object" || rawInput === null || Array.isArray(rawInput)) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "PDF 导出入参必须为对象", {
+              detail: { field: "batchId" },
+            }),
+          );
+        }
+        const input = rawInput as Record<string, unknown>;
+        const allowedKeys = ["batchId", "filters", "suggestedFileName"];
+        const unknownKey = Object.keys(input).find((key) => !allowedKeys.includes(key));
+        if (unknownKey !== undefined) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", `PDF 导出入参包含未声明字段 ${unknownKey}`, {
+              detail: { field: unknownKey },
+            }),
+          );
+        }
         if (typeof input.batchId !== "string" || input.batchId.trim().length === 0) {
           return Promise.resolve(
             fail("VALIDATION_ERROR", "缺少 batchId", { detail: { field: "batchId" } }),
           );
         }
+        const suggestedFileName = input.suggestedFileName;
+        if (
+          suggestedFileName !== undefined &&
+          (typeof suggestedFileName !== "string" ||
+            suggestedFileName.length === 0 ||
+            suggestedFileName.length > 255)
+        ) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "suggestedFileName 不合法", {
+              detail: { field: "suggestedFileName" },
+            }),
+          );
+        }
+        // 展示名净化（与 fixture 适配器 / 契约 displayFileNameSchema 同口径）：取 basename、
+        // 去控制字符与末尾点 / 空格，非法结果不伪装成功。
+        const fallbackBase = `${input.batchId}.pdf`;
         const rawName =
-          typeof input.suggestedFileName === "string" && input.suggestedFileName.trim().length > 0
-            ? input.suggestedFileName.trim()
-            : `${input.batchId}.pdf`;
-        // 主进程只取 basename；mock 同样去掉路径分隔符后仅返回展示名。
-        const baseName = rawName.split(/[\\/]/).pop() || `${input.batchId}.pdf`;
-        const fileName = baseName.endsWith(".pdf") ? baseName : `${baseName}.pdf`;
+          typeof suggestedFileName === "string" && suggestedFileName.trim().length > 0
+            ? suggestedFileName
+            : fallbackBase;
+        const fileName = sanitizePdfDisplayName(rawName, fallbackBase);
+        if (
+          /[\\/]/.test(fileName) ||
+          /^[A-Za-z]:/.test(fileName) ||
+          /[. ]$/.test(fileName) ||
+          fileName.length === 0
+        ) {
+          return Promise.resolve(
+            fail("VALIDATION_ERROR", "导出文件名不合法", {
+              detail: {
+                field: input.suggestedFileName === undefined ? "batchId" : "suggestedFileName",
+              },
+            }),
+          );
+        }
         return Promise.resolve(ok({ status: "saved", fileName }));
       },
     },
