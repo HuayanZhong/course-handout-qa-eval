@@ -87,8 +87,9 @@ export interface ModelRuntimeConfig {
     sessionId: string;
     userAgent: string;
   };
-  /** 可选重排（`bge-reranker-v2-m3` 托管端点，默认关闭）。 */
+  /** 可选重排（`bge-reranker-v2-m3` 托管端点；`enabled=false`（RERANK_ENABLED 未启用）时调用直接失败、不出网）。 */
   rerank: {
+    enabled?: boolean;
     baseURL: string | null;
     apiKey: string | null;
   };

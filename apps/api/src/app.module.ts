@@ -32,29 +32,28 @@ const APP_PROVIDERS = [
   { provide: APP_FILTER, useClass: UnifiedExceptionFilter },
 ];
 
+/** 根模块令牌：`@Module({})` 仅作模块身份，所有依赖由 `createAppModule` 单一工厂给出。 */
+@Module({})
+class AppRootModule {}
+
+function createAppModule(config: ApiRuntimeConfig | null): DynamicModule {
+  return {
+    module: AppRootModule,
+    imports: [ConfigModule.forRoot(config), DatabaseModule, QaModule],
+    controllers: [HealthController],
+    providers: APP_PROVIDERS,
+  };
+}
+
 /**
- * 根模块：
+ * 根模块（唯一配置工厂）：
  * - 默认形态（`imports: [AppModule]`，无 env 的单测 / 集成测试）注入 `RUNTIME_CONFIG=null`：
  *   不读 `process.env`、不因缺配置抛错，provider 延迟创建（`/health` 可用）；
  * - 生产入口 `main.ts` 在 `NestFactory.create` 前完成 `loadApiRuntimeConfig(process.env)`
  *   fail-fast，并以 `AppModule.forRoot(config)` 注入已校验配置。
  */
-@Module({
-  imports: [ConfigModule.forRoot(null), DatabaseModule, QaModule],
-  controllers: [HealthController],
-  providers: APP_PROVIDERS,
-})
-export class AppModule {
-  static forRoot(config: ApiRuntimeConfig): DynamicModule {
-    return {
-      module: ConfiguredAppModule,
-      imports: [ConfigModule.forRoot(config), DatabaseModule, QaModule],
-      controllers: [HealthController],
-      providers: APP_PROVIDERS,
-    };
-  }
-}
-
-/** `AppModule.forRoot(config)` 的独立模块令牌：避免与默认 `AppModule` 的 null 配置合并。 */
-@Module({})
-class ConfiguredAppModule {}
+export const AppModule: DynamicModule & {
+  forRoot(config: ApiRuntimeConfig): DynamicModule;
+} = Object.assign(createAppModule(null), {
+  forRoot: (config: ApiRuntimeConfig): DynamicModule => createAppModule(config),
+});

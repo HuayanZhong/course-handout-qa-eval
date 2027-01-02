@@ -158,7 +158,26 @@ describe("apiRuntimeConfigSchema / parseRuntimeConfig", () => {
     });
     expect(withAliases.RERANK_ENABLED).toBe(true);
     expect(withAliases.BGE_RERANKER_BASE_URL).toBe("https://rerank.example.test/v1");
+
+    const configuredButDisabled = expectConfigError(() =>
+      parseRuntimeConfig(apiRuntimeConfigSchema, {
+        ...VALID_API_ENV,
+        RERANK_BASE_URL: "https://rerank.example.test/v1",
+        RERANK_API_KEY: "rerank-key-test",
+      }),
+    );
+    expect(configuredButDisabled.issues.map((issue) => issue.field)).toContain("RERANK_ENABLED");
   });
+
+  it.each(["http://localhost:abc", "http://localhost:", "http://127.0.0.1:99999"])(
+    "rejects malformed URL port %s for SUPABASE_URL",
+    (supabaseUrl) => {
+      const error = expectConfigError(() =>
+        parseRuntimeConfig(apiRuntimeConfigSchema, { ...VALID_API_ENV, SUPABASE_URL: supabaseUrl }),
+      );
+      expect(error.issues.map((issue) => issue.field)).toContain("SUPABASE_URL");
+    },
+  );
 
   it("exposes the mock|real model mode enum", () => {
     expect(modelModeSchema.options).toEqual(["mock", "real"]);
@@ -220,6 +239,10 @@ describe("desktopRuntimeConfigSchema", () => {
     ["credentials", "http://user:pass@localhost:3000"],
     ["query string", "http://localhost:3000/?x=1"],
     ["hash", "http://localhost:3000/#x"],
+    ["non-numeric port", "http://localhost:abc"],
+    ["empty port", "http://localhost:"],
+    ["port out of range", "http://127.0.0.1:99999"],
+    ["trailing garbage after ipv6", "http://[::1]abc:3000"],
     ["missing", ""],
   ])("rejects %s", (_label, bffBaseUrl) => {
     const error = expectConfigError(() =>

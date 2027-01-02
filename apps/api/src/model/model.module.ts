@@ -46,7 +46,7 @@ export const QUERY_REWRITE_PROVIDER = "HANDOUT_QUERY_REWRITE_PROVIDER";
       provide: EMBEDDING_PROVIDER,
       useFactory: (config: ModelRuntimeConfig) =>
         config.mode === "mock"
-          ? new MockEmbeddingProvider([], (text) => deterministicEmbedding(text))
+          ? new MockEmbeddingProvider([], deterministicEmbedding)
           : new LangChainEmbeddingProvider(config.embedding),
       inject: [MODEL_RUNTIME_CONFIG],
     },

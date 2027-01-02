@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 import { errorCodeSchema } from "../errors/codes.ts";
-import { isoTimestampSchema } from "../structure/primitives.ts";
+import { isoTimestampSchema, validationCodePointLength } from "../structure/primitives.ts";
 import { canonicalSyncJson, syncSha256Hex, utf8ByteLength } from "./canonical-hash.ts";
 import { SYNC_REASON_CODES } from "./reason-codes.ts";
 import {
   SYNC_OBJECT_TYPES,
-  isForbiddenSyncFieldName,
+  findForbiddenSyncFieldPaths,
   isSyncObjectType,
   syncObjectSchema,
   syncObjectTypeSchema,
@@ -44,14 +44,12 @@ export const syncDisplayMetaSchema = z
   .strict();
 export type SyncDisplayMeta = z.infer<typeof syncDisplayMetaSchema>;
 
-/** 递归求最大字符串码点长度（用于单对象文本上限）。 */
+/** 递归求最大字符串码点长度（用于单对象文本上限；UTF-16 长度已 ≤ 上限时无需逐码点计数）。 */
 function maxStringCodePointLength(value: unknown): number {
   if (typeof value === "string") {
-    let count = 0;
-    for (const _ of value) {
-      count += 1;
-    }
-    return count;
+    return value.length <= SYNC_MAX_OBJECT_TEXT_CHARS
+      ? value.length
+      : validationCodePointLength(value);
   }
   if (Array.isArray(value)) {
     let maximum = 0;
@@ -76,17 +74,147 @@ function maxStringCodePointLength(value: unknown): number {
   return 0;
 }
 
+function addBatchIssue(
+  ctx: z.RefinementCtx,
+  path: (string | number)[],
+  reasonCode: string,
+  detail: string,
+): void {
+  ctx.addIssue({
+    code: "custom",
+    path,
+    message: `${reasonCode}: ${detail}`,
+  });
+}
+
+/**
+ * 对**原始入参**做体积 / 数量 / 禁止字段审计（在任何 Zod 剥离未知键之前执行）：
+ * - 整批 JSON 体积（UTF-8 字节）≤ `SYNC_MAX_REQUEST_BYTES`；
+ * - 递归禁止字段扫描（键名规范化后命中）→ `FORBIDDEN_FIELD`（含嵌套在 P0 schema 未知字段中的载荷）；
+ * - `objects` 数量 ≤ `SYNC_MAX_OBJECTS_PER_BATCH`、`chunks` 批内总数 ≤ `SYNC_MAX_CHUNKS_PER_BATCH`；
+ * - 单对象 payload 任一字符串码点长度 ≤ `SYNC_MAX_OBJECT_TEXT_CHARS`、payload JSON 体积 ≤
+ *   `SYNC_MAX_OBJECT_JSON_BYTES`。
+ */
+function auditRawSyncBatchRequest(value: unknown, ctx: z.RefinementCtx): void {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return;
+  }
+  let rawBytes: number;
+  try {
+    const rawJson = JSON.stringify(value);
+    rawBytes = rawJson === undefined ? 0 : utf8ByteLength(rawJson);
+  } catch {
+    return;
+  }
+  if (rawBytes > SYNC_MAX_REQUEST_BYTES) {
+    addBatchIssue(
+      ctx,
+      [],
+      SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED,
+      `request exceeds ${SYNC_MAX_REQUEST_BYTES} bytes`,
+    );
+  }
+  for (const hitPath of findForbiddenSyncFieldPaths(value)) {
+    addBatchIssue(ctx, hitPath, SYNC_REASON_CODES.FORBIDDEN_FIELD, "forbidden field");
+  }
+  const objects = (value as Record<string, unknown>).objects;
+  if (!Array.isArray(objects)) {
+    return;
+  }
+  if (objects.length > SYNC_MAX_OBJECTS_PER_BATCH) {
+    addBatchIssue(
+      ctx,
+      ["objects"],
+      SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED,
+      `objects exceed ${SYNC_MAX_OBJECTS_PER_BATCH} per batch`,
+    );
+  }
+  let chunkCount = 0;
+  objects.forEach((object, index) => {
+    if (object === null || typeof object !== "object" || Array.isArray(object)) {
+      return;
+    }
+    const objectRecord = object as Record<string, unknown>;
+    const payload = objectRecord.payload;
+    if (
+      objectRecord.objectType === "chunks" &&
+      payload !== null &&
+      typeof payload === "object" &&
+      !Array.isArray(payload)
+    ) {
+      const chunks = (payload as Record<string, unknown>).chunks;
+      if (Array.isArray(chunks)) {
+        chunkCount += chunks.length;
+      }
+    }
+    if (maxStringCodePointLength(payload) > SYNC_MAX_OBJECT_TEXT_CHARS) {
+      addBatchIssue(
+        ctx,
+        ["objects", index, "payload"],
+        SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED,
+        `object text exceeds ${SYNC_MAX_OBJECT_TEXT_CHARS} chars`,
+      );
+    }
+    let payloadBytes = 0;
+    try {
+      const payloadJson = JSON.stringify(payload);
+      payloadBytes = payloadJson === undefined ? 0 : utf8ByteLength(payloadJson);
+    } catch {
+      payloadBytes = 0;
+    }
+    if (payloadBytes > SYNC_MAX_OBJECT_JSON_BYTES) {
+      addBatchIssue(
+        ctx,
+        ["objects", index, "payload"],
+        SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED,
+        `object JSON exceeds ${SYNC_MAX_OBJECT_JSON_BYTES} bytes`,
+      );
+    }
+  });
+  if (chunkCount > SYNC_MAX_CHUNKS_PER_BATCH) {
+    addBatchIssue(
+      ctx,
+      ["objects"],
+      SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED,
+      `chunks exceed ${SYNC_MAX_CHUNKS_PER_BATCH} per batch`,
+    );
+  }
+}
+
+/** 批次头 `handoutVersionId` 必须与讲义链路对象 payload 内的版本标识一致。 */
+function checkBatchVersionConsistency(
+  batch: { handoutVersionId: string; objects: SyncObject[] },
+  ctx: z.RefinementCtx,
+): void {
+  batch.objects.forEach((object, index) => {
+    let payloadVersion: string | undefined;
+    if (object.objectType === "structure_tree") {
+      payloadVersion = object.payload.structureTree.handoutVersionId;
+    } else if (object.objectType === "normalized_paragraphs") {
+      payloadVersion = object.payload.normalizedParagraphSequence.handoutVersionId;
+    } else if (object.objectType === "chunks") {
+      payloadVersion = object.payload.chunkingBinding.handoutVersionId;
+    } else if (object.objectType === "qa_record") {
+      payloadVersion = object.payload.handoutVersionId;
+    }
+    if (payloadVersion !== undefined && payloadVersion !== batch.handoutVersionId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["objects", index, "payload"],
+        message: "handoutVersionId must equal batch.handoutVersionId",
+      });
+    }
+  });
+}
+
 /**
  * `POST /sync/batches` 入参：`{ schemaVersion: "1", clientBatchKey, handoutVersionId, reasonHint?, objects, displayMeta? }`。
  *
  * - `reasonHint` 仅提示，不作为索引任务参数（任务由服务端按实际写入派生）；
- * - `objects` 非空且 ≤ `SYNC_MAX_OBJECTS_PER_BATCH`；`chunks` 批内总数 ≤ `SYNC_MAX_CHUNKS_PER_BATCH`；
- * - 单对象任一字符串码点长度 ≤ `SYNC_MAX_OBJECT_TEXT_CHARS`、payload JSON 体积 ≤
- *   `SYNC_MAX_OBJECT_JSON_BYTES`；整批请求 JSON 体积 ≤ `SYNC_MAX_REQUEST_BYTES`；
- * - 禁止字段递归扫描（键名规范化后命中）→ 自定义 issue 消息以 `FORBIDDEN_FIELD` 开头；
- * - 超限 → 自定义 issue 消息以 `SYNC_LIMIT_EXCEEDED` 开头。
+ * - 原始入参审计（见 `auditRawSyncBatchRequest`）：数量 / 文本 / payload 体积 / 整批体积 / 禁止字段；
+ * - 类型校验：顶层与对象信封 `.strict()`；讲义链路对象 payload 内 `handoutVersionId` 必须等于批次头。
  */
-export const syncBatchRequestSchema = z
+const syncBatchObjectSchema = z
   .object({
     schemaVersion: z.literal(SYNC_SCHEMA_VERSION),
     clientBatchKey: z.string().trim().min(1).max(SYNC_MAX_CLIENT_BATCH_KEY_LENGTH),
@@ -97,80 +225,14 @@ export const syncBatchRequestSchema = z
   })
   .strict()
   .superRefine((batch, ctx) => {
-    if (batch.objects.length > SYNC_MAX_OBJECTS_PER_BATCH) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["objects"],
-        message: `${SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED}: objects exceed ${SYNC_MAX_OBJECTS_PER_BATCH} per batch`,
-      });
-    }
-    let chunkCount = 0;
-    batch.objects.forEach((object, index) => {
-      if (object.objectType === "chunks") {
-        chunkCount += object.payload.chunks.length;
-      }
-      // payload 递归禁止字段扫描（纵深防御；.strict() 白名单仍是主防线）。
-      scanForbiddenKeys(object.payload, ["objects", index, "payload"], ctx);
-      const textLength = maxStringCodePointLength(object.payload);
-      if (textLength > SYNC_MAX_OBJECT_TEXT_CHARS) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["objects", index, "payload"],
-          message: `${SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED}: object text exceeds ${SYNC_MAX_OBJECT_TEXT_CHARS} chars`,
-        });
-      }
-      const objectBytes = utf8ByteLength(JSON.stringify(object.payload));
-      if (objectBytes > SYNC_MAX_OBJECT_JSON_BYTES) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["objects", index, "payload"],
-          message: `${SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED}: object JSON exceeds ${SYNC_MAX_OBJECT_JSON_BYTES} bytes`,
-        });
-      }
-    });
-    if (chunkCount > SYNC_MAX_CHUNKS_PER_BATCH) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["objects"],
-        message: `${SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED}: chunks exceed ${SYNC_MAX_CHUNKS_PER_BATCH} per batch`,
-      });
-    }
-    const requestBytes = utf8ByteLength(JSON.stringify(batch));
-    if (requestBytes > SYNC_MAX_REQUEST_BYTES) {
-      ctx.addIssue({
-        code: "custom",
-        path: [],
-        message: `${SYNC_REASON_CODES.SYNC_LIMIT_EXCEEDED}: request exceeds ${SYNC_MAX_REQUEST_BYTES} bytes`,
-      });
-    }
+    checkBatchVersionConsistency(batch, ctx);
   });
-export type SyncBatchRequest = z.infer<typeof syncBatchRequestSchema>;
 
-function scanForbiddenKeys(
-  value: unknown,
-  basePath: (string | number)[],
-  ctx: z.RefinementCtx,
-): void {
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => scanForbiddenKeys(item, [...basePath, index], ctx));
-    return;
-  }
-  if (value === null || typeof value !== "object") {
-    return;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of Object.keys(record)) {
-    if (isForbiddenSyncFieldName(key)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [...basePath, key],
-        message: `${SYNC_REASON_CODES.FORBIDDEN_FIELD}: forbidden field`,
-      });
-      continue;
-    }
-    scanForbiddenKeys(record[key], [...basePath, key], ctx);
-  }
-}
+export const syncBatchRequestSchema = z.preprocess((value, ctx) => {
+  auditRawSyncBatchRequest(value, ctx);
+  return value;
+}, syncBatchObjectSchema);
+export type SyncBatchRequest = z.infer<typeof syncBatchRequestSchema>;
 
 /**
  * 载荷哈希：`sha256(canonicalJson({ schemaVersion, handoutVersionId, reasonHint?, objects }))`。
@@ -290,13 +352,13 @@ export type UploadDisclosure = z.infer<typeof uploadDisclosureSchema>;
 
 export const UPLOAD_DISCLOSURE: Readonly<UploadDisclosure> = Object.freeze({
   version: UPLOAD_DISCLOSURE_VERSION,
-  upload: [...SYNC_OBJECT_TYPES] as SyncObjectType[],
-  doNotUpload: [
+  upload: Object.freeze([...SYNC_OBJECT_TYPES]) as unknown as SyncObjectType[],
+  doNotUpload: Object.freeze([
     "原始讲义文件本体",
     "原始版面 / 坐标",
     "解析临时文件",
     "本地凭据与缓存",
     "客户端向量",
     "密钥",
-  ],
+  ]) as unknown as string[],
 });

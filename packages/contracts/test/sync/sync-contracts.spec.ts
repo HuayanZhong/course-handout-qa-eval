@@ -5,6 +5,7 @@ import {
   FORBIDDEN_SYNC_OBJECT_TYPES,
   P0_SUPPORTED_SYNC_OBJECT_TYPES,
   SYNC_MAX_CHUNKS_PER_BATCH,
+  SYNC_MAX_EXPORT_BYTES,
   SYNC_MAX_OBJECT_JSON_BYTES,
   SYNC_MAX_OBJECT_TEXT_CHARS,
   SYNC_MAX_OBJECTS_PER_BATCH,
@@ -74,9 +75,22 @@ function handoutMetadataPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function makeSyncTree() {
+  const tree = makeTree();
+  const rootId = IDS.handoutVersionId;
+  return {
+    ...tree,
+    handoutVersionId: rootId,
+    rootId,
+    nodes: tree.nodes.map((node) =>
+      node.parentId === tree.rootId ? { ...node, parentId: rootId } : node,
+    ),
+  };
+}
+
 function structureTreePayload() {
   return {
-    structureTree: makeTree(),
+    structureTree: makeSyncTree(),
     structureContentHash: "a".repeat(64),
     structureVersion: 1,
   };
@@ -84,8 +98,8 @@ function structureTreePayload() {
 
 function chunksPayload() {
   return {
-    chunks: [makeChunk()],
-    chunkingBinding: makeBinding(),
+    chunks: [makeChunk({ handoutVersionId: IDS.handoutVersionId })],
+    chunkingBinding: makeBinding({ handoutVersionId: IDS.handoutVersionId }),
   };
 }
 
@@ -196,7 +210,9 @@ describe("sync payload schemas", () => {
       { objectType: "structure_tree", payload: structureTreePayload() },
       {
         objectType: "normalized_paragraphs",
-        payload: { normalizedParagraphSequence: makeSequence() },
+        payload: {
+          normalizedParagraphSequence: makeSequence({ handoutVersionId: IDS.handoutVersionId }),
+        },
       },
       { objectType: "chunks", payload: chunksPayload() },
       { objectType: "qa_record", payload: qaRecordPayload() },
@@ -241,7 +257,10 @@ describe("sync payload schemas", () => {
     expect(
       syncObjectSchema.safeParse({
         objectType: "chunks",
-        payload: { chunks: [chunkWithEmbedding], chunkingBinding: makeBinding() },
+        payload: {
+          chunks: [chunkWithEmbedding],
+          chunkingBinding: makeBinding({ handoutVersionId: IDS.handoutVersionId }),
+        },
       }).success,
     ).toBe(false);
   });
@@ -258,16 +277,24 @@ describe("sync payload schemas", () => {
 
   it("validates chunks consistency (handoutVersionId, unique chunkId)", () => {
     const mismatched = {
-      chunks: [{ ...makeChunk(), handoutVersionId: "other-version" }],
-      chunkingBinding: makeBinding(),
+      chunks: [
+        {
+          ...makeChunk({ handoutVersionId: IDS.handoutVersionId }),
+          handoutVersionId: "other-version",
+        },
+      ],
+      chunkingBinding: makeBinding({ handoutVersionId: IDS.handoutVersionId }),
     };
     expect(syncObjectSchema.safeParse({ objectType: "chunks", payload: mismatched }).success).toBe(
       false,
     );
 
     const duplicate = {
-      chunks: [makeChunk(), makeChunk()],
-      chunkingBinding: makeBinding(),
+      chunks: [
+        makeChunk({ handoutVersionId: IDS.handoutVersionId }),
+        makeChunk({ handoutVersionId: IDS.handoutVersionId }),
+      ],
+      chunkingBinding: makeBinding({ handoutVersionId: IDS.handoutVersionId }),
     };
     expect(syncObjectSchema.safeParse({ objectType: "chunks", payload: duplicate }).success).toBe(
       false,
@@ -309,6 +336,7 @@ describe("batch request limits", () => {
     expect(SYNC_MAX_OBJECT_TEXT_CHARS).toBe(200_000);
     expect(SYNC_MAX_OBJECT_JSON_BYTES).toBe(1024 * 1024);
     expect(SYNC_MAX_REQUEST_BYTES).toBe(16 * 1024 * 1024);
+    expect(SYNC_MAX_EXPORT_BYTES).toBe(20 * 1024 * 1024);
     expect(SYNC_RECORDS_DEFAULT_LIMIT).toBe(20);
     expect(SYNC_RECORDS_MAX_LIMIT).toBe(100);
   });
@@ -357,12 +385,20 @@ describe("batch request limits", () => {
 
   it("rejects more than SYNC_MAX_CHUNKS_PER_BATCH chunks across the batch", () => {
     const chunks = Array.from({ length: SYNC_MAX_CHUNKS_PER_BATCH + 1 }, (_, index) => ({
-      ...makeChunk(),
+      ...makeChunk({ handoutVersionId: IDS.handoutVersionId }),
       chunkId: `chk_${(index + 1).toString(16).padStart(16, "0")}`,
       orderIndex: index + 1,
     }));
     const messages = issueMessages(
-      makeBatch([{ objectType: "chunks", payload: { chunks, chunkingBinding: makeBinding() } }]),
+      makeBatch([
+        {
+          objectType: "chunks",
+          payload: {
+            chunks,
+            chunkingBinding: makeBinding({ handoutVersionId: IDS.handoutVersionId }),
+          },
+        },
+      ]),
     );
     expect(messages.some((message) => message.includes("chunks exceed"))).toBe(true);
   });
@@ -382,6 +418,73 @@ describe("batch request limits", () => {
         }),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe("raw batch audit (before Zod strips unknown keys)", () => {
+  it("runs forbidden-field scanning on nested P0 payload unknown fields", () => {
+    const tree = makeSyncTree();
+    const nodes = tree.nodes.map((node, index) =>
+      index === 0
+        ? { ...node, bbox: { x: 0, y: 0 }, extra: { absolutePath: "/tmp/raw.pdf" } }
+        : node,
+    );
+    const messages = issueMessages(
+      makeBatch([
+        {
+          objectType: "structure_tree",
+          payload: {
+            structureTree: { ...tree, nodes },
+            structureContentHash: "a".repeat(64),
+            structureVersion: 1,
+          },
+        },
+      ]),
+    );
+    const forbidden = messages.filter((message) =>
+      message.startsWith(SYNC_REASON_CODES.FORBIDDEN_FIELD),
+    );
+    expect(forbidden.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("counts unknown nested payload fields toward object JSON size", () => {
+    const tree = makeSyncTree();
+    const nodes = tree.nodes.map((node, index) =>
+      index === 0 ? { ...node, junk: "a".repeat(SYNC_MAX_OBJECT_JSON_BYTES + 1) } : node,
+    );
+    const messages = issueMessages(
+      makeBatch([
+        {
+          objectType: "structure_tree",
+          payload: {
+            structureTree: { ...tree, nodes },
+            structureContentHash: "a".repeat(64),
+            structureVersion: 1,
+          },
+        },
+      ]),
+    );
+    expect(
+      messages.some((message) =>
+        message.includes(`object JSON exceeds ${SYNC_MAX_OBJECT_JSON_BYTES}`),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects payloads whose handoutVersionId differs from the batch header", () => {
+    const messages = issueMessages(
+      makeBatch([
+        {
+          objectType: "structure_tree",
+          payload: {
+            structureTree: makeTree(),
+            structureContentHash: "a".repeat(64),
+            structureVersion: 1,
+          },
+        },
+      ]),
+    );
+    expect(messages.some((message) => message.includes("handoutVersionId must equal"))).toBe(true);
   });
 });
 
@@ -556,6 +659,9 @@ describe("sync reason codes, state machine, receipts and records", () => {
         "密钥",
       ]),
     );
+    expect(Object.isFrozen(UPLOAD_DISCLOSURE)).toBe(true);
+    expect(Object.isFrozen(UPLOAD_DISCLOSURE.upload)).toBe(true);
+    expect(Object.isFrozen(UPLOAD_DISCLOSURE.doNotUpload)).toBe(true);
     expect(uploadDisclosureSchema.safeParse({ ...UPLOAD_DISCLOSURE, version: "2" }).success).toBe(
       false,
     );

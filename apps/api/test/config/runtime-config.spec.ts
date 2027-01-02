@@ -181,7 +181,9 @@ describe("AppModule / ConfigModule (no env required in module factories)", () =>
     const config = mockConfig({
       MODEL_MODE: "real",
       OPENCODE_GO_API_KEY: "sk-real-test",
+      RERANK_ENABLED: "true",
       RERANK_BASE_URL: "https://rerank.example.test/v1/rerank",
+      RERANK_API_KEY: "rerank-key-test",
     });
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule.forRoot(config)],
@@ -230,12 +232,14 @@ describe("config-injected verifier and pg pool (lazy creation)", () => {
       OPENCODE_GO_BASE_URL: "https://canonical.example.test/v1",
       MODEL_API_KEY: "alias-key",
       MODEL_BASE_URL: "https://alias.example.test/v1",
+      RERANK_ENABLED: true,
       BGE_RERANKER_BASE_URL: "https://alias-rerank.example.test",
       BGE_RERANKER_API_KEY: "alias-rerank-key",
     });
     expect(canonical.chat.apiKey).toBe("canonical-key");
     expect(canonical.chat.baseURL).toBe("https://canonical.example.test/v1");
     expect(canonical.rerank).toEqual({
+      enabled: true,
       baseURL: "https://alias-rerank.example.test",
       apiKey: "alias-rerank-key",
     });

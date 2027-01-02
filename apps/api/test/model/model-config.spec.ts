@@ -28,7 +28,7 @@ describe("model runtime config (OpenCode Go convention)", () => {
     expect(config.chat.baseURL).toBe(DEFAULT_MODEL_BASE_URL);
     expect(config.embedding.apiKey).toBeNull();
     expect(config.embedding.baseURL).toBe(DEFAULT_MODEL_BASE_URL);
-    expect(config.rerank.baseURL).toBeNull();
+    expect(config.rerank).toEqual({ enabled: false, baseURL: null, apiKey: null });
     expect(config.chat.sessionId.length).toBeGreaterThan(0);
     expect(config.chat.userAgent).toBe(MODEL_USER_AGENT);
     expect(config.chat.userAgent).not.toContain("OpenAI");
@@ -40,6 +40,7 @@ describe("model runtime config (OpenCode Go convention)", () => {
       OPENCODE_GO_BASE_URL: "https://opencode.example.test/v1",
       OPENCODE_SESSION_ID: "session-42",
       EMBEDDING_API_KEY: "embedding-key",
+      RERANK_ENABLED: true,
       RERANK_BASE_URL: "https://rerank.example.test/v1/rerank",
       RERANK_API_KEY: "rerank-key",
     });
@@ -54,6 +55,7 @@ describe("model runtime config (OpenCode Go convention)", () => {
       sessionId: "session-42",
     });
     expect(config.rerank).toEqual({
+      enabled: true,
       baseURL: "https://rerank.example.test/v1/rerank",
       apiKey: "rerank-key",
     });

@@ -78,6 +78,7 @@ export function loadModelConfig(source: ModelConfigSource | null): ModelRuntimeC
       userAgent: MODEL_USER_AGENT,
     },
     rerank: {
+      enabled: config.RERANK_ENABLED === true,
       baseURL: nonEmpty(config.RERANK_BASE_URL) ?? nonEmpty(config.BGE_RERANKER_BASE_URL),
       apiKey: nonEmpty(config.RERANK_API_KEY) ?? nonEmpty(config.BGE_RERANKER_API_KEY),
     },

@@ -207,7 +207,26 @@ export function syncSha256Hex(text: string): string {
   return hex;
 }
 
-/** 字符串按 UTF-8 编码后的字节数（用于 JSON 体积上限校验）。 */
+/** 字符串按 UTF-8 编码后的字节数（无额外分配；孤立代理项按 U+FFFD 计 3 字节，与 `TextEncoder` 一致）。 */
 export function utf8ByteLength(text: string): number {
-  return utf8Encode(text).length;
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        index += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 }

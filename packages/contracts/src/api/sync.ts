@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * 同步业务 API DTO（NestJS 无全局前缀，如 `POST /qa/ask`；路由与 DTO 见计划 §3.5 B / v2 §B-1）。
  *
@@ -9,7 +7,8 @@ import { z } from "zod";
  * | `GET /sync/status?handoutVersionId=` | → `SyncStatusView` |
  * | `GET /sync/records?handoutVersionId=&limit=&cursor=` | → `{ items, nextCursor }` |
  *
- * 失败统一走 `{ error: AppError }` 封套；同步细分原因见 `SYNC_REASON_CODES`。
+ * 失败统一走 `{ error: AppError }` 封套（错误码 → HTTP 状态唯一来源 `ERROR_CODE_HTTP_STATUS`）；
+ * 同步细分原因见 `SYNC_REASON_CODES`。
  */
 
 export const SYNC_API_ROUTES = Object.freeze({
@@ -32,14 +31,3 @@ export {
 } from "../sync/sync-batch.ts";
 export { syncStatusViewSchema as syncStatusResponseSchema } from "../sync/sync-state.ts";
 export type { SyncStatusView as SyncStatusResponse } from "../sync/sync-state.ts";
-
-/** 服务端接收开关 / 同步关闭细分的契约侧静态说明（不新增错误码）。 */
-export const SYNC_ERROR_HINTS = Object.freeze({
-  serverDisabled: Object.freeze({ code: "SYNC_DISABLED", status: 409 }),
-  localDisabled: Object.freeze({ code: "SYNC_DISABLED", status: 409 }),
-  validation: Object.freeze({ code: "VALIDATION_ERROR", status: 400 }),
-  conflict: Object.freeze({ code: "CONFLICT", status: 409 }),
-});
-
-/** 同步查询参数类型（HTTP 层把 query string 转换为数字后交给本 schema）。 */
-export const syncRecordsLimitSchema = z.number().int().min(1).max(100);

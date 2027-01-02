@@ -252,34 +252,38 @@ export function isForbiddenSyncFieldName(key: string): boolean {
 }
 
 /**
- * 递归扫描值对象中的键名（含数组内对象），返回首个命中禁止字段的路径
- * （以 `.` 连接的键路径 / 数字下标，不含字段值）；未命中返回 `null`。
+ * 递归收集值对象中命中禁止字段的键路径（含数组内对象；路径由键名 / 数字下标组成，不含字段值）。
  */
-export function findForbiddenSyncFieldPath(
+export function findForbiddenSyncFieldPaths(
   value: unknown,
-  path: readonly (string | number)[] = [],
-): string | null {
+  path: (string | number)[] = [],
+  hits: (string | number)[][] = [],
+): (string | number)[][] {
   if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index += 1) {
-      const hit = findForbiddenSyncFieldPath(value[index], [...path, index]);
-      if (hit !== null) {
-        return hit;
-      }
-    }
-    return null;
+    value.forEach((item, index) => {
+      findForbiddenSyncFieldPaths(item, [...path, index], hits);
+    });
+    return hits;
   }
   if (value === null || typeof value !== "object") {
-    return null;
+    return hits;
   }
   const record = value as Record<string, unknown>;
   for (const key of Object.keys(record)) {
     if (isForbiddenSyncFieldName(key)) {
-      return [...path, key].join(".");
+      hits.push([...path, key]);
+      continue;
     }
-    const hit = findForbiddenSyncFieldPath(record[key], [...path, key]);
-    if (hit !== null) {
-      return hit;
-    }
+    findForbiddenSyncFieldPaths(record[key], [...path, key], hits);
   }
-  return null;
+  return hits;
+}
+
+/**
+ * 递归扫描值对象中的键名（含数组内对象），返回首个命中禁止字段的路径
+ * （以 `.` 连接的键路径 / 数字下标，不含字段值）；未命中返回 `null`。
+ */
+export function findForbiddenSyncFieldPath(value: unknown): string | null {
+  const first = findForbiddenSyncFieldPaths(value)[0];
+  return first === undefined ? null : first.join(".");
 }

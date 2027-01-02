@@ -79,18 +79,43 @@ function parseUrl(value: string): ParsedUrl | null {
     return null;
   }
   let hostname: string;
+  let port: string | null = null;
   if (hostPort.startsWith("[")) {
     const closing = hostPort.indexOf("]");
     if (closing < 0) {
       return null;
     }
     hostname = hostPort.slice(1, closing);
+    const rest = hostPort.slice(closing + 1);
+    if (rest.length > 0) {
+      if (!rest.startsWith(":")) {
+        return null;
+      }
+      port = rest.slice(1);
+    }
   } else {
     const colon = hostPort.lastIndexOf(":");
-    hostname = colon >= 0 ? hostPort.slice(0, colon) : hostPort;
+    if (colon >= 0) {
+      hostname = hostPort.slice(0, colon);
+      port = hostPort.slice(colon + 1);
+    } else {
+      hostname = hostPort;
+    }
+    if (hostname.includes(":")) {
+      return null;
+    }
   }
   if (hostname.length === 0) {
     return null;
+  }
+  if (port !== null) {
+    if (!/^\d{1,5}$/.test(port)) {
+      return null;
+    }
+    const portNumber = Number(port);
+    if (portNumber < 1 || portNumber > 65535) {
+      return null;
+    }
   }
   const separator = userInfo.indexOf(":");
   return {
@@ -104,22 +129,17 @@ function parseUrl(value: string): ParsedUrl | null {
   };
 }
 
-function isHttpUrl(value: string): boolean {
+function hasProtocol(value: string, protocols: readonly string[]): boolean {
   const url = parseUrl(value);
-  return (
-    url !== null &&
-    (url.protocol === "http:" || url.protocol === "https:") &&
-    url.hostname.length > 0
-  );
+  return url !== null && protocols.includes(url.protocol);
+}
+
+function isHttpUrl(value: string): boolean {
+  return hasProtocol(value, ["http:", "https:"]);
 }
 
 function isPostgresUrl(value: string): boolean {
-  const url = parseUrl(value);
-  return (
-    url !== null &&
-    (url.protocol === "postgres:" || url.protocol === "postgresql:") &&
-    url.hostname.length > 0
-  );
+  return hasProtocol(value, ["postgres:", "postgresql:"]);
 }
 
 /** 仅允许回环地址（`127.0.0.1` / `localhost`）、无凭据、无查询 / 片段、路径为空或仅根路径。 */
@@ -131,7 +151,7 @@ function isLoopbackBaseUrl(value: string): boolean {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     return false;
   }
-  const hostname = url.hostname.toLowerCase();
+  const hostname = url.hostname;
   if (hostname !== "127.0.0.1" && hostname !== "localhost") {
     return false;
   }
@@ -217,7 +237,7 @@ const modelModeWithDefault = z.preprocess((value) => {
 }, modelModeSchema);
 
 function hasText(value: string | undefined): boolean {
-  return value !== undefined && value.length > 0;
+  return value !== undefined;
 }
 
 /**
@@ -282,6 +302,17 @@ export const apiRuntimeConfigSchema = z
           message: "RERANK_ENABLED=true requires RERANK_API_KEY",
         });
       }
+    } else if (
+      hasText(value.RERANK_BASE_URL) ||
+      hasText(value.RERANK_API_KEY) ||
+      hasText(value.BGE_RERANKER_BASE_URL) ||
+      hasText(value.BGE_RERANKER_API_KEY)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["RERANK_ENABLED"],
+        message: "RERANK_ENABLED must be true when RERANK_* is configured",
+      });
     }
   });
 export type ApiRuntimeConfig = z.infer<typeof apiRuntimeConfigSchema>;
